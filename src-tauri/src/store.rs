@@ -255,6 +255,9 @@ pub struct StoredSettings {
     /// Whether a tooltip on the link under the pointer says where it leads.
     #[serde(default = "yes")]
     pub link_previews: bool,
+    /// Whether form fields are tinted, so they can be told apart from the page.
+    #[serde(default = "yes")]
+    pub highlight_fields: bool,
     /// Whether a presentation plays the document's page transitions.
     #[serde(default = "yes")]
     pub presentation_transitions: bool,
@@ -350,6 +353,7 @@ impl Default for StoredSettings {
             pdfa_read_only: true,
             highlight_links: true,
             link_previews: true,
+            highlight_fields: true,
             presentation_transitions: true,
             presentation_timing: true,
             presenter_view: true,
@@ -964,6 +968,7 @@ mod tests {
             pdfa_read_only: false,
             highlight_links: false,
             link_previews: false,
+            highlight_fields: false,
             presentation_transitions: false,
             presentation_timing: false,
             presenter_view: false,
@@ -1024,6 +1029,7 @@ mod tests {
         assert!(v1.settings().pdfa_read_only);
         assert!(v1.settings().highlight_links);
         assert!(v1.settings().link_previews);
+        assert!(v1.settings().highlight_fields);
         assert!(v1.settings().presentation_transitions);
         assert!(v1.settings().presentation_timing);
         assert!(v1.settings().presenter_view);

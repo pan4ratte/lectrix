@@ -3,7 +3,9 @@
     python pdfium_tool.py info   <file.pdf>                       -> JSON on stdout
     python pdfium_tool.py render <file.pdf> <page> <scale> <on|off> <out.png>
 
-`page` is 1-based. `on|off` controls whether annotation appearances are drawn.
+`page` is 1-based. `on|off` controls whether annotation appearances are drawn. Form
+fields are set up as Chrome and Edge set them up (`init_forms`): without it PDFium draws no
+widget.
 """
 
 import ctypes
@@ -67,6 +69,42 @@ def annotations(pdf):
     return out
 
 
+def utf16_text(getter):
+    """A string a PDFium function writes as UTF-16LE into a buffer it is asked to size."""
+    size = getter(None, 0)
+    if size <= 2:
+        return ""
+    buf = ctypes.create_string_buffer(size)
+    getter(ctypes.cast(buf, ctypes.POINTER(raw.FPDF_WCHAR)), size)
+    return buf.raw[: size - 2].decode("utf-16-le")
+
+
+def fields(pdf):
+    """Every widget's field name and value, and whether it is checked, as PDFium reads them."""
+    out = []
+    if pdf.formenv is None:  # no form
+        return out
+    form = pdf.formenv.raw
+    for i in range(len(pdf)):
+        page = pdf[i]
+        for k in range(raw.FPDFPage_GetAnnotCount(page)):
+            annot = raw.FPDFPage_GetAnnot(page, k)
+            if raw.FPDFAnnot_GetSubtype(annot) == raw.FPDF_ANNOT_WIDGET:
+                rect = raw.FS_RECTF()
+                raw.FPDFAnnot_GetRect(annot, rect)
+                out.append(
+                    {
+                        "page": i + 1,
+                        "rect": [rect.left, rect.bottom, rect.right, rect.top],
+                        "name": utf16_text(lambda b, n: raw.FPDFAnnot_GetFormFieldName(form, annot, b, n)),
+                        "value": utf16_text(lambda b, n: raw.FPDFAnnot_GetFormFieldValue(form, annot, b, n)),
+                        "checked": bool(raw.FPDFAnnot_IsChecked(form, annot)),
+                    }
+                )
+            raw.FPDFPage_CloseAnnot(annot)
+    return out
+
+
 def links(pdf):
     """Every link with the page it leads to (0-based; None if it leads to no page of this
     document) or its web address."""
@@ -95,7 +133,9 @@ def links(pdf):
 
 def info(path):
     pdf = pdfium.PdfDocument(path)
+    pdf.init_forms()
     result = {
+        "fields": fields(pdf),
         "pages": len(pdf),
         "labels": [pdf.get_page_label(i) for i in range(len(pdf))],
         "outline": outline(pdf),
@@ -108,6 +148,7 @@ def info(path):
 
 def render(path, page_number, scale, draw_annots, out):
     pdf = pdfium.PdfDocument(path)
+    pdf.init_forms()
     page = pdf[page_number - 1]
     bitmap = page.render(scale=scale, draw_annots=draw_annots, fill_color=(255, 255, 255, 255))
     bitmap.to_pil().convert("RGB").save(out)

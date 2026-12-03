@@ -9,6 +9,7 @@ pub mod export;
 pub mod ffi;
 pub mod fold;
 pub mod fonts;
+pub mod forms;
 pub mod geometry;
 pub mod labels;
 pub mod links;

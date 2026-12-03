@@ -421,7 +421,7 @@ pub(crate) fn default_appearance(obj: &PdfObject) -> Result<DefaultAppearance> {
     Ok(parse_da(&da))
 }
 
-fn parse_da(da: &str) -> DefaultAppearance {
+pub(crate) fn parse_da(da: &str) -> DefaultAppearance {
     let mut out = DefaultAppearance::default();
     let mut operands: Vec<&str> = Vec::new();
     for token in da.split_whitespace() {

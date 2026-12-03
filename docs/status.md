@@ -86,6 +86,22 @@ Version `1.2.0`. In full: [releases.md](status/releases.md).
 Unlock, Protect, Document properties, Compress and Compare are built; OCR with compression
 for scans comes next. In full: [planned-tools.md](status/planned-tools.md).
 
+## Planned forms
+
+Filling in forms and creating and editing their fields, with JavaScript, hybrid XFA, form
+data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. Job 1
+(filling in, without scripts) is built; job 2 (JavaScript) comes next. In full:
+[planned-forms.md](status/planned-forms.md).
+
+## Forms
+
+In full: [forms.md](status/forms.md).
+
+- **Arabic, Hebrew and Indic text** can't be filled in (no shaping yet).
+- **Fallback fonts on Linux and macOS** come from a list of well-known files.
+- **The field editor** types in Helvetica; a list box's clickable rows can be a border's width off.
+- **Not yet checked by a person** in Acrobat, Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
+
 ## Planned translation
 
 The frontend's text translated by the community on Hosted Weblate (Libre plan), with

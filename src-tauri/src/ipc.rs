@@ -44,6 +44,8 @@ pub struct DocumentFlags {
     /// Pages may be rotated.
     pub can_assemble: bool,
     pub can_annotate: bool,
+    /// Form fields may be filled in (section 6.15).
+    pub can_fill_forms: bool,
     /// Text may be copied.
     pub can_copy: bool,
     /// What printing the document allows (section 6.12).
@@ -94,6 +96,7 @@ impl From<pdf_core::docinfo::DocumentFlags> for DocumentFlags {
             repaired: f.repaired,
             can_assemble: f.can_assemble,
             can_annotate: f.can_annotate,
+            can_fill_forms: f.can_fill_forms,
             can_copy: f.can_copy,
             printing: f.printing.into(),
             pdfa: f.pdfa.map(Into::into),
@@ -301,6 +304,10 @@ pub struct DocumentInfo {
     pub view: Option<ViewState>,
     /// Time to open the file and read page geometry, in milliseconds.
     pub open_ms: f64,
+    /// Whether the document is an XFA form (a dynamic one gets a banner, section 6.15).
+    pub xfa: crate::forms::XfaForm,
+    /// Whether it has form fields (Edit > Clear form).
+    pub has_form: bool,
 }
 
 /// The outcome of opening one file.
@@ -922,6 +929,9 @@ pub struct DocumentChange {
     pub page_map: Option<Vec<Option<u32>>>,
     /// What deleting pages took out with them.
     pub deleted: Option<DeleteReport>,
+    /// Filling in a hybrid form took its XFA version out (section 6.15): the user is told
+    /// once.
+    pub xfa_removed: bool,
 }
 
 /// What deleting pages took out with them, for telling the user.
@@ -986,6 +996,7 @@ impl From<core::DocumentChange> for DocumentChange {
             annotations: crate::annotations::changed(c.annotations),
             page_map,
             deleted: c.deleted.map(DeleteReport::from),
+            xfa_removed: c.xfa_removed,
         }
     }
 }
@@ -1606,6 +1617,14 @@ pub enum OperationInput {
     SetDescription {
         description: DocumentDescription,
     },
+    /// Fill in the field of widget `id` on `page` (section 6.15).
+    SetFieldValue {
+        page: u32,
+        id: u32,
+        value: crate::forms::FieldValueInput,
+    },
+    /// Clear the form: every field back to its default value.
+    ResetForm,
 }
 
 impl OperationInput {
@@ -1718,6 +1737,15 @@ impl OperationInput {
             OperationInput::SetDescription { description } => Op::SetDescription {
                 description: description.into(),
             },
+            OperationInput::SetFieldValue { page, id, value } => Op::SetFieldValue {
+                page: page as usize,
+                id,
+                value: value.into(),
+            },
+            OperationInput::ResetForm => Op::ResetForm {
+                names: Vec::new(),
+                exclude: true,
+            },
             OperationInput::UpdateAnnotation { page, id, edit } => Op::UpdateAnnotation {
                 page: page as usize,
                 id,
@@ -1779,6 +1807,8 @@ pub struct PageText {
     /// The page's links, which the viewer follows when clicked (section 6.1). In the order
     /// they are drawn: a later one lies over an earlier one.
     pub links: Vec<PageLink>,
+    /// The page's form fields, in the order Tab goes through them (section 6.15).
+    pub fields: Vec<crate::forms::FormField>,
 }
 
 /// Where a web address that the user asked to open is in the document (`open_link`): Rust
@@ -1892,10 +1922,12 @@ impl PageText {
         revision: u64,
         text: pdf_core::text::PageText,
         links: Vec<pdf_core::links::PageLink>,
+        fields: Vec<pdf_core::forms::FormField>,
     ) -> Self {
         PageText {
             page: u32::try_from(page).unwrap_or(u32::MAX),
             revision,
+            fields: fields.into_iter().map(Into::into).collect(),
             links: links
                 .into_iter()
                 .map(|l| PageLink {
@@ -2339,6 +2371,9 @@ pub struct Settings {
     pub highlight_links: bool,
     /// Whether a tooltip on the link under the pointer says where it leads (section 6.1).
     pub link_previews: bool,
+    /// Whether form fields are tinted, so they can be told apart from the page (section
+    /// 6.15).
+    pub highlight_fields: bool,
     /// Whether a presentation plays the transitions the document gives its pages (section
     /// 6.1); otherwise pages change at once.
     pub presentation_transitions: bool,
@@ -2401,6 +2436,7 @@ pub struct SettingsInput {
     pub pdfa_read_only: bool,
     pub highlight_links: bool,
     pub link_previews: bool,
+    pub highlight_fields: bool,
     pub presentation_transitions: bool,
     pub presentation_timing: bool,
     pub presenter_view: bool,
@@ -2620,6 +2656,17 @@ impl From<pdf_core::Error> for AppError {
                 "This document’s page structure is damaged, so its pages can’t be moved or deleted here.",
                 Some(
                     "Save a copy with File > Save as (optimized), open the copy, and try again there.",
+                ),
+            ),
+            E::FieldReadOnly => AppError::new(
+                "This form field is read-only: the form doesn’t let it be filled in.",
+                None,
+            )
+            .with_code(ErrorCode::NotPermitted),
+            E::UnwritableText(chars) => AppError::new(
+                format!("Lectrix can’t write these characters into the form field: {chars}"),
+                Some(
+                    "Form fields can’t hold Arabic, Hebrew or Indic text in Lectrix yet. For other characters, install a font that has them and try again.",
                 ),
             ),
             _ => AppError::new(

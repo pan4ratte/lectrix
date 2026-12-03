@@ -467,6 +467,37 @@ matter):
 - [ ] Snapshot works in a document that forbids changes or is open for reading only; Esc
       lets the area go, a second Esc picks Select; another tool lets the area go.
 
+## Forms
+
+Make the sample form with `pdf-cli gen-form form.pdf`, and have two real forms at hand: the
+IRS W-9 or 1040 (irs.gov), a Russian or Polish form, and a hybrid XFA form if one comes
+your way (a government form made in LiveCycle Designer).
+
+- [ ] Fill in every field of `form.pdf` with the mouse: the editor shows over a text field
+      in its colours, a checkbox and a radio button switch at once, the dropdown's list and
+      the list box's items show. The page then shows what was typed, in the field's font.
+- [ ] Fill it in again with the keyboard only: Tab and Shift+Tab go through the fields in
+      order and on to page 2 (the address, then the city); Space switches a checkbox; the
+      arrows move between the colours; Enter sends a line, Ctrl+Enter the notes; Esc puts a
+      field back.
+- [ ] Type Polish, Vietnamese, Cyrillic, Greek and Chinese text into the name field: each
+      shows on the page; Arabic or Hebrew text says it can't be written.
+- [ ] Undo and Redo each change; **Edit > Clear form** puts the defaults back (Green,
+      France), the locked field keeps "Fixed value".
+- [ ] **View > Highlight form fields** and Settings > Viewing > Forms switch the tint
+      together; the city field is outlined in red; a field's tooltip shows on the pointer.
+- [ ] Save, and open the filled form in Acrobat Reader, Edge, Firefox and Foxit: every value
+      shows as Lectrix drew it, prints, and can be changed there. Acrobat closes it without
+      asking to save (asking would mean it redrew the fields).
+- [ ] Fill in the W-9 or 1040 and the Russian or Polish form, save, and compare in Acrobat:
+      the text sits in the fields as Acrobat's own does, in the form's font where it has
+      the letters.
+- [ ] A hybrid XFA form: the first change says the XFA version was taken out; Undo brings it
+      back; saved, Acrobat shows what was filled in. **Debug > Dynamic XFA form** shows the
+      banner, and Dismiss hides it.
+- [ ] A form whose security forbids filling in says so and points to Unlock; a PDF/A form
+      asks to Enable editing first.
+
 ## Full screen
 
 - [ ] With a document open, press F11: the title bar, the view bar and the side panes slide

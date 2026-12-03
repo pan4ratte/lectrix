@@ -19,6 +19,10 @@ repaired: boolean,
  */
 canAssemble: boolean, canAnnotate: boolean, 
 /**
+ * Form fields may be filled in (section 6.15).
+ */
+canFillForms: boolean, 
+/**
  * Text may be copied.
  */
 canCopy: boolean, 

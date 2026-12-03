@@ -1241,6 +1241,13 @@
 		if (event.button !== 0 || !scroller) return;
 		const target = event.target as HTMLElement;
 		if (target.closest('[data-annotation-editor], [data-floating-bar], [data-annotation-panel]')) return;
+		if (target.closest('[data-form-field]')) {
+			// A form field takes the click (section 6.15); nothing else stays selected.
+			tab.selection = null;
+			tab.caret = null;
+			tab.selectedAnnotation = null;
+			return;
+		}
 		const clicks = clickCounter.count(event);
 		keyMade = false;
 		if (tab.draft?.kind === 'text') {

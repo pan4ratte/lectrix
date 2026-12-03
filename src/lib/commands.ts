@@ -9,7 +9,8 @@ import { openWhatsNew } from '#lib/features/changelog/announce.ts';
 import { toggleFullScreen } from '#lib/features/fullscreen/actions.ts';
 import { showLabels } from '#lib/features/labels/actions.ts';
 import { togglePresentation } from '#lib/features/presentation/actions.ts';
-import { toggleTheme } from '#lib/features/settings/apply.ts';
+import { clearForm } from '#lib/features/forms/actions.ts';
+import { toggleFieldHighlight, toggleTheme } from '#lib/features/settings/apply.ts';
 import { insertFromFile, toggleOrganize } from '#lib/features/organize/actions.ts';
 import { openProperties } from '#lib/features/properties/actions.ts';
 import { openPrint } from '#lib/features/print/actions.ts';
@@ -268,6 +269,9 @@ export const commands = {
 	showBookmarks: reading(() => app.togglePanel('bookmarks')),
 	showAnnotations: reading(() => app.togglePanel('annotations')),
 	repairAnnotations: withTab((t) => repair(t)),
+	/** Every form field back to its default value (section 6.15). */
+	clearForm: reading((t) => clearForm(t)),
+	toggleFieldHighlight: () => void toggleFieldHighlight(),
 	documentProperties: withTab((t) => openProperties(t)),
 	toolSelect: useTool('select'),
 	toolSnapshot: useTool('snapshot'),

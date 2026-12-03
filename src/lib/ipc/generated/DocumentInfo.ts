@@ -7,6 +7,7 @@ import type { PageAnnotations } from "./PageAnnotations";
 import type { PageLayout } from "./PageLayout";
 import type { PageSize } from "./PageSize";
 import type { ViewState } from "./ViewState";
+import type { XfaForm } from "./XfaForm";
 
 export type DocumentInfo = { id: number, 
 /**
@@ -51,4 +52,12 @@ view: ViewState | null,
 /**
  * Time to open the file and read page geometry, in milliseconds.
  */
-openMs: number, };
+openMs: number, 
+/**
+ * Whether the document is an XFA form (a dynamic one gets a banner, section 6.15).
+ */
+xfa: XfaForm, 
+/**
+ * Whether it has form fields (Edit > Clear form).
+ */
+hasForm: boolean, };

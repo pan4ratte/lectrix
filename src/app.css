@@ -132,6 +132,15 @@
 	--lectrix-text-caret: #000000;
 	/* The link under the pointer. */
 	--lectrix-link-hover: rgb(47 93 170 / 0.16);
+	/* Form fields that can be filled in (section 6.15), on the white page in both themes
+	   (the dark theme keeps these): a tint, as Acrobat's, and an edge round required ones. */
+	--lectrix-field-tint: rgb(150 170 255 / 0.22);
+	--lectrix-field-required: rgb(220 38 38 / 0.85);
+	/* A field's own colours when it gives none (black on white, as readers draw them),
+	   and Acrobat's highlight behind the chosen items of a list box. */
+	--lectrix-field-background: #ffffff;
+	--lectrix-field-text: #000000;
+	--lectrix-field-chosen: rgb(153 193 218);
 	--lectrix-search-hit: rgb(255 196 0 / 0.38);
 	--lectrix-search-current: rgb(255 120 0 / 0.5);
 	/* Compare (section 6.13): differences marked on the page, which is white in both themes
@@ -567,6 +576,146 @@ input[type='color'],
 	resize: none;
 	white-space: pre-wrap;
 	overflow-wrap: normal;
+}
+
+/* ----- form fields (section 6.15) ----- */
+
+/* A field's control over its appearance, which the page's pixels show: transparent until
+   it is used. Its colours, size and inset are the field's own (custom properties). */
+.form-field {
+	position: absolute;
+	transform-origin: top left;
+}
+.form-field-tint {
+	background: var(--lectrix-field-tint);
+}
+.form-field-required {
+	box-shadow: inset 0 0 0 1px var(--lectrix-field-required);
+}
+.form-input {
+	display: block;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0 var(--field-padding);
+	border: 0;
+	background: transparent;
+	color: transparent;
+	caret-color: transparent;
+	font-family: Helvetica, Arial, sans-serif;
+	font-size: var(--field-size);
+	line-height: 1.15;
+	outline: none;
+	resize: none;
+}
+textarea.form-input {
+	padding-top: var(--field-padding);
+	overflow-x: hidden;
+	overflow-y: auto;
+	white-space: pre-wrap;
+}
+/* Typed in: opaque in the field's own colours, so what is typed shows over the old value. */
+.form-input:focus {
+	background: var(--field-background, var(--lectrix-field-background));
+	color: var(--field-color, var(--lectrix-field-text));
+	caret-color: var(--field-color, var(--lectrix-field-text));
+	outline: 1.5px solid var(--lectrix-accent);
+}
+.form-button,
+.form-list,
+.form-dropdown {
+	display: block;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	outline: none;
+}
+.form-button:focus-visible,
+.form-list:focus,
+.form-dropdown:focus-visible,
+.form-dropdown[data-state='open'] {
+	outline: 1.5px solid var(--lectrix-accent);
+}
+/* A dropdown's button shows the page's own drawing of it; the arrow only while it is used. */
+.form-dropdown.dropdown,
+.form-dropdown.dropdown:hover:not(:disabled) {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	color: transparent;
+}
+.form-dropdown svg {
+	visibility: hidden;
+}
+.form-dropdown:hover svg,
+.form-dropdown:focus-visible svg,
+.form-dropdown[data-state='open'] svg {
+	visibility: visible;
+	color: var(--lectrix-fg-muted);
+}
+/* A list box with the focus: its items, in the field's colours, the chosen ones in
+   Acrobat's highlight. */
+.form-list {
+	overflow: hidden;
+	font-family: Helvetica, Arial, sans-serif;
+	font-size: var(--field-size);
+	line-height: 1.15;
+}
+/* Without the focus a list's items are there to be clicked, and the page shows them. */
+.form-list:not(.form-list-open) .form-list-item {
+	color: transparent;
+	background: none;
+}
+.form-list-open {
+	overflow-x: hidden;
+	overflow-y: auto;
+	background: var(--field-background, var(--lectrix-field-background));
+	color: var(--field-color, var(--lectrix-field-text));
+}
+.form-list-item {
+	padding: 0 var(--field-padding);
+	white-space: nowrap;
+}
+.form-item-chosen {
+	background: var(--lectrix-field-chosen);
+}
+.form-item-marked {
+	outline: 1px dotted currentColor;
+	outline-offset: -1px;
+}
+/* An editable dropdown's items, under the field as a menu. */
+.form-items {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	z-index: 2;
+	min-width: 100%;
+	max-height: 240px;
+	margin: 2px 0 0;
+	padding: 4px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	border: 1px solid var(--lectrix-menu-line);
+	border-radius: var(--radius-panel);
+	background: var(--lectrix-menu);
+	color: var(--lectrix-fg);
+	font-size: 13px;
+	list-style: none;
+}
+.form-items li {
+	padding: 4px 8px;
+	border-radius: 4px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.form-items li:hover,
+.form-items .form-item-marked {
+	background: var(--lectrix-hover);
+	outline: none;
 }
 
 /* The page canvas shows no focus ring (section 8): it takes focus whenever the pages are

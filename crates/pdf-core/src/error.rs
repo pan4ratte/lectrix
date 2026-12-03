@@ -32,6 +32,12 @@ pub enum Error {
     NotPermitted,
     /// The document is open for reading only (a file that claims PDF/A, section 5.4)
     /// until editing is enabled.
+    #[error("the form field is read-only")]
+    FieldReadOnly,
+    /// Characters no font Lectrix can write with has, or that need shaping it does not do
+    /// yet (form fields, ADR 0038).
+    #[error("these characters can't be written into the form field: {0}")]
+    UnwritableText(String),
     #[error("the document is open for reading only")]
     ReadOnly,
     /// The outline is malformed (a cycle, a shared item, an item that is not an indirect

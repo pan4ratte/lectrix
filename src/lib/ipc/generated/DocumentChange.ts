@@ -49,4 +49,9 @@ pageMap: Array<number | null> | null,
 /**
  * What deleting pages took out with them.
  */
-deleted: DeleteReport | null, };
+deleted: DeleteReport | null, 
+/**
+ * Filling in a hybrid form took its XFA version out (section 6.15): the user is told
+ * once.
+ */
+xfaRemoved: boolean, };

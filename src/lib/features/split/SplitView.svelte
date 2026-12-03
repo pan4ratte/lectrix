@@ -13,6 +13,7 @@
 
 	import FileBanner from '#lib/components/FileBanner.svelte';
 	import PdfaBanner from '#lib/components/PdfaBanner.svelte';
+	import XfaBanner from '#lib/features/forms/XfaBanner.svelte';
 	import AnnotationPropertiesDialog from '#lib/features/annotations/AnnotationPropertiesDialog.svelte';
 	import AnnotationToolbar from '#lib/features/annotations/AnnotationToolbar.svelte';
 	import BookmarkInspector from '#lib/features/bookmarks/BookmarkInspector.svelte';
@@ -222,6 +223,7 @@
 				<div class="shrink-0">
 					<FileBanner tab={view} />
 					<PdfaBanner tab={view} />
+					<XfaBanner tab={view} />
 				</div>
 			{/if}
 			{#if view.organize}

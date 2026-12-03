@@ -12,6 +12,7 @@
 	import DialogHost from '#lib/components/DialogHost.svelte';
 	import FileBanner from '#lib/components/FileBanner.svelte';
 	import PdfaBanner from '#lib/components/PdfaBanner.svelte';
+	import XfaBanner from '#lib/features/forms/XfaBanner.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import NativeMenus from '#lib/components/NativeMenus.svelte';
 	import PaneToggle from '#lib/components/PaneToggle.svelte';
@@ -509,6 +510,7 @@
 						     change it (app.refuseReadOnly), not in a bar across the pages. -->
 						{#if !full}
 							<PdfaBanner tab={app.active} />
+							<XfaBanner tab={app.active} />
 						{/if}
 					</div>
 					{#key app.active.key}

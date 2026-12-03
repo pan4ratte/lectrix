@@ -82,6 +82,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 	 * viewer and the side panes are not on screen. */
 	const reading = tab !== null && !tab.organize;
 	const copiesPage = tab !== null && pageToCopy(tab) !== null;
+	const hasForm = !!tab?.hasForm && tab.flags.canFillForms;
 	/** The tab shown, which can be several documents side by side (section 6.1). */
 	const group = app.activeGroup;
 	const joined = !!group?.joined && hasDoc;
@@ -190,6 +191,8 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					system('selectAll'),
 					command('copyPageImage', 'Copy page as image', copiesPage),
 					separator,
+					command('clearForm', 'Clear form', reading && hasForm),
+					separator,
 					{
 						kind: 'submenu',
 						label: 'Find',
@@ -207,7 +210,9 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					separator,
 					command('copy', 'Copy', !!tab && copiesSelection(tab)),
 					command('copyPageImage', 'Copy page as image', copiesPage),
-					command('find', 'Find…', reading)
+					command('find', 'Find…', reading),
+					separator,
+					command('clearForm', 'Clear form', reading && hasForm)
 				]
 	};
 
@@ -262,6 +267,11 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					})
 				]
 			},
+			item('toggleFieldHighlight', 'Highlight form fields', commands.toggleFieldHighlight, {
+				enabled: !!app.settings,
+				checked: app.settings?.highlightFields !== false,
+				command: 'toggleFieldHighlight'
+			}),
 			command('rotateViewClockwise', 'Rotate view clockwise', reading),
 			command('rotateViewCounterClockwise', 'Rotate view counter-clockwise', reading),
 			{

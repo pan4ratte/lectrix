@@ -338,6 +338,13 @@ enum Command {
         #[command(subcommand)]
         action: AnnotAction,
     },
+    /// Form fields: list them, fill them in, clear the form (section 6.15).
+    Forms {
+        #[command(subcommand)]
+        action: FormsAction,
+    },
+    /// Generate the sample form (`testgen::form_document`): every field type on two pages.
+    GenForm { out: PathBuf },
     /// Print the links on a page: where each is (view space) and what it does.
     Links {
         input: PathBuf,
@@ -384,6 +391,27 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         samples: usize,
     },
+}
+
+#[derive(Subcommand)]
+enum FormsAction {
+    /// Print every page's fields as JSON lines: page (1-based), widget id, kind, full name,
+    /// rectangle (view space), value, and whether it is read-only.
+    List { input: PathBuf },
+    /// Fill fields in as the app does (one journal step each, then an incremental save).
+    /// Field: NAME=VALUE. A text field or editable dropdown takes the text (`\n` for a line
+    /// break); a checkbox `on` or `off`; a radio button field the number of its button to
+    /// turn on (1-based, in Tab order) or `off`; a dropdown or list the values of the items
+    /// to choose, separated by `|`. A field with widgets on several pages is filled through
+    /// the first.
+    Set {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
+    /// Clear the form, as Edit > Clear form does.
+    Clear { input: PathBuf, out: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -1766,6 +1794,15 @@ fn run(command: Command) -> Result<()> {
             })?;
         }
         Command::Annot { action } => annot_command(action)?,
+        Command::Forms { action } => forms_command(action)?,
+        Command::GenForm { out } => {
+            let doc = testgen::form_document()?;
+            save::save_atomic(&doc, SaveKind::Full, None, &out)?;
+            println!("wrote {}", out.display());
+            for (name, what) in testgen::FORM_FIELDS {
+                println!("  {name}: {what}");
+            }
+        }
         Command::Links { input, page } => {
             let doc = open(&input)?;
             let index = page.checked_sub(1).ok_or(Error::PageOutOfRange(0))?;
@@ -2154,6 +2191,101 @@ fn parse_outline_step(spec: &str) -> Result<OutlineStep> {
 }
 
 /// Applies `ops` through a session, as the app does, and saves to `out`.
+fn forms_command(action: FormsAction) -> Result<()> {
+    use pdf_core::forms::{FieldKind, FieldValue, FormField, page_fields};
+    match action {
+        FormsAction::List { input } => {
+            let doc = open(&input)?;
+            for page in 0..usize::try_from(doc.page_count()?).unwrap_or(0) {
+                for f in page_fields(&doc, page)? {
+                    let value = match f.kind {
+                        FieldKind::Checkbox | FieldKind::Radio => serde_json::json!(f.checked),
+                        FieldKind::Combo | FieldKind::List if !f.editable || f.text.is_empty() => {
+                            serde_json::json!(f.selected)
+                        }
+                        _ => serde_json::json!(f.text),
+                    };
+                    let line = serde_json::json!({
+                        "page": page + 1,
+                        "id": f.id,
+                        "kind": format!("{:?}", f.kind).to_lowercase(),
+                        "name": f.name,
+                        "rect": f.rect,
+                        "value": value,
+                        "readOnly": f.read_only,
+                    });
+                    println!("{line}");
+                }
+            }
+        }
+        FormsAction::Set { input, out, fields } => {
+            let doc = open(&input)?;
+            let mut all: Vec<(usize, FormField)> = Vec::new();
+            for page in 0..usize::try_from(doc.page_count()?).unwrap_or(0) {
+                all.extend(page_fields(&doc, page)?.into_iter().map(|f| (page, f)));
+            }
+            drop(doc);
+            let mut ops = Vec::new();
+            for spec in &fields {
+                let (name, value) = spec.split_once('=').ok_or_else(|| {
+                    Error::InvalidArgument(format!("field {spec:?}: write NAME=VALUE"))
+                })?;
+                let widgets: Vec<&(usize, FormField)> =
+                    all.iter().filter(|(_, f)| f.name == name).collect();
+                let Some((page, first)) = widgets.first().copied() else {
+                    return Err(Error::InvalidArgument(format!("no field {name:?}")));
+                };
+                let (page, id, value) = match first.kind {
+                    FieldKind::Checkbox => (*page, first.id, FieldValue::Checked(value == "on")),
+                    FieldKind::Radio if value == "off" => {
+                        let on = widgets
+                            .iter()
+                            .find(|(_, f)| f.checked)
+                            .unwrap_or(&widgets[0]);
+                        (on.0, on.1.id, FieldValue::Checked(false))
+                    }
+                    FieldKind::Radio => {
+                        let n: usize = value.parse().map_err(|_| {
+                            Error::InvalidArgument(format!("field {name}: a button number or off"))
+                        })?;
+                        let (page, button) =
+                            widgets.get(n.wrapping_sub(1)).copied().ok_or_else(|| {
+                                Error::InvalidArgument(format!("field {name} has no button {n}"))
+                            })?;
+                        (*page, button.id, FieldValue::Checked(true))
+                    }
+                    FieldKind::Combo | FieldKind::List
+                        if !(first.editable && !first.options.iter().any(|o| o.value == value)) =>
+                    {
+                        let values = if value.is_empty() {
+                            Vec::new()
+                        } else {
+                            value.split('|').map(str::to_owned).collect()
+                        };
+                        (*page, first.id, FieldValue::Choice(values))
+                    }
+                    _ => (
+                        *page,
+                        first.id,
+                        FieldValue::Text(value.replace("\\n", "\n")),
+                    ),
+                };
+                ops.push(Operation::SetFieldValue { page, id, value });
+            }
+            edit_in_session(&input, &out, ops)?;
+        }
+        FormsAction::Clear { input, out } => edit_in_session(
+            &input,
+            &out,
+            vec![Operation::ResetForm {
+                names: Vec::new(),
+                exclude: true,
+            }],
+        )?,
+    }
+    Ok(())
+}
+
 fn edit_in_session(input: &Path, out: &Path, ops: Vec<Operation>) -> Result<()> {
     if same_file(input, out) {
         return Err(Error::InvalidArgument(

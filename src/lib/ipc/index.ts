@@ -67,6 +67,9 @@ export type {
 	WindowEntry
 };
 export type { Bookmark } from './generated/Bookmark';
+export type { FieldValueInput } from './generated/FieldValueInput';
+export type { FormField } from './generated/FormField';
+export type { XfaForm } from './generated/XfaForm';
 export type { BookmarkMode } from './generated/BookmarkMode';
 export type { InsertLabelMode } from './generated/InsertLabelMode';
 export type { LabelMode } from './generated/LabelMode';

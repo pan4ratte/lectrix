@@ -408,6 +408,14 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 				]
 			},
 			{
+				title: 'Forms',
+				rows: [
+					toggle('highlightFields', 'Highlight form fields', {
+						description: 'Fields you can fill in are tinted, and required ones outlined. View > Highlight form fields switches it too.'
+					})
+				]
+			},
+			{
 				title: 'Presentation',
 				rows: [
 					toggle('presenterView', 'Presenter view on a second screen', {
@@ -708,6 +716,7 @@ export function toInput(d: Draft): SettingsInput {
 		pdfaReadOnly: d.pdfaReadOnly,
 		highlightLinks: d.highlightLinks,
 		linkPreviews: d.linkPreviews,
+		highlightFields: d.highlightFields,
 		presentationTransitions: d.presentationTransitions,
 		presentationTiming: d.presentationTiming,
 		presenterView: d.presenterView,

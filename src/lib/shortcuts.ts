@@ -59,6 +59,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 			{ command: 'redo', label: 'Redo', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], mac: ['Ctrl+Shift+Z', 'Ctrl+Y'] },
 			{ command: 'copy', label: 'Copy selection', keys: ['Ctrl+C'] },
 			{ command: 'copyPageImage', label: 'Copy page as image', keys: [], inInputs: true },
+			{ command: 'clearForm', label: 'Clear form', keys: [] },
 			{ command: 'find', label: 'Find', keys: ['Ctrl+F'], inInputs: true },
 			{ command: 'findNext', label: 'Find next', keys: ['F3'], mac: ['Ctrl+G', 'F3'], inInputs: true },
 			{ command: 'findPrevious', label: 'Find previous', keys: ['Shift+F3'], mac: ['Ctrl+Shift+G', 'Shift+F3'], inInputs: true }
@@ -74,6 +75,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 			{ command: 'rotateViewClockwise', label: 'Rotate view clockwise', keys: [], inInputs: true },
 			{ command: 'rotateViewCounterClockwise', label: 'Rotate view counter-clockwise', keys: [], inInputs: true },
 			{ command: 'toggleCoverPage', label: 'Cover page alone', keys: [], inInputs: true },
+			{ command: 'toggleFieldHighlight', label: 'Highlight form fields', keys: [], inInputs: true },
 			{ command: 'fullScreen', label: 'Full screen', keys: ['F11'], mac: ['Ctrl+Shift+F'], inInputs: true },
 			{ command: 'presentation', label: 'Presentation', keys: ['F5', 'Ctrl+L'], mac: ['Ctrl+Alt+P', 'Ctrl+L'], inInputs: true },
 			{ command: 'toggleTheme', label: 'Switch between the light and dark theme', keys: [], inInputs: true },

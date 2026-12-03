@@ -15,6 +15,7 @@
 	import { HANDLES, handlePoint, outlineQuads, textBoxFrame } from '#lib/features/annotations/geometry.ts';
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import { capabilities, isMarkupTool } from '#lib/features/annotations/tools.ts';
+	import FieldLayer from '#lib/features/forms/FieldLayer.svelte';
 	import { pageUrl, type Annotation, type PageSize } from '#lib/ipc/index.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
@@ -294,6 +295,12 @@
 		tab.selectedGroup.filter((a) => a.page === index && !moving.some((m) => m.id === a.id))
 	);
 	const textDraft = $derived(draft?.kind === 'text' ? draft : null);
+	/** Whether the page has form fields to fill in (they come with its text). */
+	const hasFields = $derived.by(() => {
+		void tab.textVersion;
+		void tab.state.revision;
+		return tab.fieldsOn(index).length > 0;
+	});
 	/** The area the Snapshot tool framed on this page. */
 	const snapshot = $derived(tab.snapshot?.page === index ? tab.snapshot.box : null);
 	/** Ids of this page's masks for selection outlines, unique in the window. */
@@ -663,6 +670,12 @@
 					/>
 				{/if}
 			</svg>
+		{/if}
+
+		<!-- Form fields (section 6.15): over the page's drawing of them, under a text box being
+		     typed. -->
+		{#if hasFields}
+			<FieldLayer {tab} {index} {k} />
 		{/if}
 
 		{#if textDraft}

@@ -9,10 +9,11 @@ import { showUpdated } from '#lib/features/changelog/announce.ts';
 import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/changelog/changelog.ts';
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
+import { notifyFillRefused, notifyXfaRemoved } from '#lib/features/forms/actions.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
 import { notifyUpToDate, update } from '#lib/features/update/update.svelte.ts';
-import type { PdfaLevel, RecoveredDocument, UpdateInfo } from '#lib/ipc/index.ts';
+import type { PdfaLevel, RecoveredDocument, UpdateInfo, XfaForm } from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { BannerKind } from '#lib/stores/doc.svelte.ts';
 
@@ -158,6 +159,32 @@ export function rehearsePagesDeleted() {
 	notifyDeleted({ pages: 3, links: 2, bookmarks: 1, fields: 0 }, () => {});
 }
 
+/** The notifications of form filling (section 6.15): the XFA version taken out, filling
+ * refused by the document's permissions, and characters no font can write. */
+export function rehearseForms(what: 'xfaRemoved' | 'refused' | 'unwritable') {
+	if (what === 'xfaRemoved') notifyXfaRemoved();
+	else if (what === 'refused') notifyFillRefused();
+	else
+		app.showError({
+			message: 'Lectrix can’t write these characters into the form field: مرحبا',
+			suggestion:
+				'Form fields can’t hold Arabic, Hebrew or Indic text in Lectrix yet. For other characters, install a font that has them and try again.',
+			code: 'general'
+		});
+}
+
+/** The documents shown as dynamic XFA forms by a rehearsal, with what they really are. */
+const rehearsedXfa = new Map<number, XfaForm>();
+
+/** The banner of a dynamic XFA form (needs a document open). */
+export function rehearseXfa() {
+	const tab = app.active;
+	if (!tab) return;
+	if (!rehearsedXfa.has(tab.id)) rehearsedXfa.set(tab.id, tab.xfa);
+	tab.doc.xfa = 'dynamic';
+	tab.doc.xfaBannerDismissed = false;
+}
+
 /** The documents shown as PDF/A files by a rehearsal, with what they really claim. */
 const rehearsedPdfa = new Map<number, PdfaLevel | null>();
 
@@ -194,11 +221,14 @@ export function clearRehearsals() {
 	update.endRehearsal();
 	for (const tab of app.tabs) {
 		tab.banner = null;
+		const xfa = rehearsedXfa.get(tab.id);
+		if (xfa !== undefined) tab.doc.xfa = xfa;
 		if (!rehearsedPdfa.has(tab.id)) continue;
 		tab.readOnly = false;
 		tab.fileFlags = { ...tab.fileFlags, pdfa: rehearsedPdfa.get(tab.id) ?? null };
 	}
 	rehearsedPdfa.clear();
+	rehearsedXfa.clear();
 }
 
 /** The notifications of the Snapshot tool (section 6.14): its area copied (at a lower

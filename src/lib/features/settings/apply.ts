@@ -22,6 +22,18 @@ export function applySettings(s: Settings) {
 	setShortcuts(s.shortcuts);
 }
 
+/** View > Highlight form fields: switches the tint on fillable fields (section 6.15), as
+ * Settings' Forms > Highlight form fields does, and stored the same way. */
+export async function toggleFieldHighlight() {
+	const s = app.settings;
+	if (!s) return;
+	try {
+		applySettings(await setSettings(toInput({ ...toDraft(s), highlightFields: !s.highlightFields })));
+	} catch (e) {
+		app.showError(toAppError(e));
+	}
+}
+
 /** Switches from the theme on screen to the other one, light or dark (a command without a
  * default shortcut). It is Settings' Appearance, stored as a choice made there is, so a
  * theme that followed the system no longer does until System is chosen again. */

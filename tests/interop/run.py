@@ -9,6 +9,7 @@
     python tests/interop/run.py phase5      # every annotation type on every page geometry; edits; repair
     python tests/interop/run.py phase5-local  # repair on the local corpus files that need it
     python tests/interop/run.py compress    # images, fonts and structure compressed as the app does it
+    python tests/interop/run.py forms       # every field type filled in and cleared as the app does it
 
     python tests/interop/run.py check FILE  # render/visibility checks for one existing file
 
@@ -1135,6 +1136,130 @@ COMPRESS_CASES = [
 ]
 
 
+# The sample form filled in as the app fills it: field, value as pdf-cli takes it, the
+# value each engine must read back (a list for choice fields).
+FORM_VALUES = [
+    ("name", "Ada Lovelace", "Ada Lovelace"),
+    ("notes", "Łódź, Иванов Пётр, Αθήνα.\\nA second line that is long enough to wrap.", "Łódź, Иванов Пётр, Αθήνα.\nA second line that is long enough to wrap."),
+    ("code", "AB12CD", "AB12CD"),
+    ("agree", "on", True),
+    ("plain", "on", True),
+    ("colour", "3", "Blue"),
+    ("country", "de", ["de"]),
+    ("langs", "French|Polish", ["French", "Polish"]),
+    ("turned", "Turned text", "Turned text"),
+    ("address", "10 Downing Street", "10 Downing Street"),
+    ("city", "London", "London"),
+    ("pin", "1234", "1234"),
+]
+
+
+def field_value_matches(engine: str, got: dict, expected) -> bool:
+    if isinstance(expected, bool):
+        return got["checked"] == expected
+    value = got["value"]
+    if isinstance(value, str):
+        value = value.replace("\r\n", "\n").replace("\r", "\n")
+    if isinstance(expected, list):
+        # PDFium reads one value of a field with several (the first).
+        if engine == "pdfium":
+            return value in expected
+        return value == expected
+    if isinstance(value, list):
+        return value == [expected]
+    return value == expected
+
+
+def forms(report: Report) -> None:
+    """The sample form (pdf-cli gen-form: every field type, a turned field, a page turned
+    90 degrees with an offset CropBox, a field with a widget on each page) filled in as the
+    app fills it in. PDFium and pdf.js read every value back; every engine draws every
+    filled widget visibly, and the engines agree on what each shows. Then the form is
+    cleared, and the engines read the defaults back."""
+    work = OUT / "forms"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    cli = pdf_cli()
+    original = work / "form.pdf"
+    run([cli, "gen-form", str(original)])
+    filled = work / "filled.pdf"
+    run([cli, "forms", "set", str(original), str(filled), *[f"--field={n}={v}" for n, v, _ in FORM_VALUES]])
+    qpdf_check(filled, report)
+
+    infos = {"pdfium": info_pdfium(filled), "pdfjs": info_pdfjs(filled)}
+    for engine, info in infos.items():
+        for name, _, expected in FORM_VALUES:
+            widgets = [f for f in info["fields"] if f["name"] == name]
+            if not widgets:
+                report.check(False, f"{filled.name}: {engine} finds field {name}")
+                continue
+            got = next((w for w in widgets if w["checked"]), widgets[0]) if isinstance(expected, str) and name == "colour" else widgets[0]
+            ok = got["checked"] if name == "colour" else field_value_matches(engine, got, expected)
+            if name == "colour":
+                ok = ok and got["value"] == expected
+            report.check(ok, f"{filled.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+
+    # Visible: each filled widget's pixels change between the form and the filled form.
+    filled_names = {n for n, _, _ in FORM_VALUES}
+    widgets = [w for w in infos["pdfium"]["fields"] if w["name"] in filled_names]
+    renders: dict[tuple[str, int, str], np.ndarray] = {}
+    for page in sorted({w["page"] for w in widgets}):
+        for engine, fn in ENGINES.items():
+            for which, pdf in (("before", original), ("after", filled)):
+                renders[(engine, page, which)] = load(fn(pdf, page, True, work / f"p{page}-{engine}-{which}.png"))
+    for n, w in enumerate(widgets):
+        page = w["page"]
+        if w["name"] == "colour" and not w["checked"]:
+            continue
+        label = f"{filled.name}: {w['name']} on page {page}"
+        stats = {}
+        for engine in ENGINES:
+            before, after = renders[(engine, page, "before")], renders[(engine, page, "after")]
+            x0, y0, x1, y1 = rect_to_pixels(filled, page - 1, w["rect"], after.shape)
+            a, b = after[y0:y1, x0:x1], before[y0:y1, x0:x1]
+            changed = np.abs(a - b).max(axis=2) > CHANGE_THRESHOLD
+            share = changed.sum() / max(1, changed.size)
+            stats[engine] = (share, (x0, y0, x1, y1))
+            ok = report.check(changed.sum() >= MIN_CHANGED_PIXELS, f"{label}: filled value visible in {engine} ({share:.0%} of its pixels changed)")
+            if not ok:
+                save_diff(work / f"invisible-{n + 1}-{engine}.png", a, b)
+        # What the engines draw in the widget agrees: the share of dark pixels (the text or
+        # mark) inside the border (2 pt in) is close.
+        dark = {}
+        inset = int(2 * SCALE)
+        for engine, (_, (x0, y0, x1, y1)) in stats.items():
+            region = renders[(engine, page, "after")][y0 + inset:y1 - inset, x0 + inset:x1 - inset]
+            dark[engine] = (region.sum(axis=2) < 450).sum() / max(1, region.shape[0] * region.shape[1])
+        names = list(dark)
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                da, db = dark[names[i]], dark[names[j]]
+                ratio = max(da, db) / max(min(da, db), 1e-9)
+                ok = report.check(min(da, db) > 0 and ratio <= COVERAGE_RATIO_LIMIT, f"{label}: {names[i]} vs {names[j]} agree (ink ratio {ratio:.2f})")
+                if not ok:
+                    (_, ra), (_, rb) = stats[names[i]], stats[names[j]]
+                    save_diff(
+                        work / f"engines-{n + 1}-{names[i]}-{names[j]}.png",
+                        renders[(names[i], page, "after")][ra[1]:ra[3], ra[0]:ra[2]],
+                        renders[(names[j], page, "after")][rb[1]:rb[3], rb[0]:rb[2]],
+                    )
+
+    cleared = work / "cleared.pdf"
+    run([cli, "forms", "clear", str(filled), str(cleared)])
+    qpdf_check(cleared, report)
+    defaults = {"name": "", "agree": False, "colour": "Green", "country": ["fr"], "city": "", "locked": "Fixed value"}
+    for engine, info in (("pdfium", info_pdfium(cleared)), ("pdfjs", info_pdfjs(cleared))):
+        for name, expected in defaults.items():
+            widgets = [f for f in info["fields"] if f["name"] == name]
+            if name == "colour":
+                on = [w for w in widgets if w["checked"]]
+                ok = len(on) == 1 and on[0]["value"] == expected
+                report.check(ok, f"{cleared.name}: {engine} shows colour back on Green")
+                continue
+            got = widgets[0] if widgets else {"value": None, "checked": None}
+            report.check(bool(widgets) and field_value_matches(engine, got, expected), f"{cleared.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+
+
 def psnr(a: np.ndarray, b: np.ndarray) -> float:
     mse = float(((a.astype(np.float64) - b.astype(np.float64)) ** 2).mean())
     return float("inf") if mse == 0 else 10 * np.log10(255 * 255 / mse)
@@ -1201,6 +1326,8 @@ def main(argv: list[str]) -> int:
         phase5_local(report)
     elif argv[:1] == ["compress"]:
         compress(report)
+    elif argv[:1] == ["forms"]:
+        forms(report)
     elif argv[:1] == ["check"] and len(argv) == 2:
         pdf = Path(argv[1]).resolve()
         work = OUT / "check" / pdf.stem

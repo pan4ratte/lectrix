@@ -39,6 +39,7 @@ export const SECTIONS = [
 	'Printing',
 	'Exporting images',
 	'Comparing documents',
+	'Forms',
 	'Settings',
 	'Installation and updates',
 	'General'

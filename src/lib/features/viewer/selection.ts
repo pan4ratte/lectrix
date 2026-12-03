@@ -2,7 +2,7 @@
 // highlighted rectangles, and the copied text. Coordinates are page points in view
 // space (top-left origin, y down, the document's /Rotate applied).
 
-import type { PageLink, PageText } from '#lib/ipc/index.ts';
+import type { FormField, PageLink, PageText } from '#lib/ipc/index.ts';
 
 export interface Line {
 	/** One string per character (Unicode code point). */
@@ -21,6 +21,8 @@ export interface TextGeometry {
 	lines: Line[];
 	/** The page's links (links.ts), which come with its text. */
 	links: PageLink[];
+	/** The page's form fields, in Tab order (section 6.15), which come with it too. */
+	fields: FormField[];
 }
 
 /** A caret position: before character `offset` of line `line` on page `page`. */
@@ -35,6 +37,7 @@ export function prepareText(text: PageText): TextGeometry {
 		page: text.page,
 		revision: text.revision,
 		links: text.links,
+		fields: text.fields,
 		lines: text.lines.map((l) => {
 			const chars = Array.from(l.text);
 			const boxes = Float32Array.from(l.boxes);

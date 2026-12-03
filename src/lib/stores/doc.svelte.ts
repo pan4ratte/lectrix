@@ -11,6 +11,7 @@ import {
 	type DocumentFlags,
 	type DocumentInfo,
 	type DocumentState,
+	type FormField,
 	type LabelRule,
 	type Outline,
 	type PageAdjustments,
@@ -19,7 +20,8 @@ import {
 	type SaveResult,
 	type ScrollMode,
 	type TabHandoff,
-	type ViewState
+	type ViewState,
+	type XfaForm
 } from '#lib/ipc/index.ts';
 import type { Box } from '#lib/features/annotations/geometry.ts';
 import { lineBreaks } from '#lib/features/annotations/tools.ts';
@@ -422,6 +424,7 @@ export class DocModel {
 		canAssemble: true,
 		canAnnotate: true,
 		canCopy: true,
+		canFillForms: true,
 		printing: 'highResolution',
 		pdfa: null
 	});
@@ -433,8 +436,18 @@ export class DocModel {
 	/** What the document allows now: the file's flags, and no change of any kind while it
 	 * is open for reading only. */
 	flags = $derived<DocumentFlags>(
-		this.readOnly ? { ...this.fileFlags, canAssemble: false, canAnnotate: false } : this.fileFlags
+		this.readOnly
+			? { ...this.fileFlags, canAssemble: false, canAnnotate: false, canFillForms: false }
+			: this.fileFlags
 	);
+	/** Whether the document is an XFA form: a dynamic one shows a banner (section 6.15). */
+	xfa = $state<XfaForm>('none');
+	/** Whether the document has form fields (as it was opened). */
+	hasForm = $state(false);
+	/** The form's XFA version was taken out, and the user told (once a session). */
+	xfaRemovalTold = false;
+	/** The dynamic XFA banner was dismissed. */
+	xfaBannerDismissed = $state(false);
 	state = $state<DocumentState>({ revision: 0, dirty: false, undoName: null, redoName: null, protection: null });
 	/** The document's file is protected, or will be once a change of its protection is
 	 * saved (section 6.9): its tab shows a lock. */
@@ -464,6 +477,10 @@ export class DocModel {
 	/** Bumps when cached text arrives, so overlays re-read the cache. */
 	textVersion = $state(0);
 	private texts = new Map<number, TextGeometry>();
+	/** Each page's fields as last read, with the key of the page they were read from: a
+	 * page shows them while its text is read again after a change, so a field keeps its
+	 * place (and the focus) through the fill that changed it. */
+	private lastFields = new Map<number, { key: number; fields: FormField[] }>();
 	private textRequests = new Map<number, Promise<TextGeometry | null>>();
 	/** The views showing it in this window. */
 	readonly views = new Set<DocTab>();
@@ -485,10 +502,13 @@ export class DocModel {
 		this.previewLabels = null;
 		this.fileFlags = info.flags;
 		this.readOnly = info.readOnly;
+		this.xfa = info.xfa;
+		this.hasForm = info.hasForm;
 		this.state = info.state;
 		this.setOutline(info.outline);
 		this.setAnnotations(info.annotations, true);
 		this.texts.clear();
+		this.lastFields.clear();
 		this.textRequests.clear();
 		for (const view of this.views) view.readAgain();
 	}
@@ -621,9 +641,13 @@ export class DocModel {
 		if (cached) return Promise.resolve(cached);
 		const pending = this.textRequests.get(page);
 		if (pending) return pending;
+		const key = this.pageKeys[page];
 		const request = getPageText(this.id, page)
 			.then((raw) => {
 				const text = prepareText(raw);
+				if (key !== undefined && raw.revision === this.state.revision) {
+					this.lastFields.set(page, { key, fields: text.fields });
+				}
 				if (this.texts.size >= TEXT_CACHE_PAGES) {
 					const oldest = this.texts.keys().next().value;
 					if (oldest !== undefined) this.texts.delete(oldest);
@@ -641,6 +665,15 @@ export class DocModel {
 	/** Every cached text page, for building copied text. */
 	textMap(): ReadonlyMap<number, TextGeometry> {
 		return this.texts;
+	}
+
+	/** A page's form fields: those of its text for this revision, else those last read from
+	 * the same page while it is read again. */
+	fieldsOn(page: number): FormField[] {
+		const current = this.text(page);
+		if (current) return current.fields;
+		const last = this.lastFields.get(page);
+		return last && last.key === this.pageKeys[page] ? last.fields : [];
 	}
 }
 
@@ -1082,6 +1115,19 @@ export class DocTab {
 	/** Loads a page's text geometry once per revision. */
 	loadText(page: number): Promise<TextGeometry | null> {
 		return this.doc.loadText(page);
+	}
+
+	/** A page's form fields (section 6.15). */
+	fieldsOn(page: number): FormField[] {
+		return this.doc.fieldsOn(page);
+	}
+
+	get xfa() {
+		return this.doc.xfa;
+	}
+
+	get hasForm() {
+		return this.doc.hasForm;
 	}
 
 	/** Every cached text page, for building copied text. */

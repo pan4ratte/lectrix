@@ -47,6 +47,7 @@ use crate::docinfo::{self, DocumentFlags, PageLayout, PdfA, read_flags, read_pag
 use crate::error::{Error, Result};
 use crate::export::embedded::{self, ImageFile, PageImage, Written};
 use crate::ffi::{Journal, open_pdf_shared, save_snapshot};
+use crate::forms::{self, FormField, xfa::XfaForm};
 use crate::geometry::{PageGeometry, read_page_boxes};
 use crate::labels::{self, LabelRule};
 use crate::links::{self, PageLink};
@@ -146,6 +147,10 @@ pub struct DocumentInfo {
     pub annotations: Vec<Vec<AnnotationInfo>>,
     /// Time to open the file and read every page's geometry.
     pub open_time: Duration,
+    /// Whether the document is an XFA form (a dynamic one gets a banner, section 6.15).
+    pub xfa: XfaForm,
+    /// Whether it has form fields (an AcroForm with any).
+    pub has_form: bool,
 }
 
 /// What a mutating command changed.
@@ -174,6 +179,8 @@ pub struct DocumentChange {
     pub page_map: Option<Vec<Option<usize>>>,
     /// What deleting pages took out with them.
     pub deleted: Option<DeleteReport>,
+    /// Filling in a hybrid form took its XFA version out (`forms::xfa`).
+    pub xfa_removed: bool,
 }
 
 /// What [`Session::write_recovery`] did.
@@ -284,6 +291,10 @@ enum Command {
     Links {
         page: usize,
         reply: Reply<(Vec<PageLink>, u64)>,
+    },
+    Fields {
+        page: usize,
+        reply: Reply<(Vec<FormField>, u64)>,
     },
     Presentation {
         reply: Reply<(Vec<PagePresentation>, u64)>,
@@ -677,6 +688,12 @@ impl Session {
         self.call(|reply| Command::Links { page, reply })
     }
 
+    /// The form fields on `page`, in Tab order (`forms::read`), and the revision they were
+    /// read at.
+    pub fn page_fields(&self, page: usize) -> Result<(Vec<FormField>, u64)> {
+        self.call(|reply| Command::Fields { page, reply })
+    }
+
     /// What each page asks of a presentation, its transition and display duration
     /// (`presentation.rs`), and the revision they were read at.
     pub fn page_presentation(&self) -> Result<(Vec<PagePresentation>, u64)> {
@@ -949,6 +966,10 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
                 let links = links::page_links(&actor.doc, page);
                 let _ = reply.send(links.map(|links| (links, actor.revision())));
             }
+            Command::Fields { page, reply } => {
+                let fields = forms::page_fields(&actor.doc, page);
+                let _ = reply.send(fields.map(|fields| (fields, actor.revision())));
+            }
             Command::Presentation { reply } => {
                 let pages = presentation::page_presentation(&actor.doc);
                 let _ = reply.send(pages.map(|pages| (pages, actor.revision())));
@@ -1164,6 +1185,9 @@ impl Actor {
             outline: self.outline_view(),
             annotations: self.annotations.clone(),
             open_time,
+            // One that can't be read counts as none: it only shows a banner.
+            xfa: forms::xfa::xfa_form(&self.doc).unwrap_or_default(),
+            has_form: forms::has_fields(&self.doc).unwrap_or(false),
         }
     }
 
@@ -1262,6 +1286,7 @@ impl Actor {
         }
         if (!self.flags.can_assemble && op.needs_assemble())
             || (!self.flags.can_annotate && op.needs_annotate())
+            || (!self.flags.can_fill_forms && op.needs_fill())
         {
             return Err(Error::NotPermitted);
         }
@@ -1317,6 +1342,7 @@ impl Actor {
         change.merge_report = applied.report;
         change.repairs = applied.repairs;
         change.deleted = applied.deleted;
+        change.xfa_removed = applied.xfa_removed;
         Ok(change)
     }
 
@@ -1404,6 +1430,7 @@ impl Actor {
             repairs: None,
             page_map,
             deleted: None,
+            xfa_removed: false,
         })
     }
 

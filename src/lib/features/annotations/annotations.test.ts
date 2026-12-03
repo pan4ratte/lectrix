@@ -212,7 +212,8 @@ describe('selection to character ranges', () => {
 				{ text: 'Hello world ', boxes: Array(12 * 4).fill(0), bbox: [0, 0, 1, 1], block: 0, vertical: false },
 				{ text: 'Second line', boxes: Array(11 * 4).fill(0), bbox: [0, 0, 1, 1], block: 0, vertical: false }
 			],
-			links: []
+			links: [],
+			fields: []
 		});
 
 	it('covers lines from the start caret to the end caret, without edge spaces', () => {
@@ -386,6 +387,7 @@ describe('floating bars', () => {
 			canAssemble: true,
 			canAnnotate: true,
 			canCopy: false,
+			canFillForms: true,
 			printing: 'highResolution',
 			pdfa: null
 		};

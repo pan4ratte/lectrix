@@ -11,7 +11,9 @@
 //!   for it. Matching follows the `mupdf` crate's former `font-kit` lookup, so documents
 //!   render with the same fonts.
 
+pub mod fallback;
 pub mod index;
+pub mod sfnt;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

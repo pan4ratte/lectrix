@@ -37,6 +37,7 @@ const STORED: Settings = {
 	pdfaReadOnly: true,
 	highlightLinks: true,
 	linkPreviews: true,
+	highlightFields: true,
 	presentationTransitions: true,
 	presentationTiming: false,
 	presenterView: true,

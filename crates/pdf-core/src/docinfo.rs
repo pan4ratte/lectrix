@@ -21,6 +21,8 @@ pub struct DocumentFlags {
     pub can_assemble: bool,
     /// Annotations may be added or changed (permission bit 6).
     pub can_annotate: bool,
+    /// Form fields may be filled in (permission bit 6 or 9).
+    pub can_fill_forms: bool,
     /// Text may be copied (permission bit 5).
     pub can_copy: bool,
     /// What printing the file allows (permission bits 3 and 12, section 6.12).
@@ -64,6 +66,7 @@ pub fn read_flags(doc: &PdfDocument) -> Result<DocumentFlags> {
         repaired: crate::ffi::was_repaired(doc)?,
         can_assemble: permissions.intersects(Permission::MODIFY | Permission::ASSEMBLE),
         can_annotate: permissions.contains(Permission::ANNOTATE),
+        can_fill_forms: permissions.intersects(Permission::ANNOTATE | Permission::FORM),
         can_copy: permissions.contains(Permission::COPY),
         printing: if !permissions.contains(Permission::PRINT) {
             Printing::NotAllowed
@@ -482,6 +485,7 @@ mod tests {
                 repaired: false,
                 can_assemble: true,
                 can_annotate: true,
+                can_fill_forms: true,
                 can_copy: true,
                 printing: Printing::HighResolution,
                 pdfa: None,

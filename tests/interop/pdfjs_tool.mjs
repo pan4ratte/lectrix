@@ -8,13 +8,15 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { AnnotationMode, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const require = createRequire(import.meta.url);
 const pdfjsRoot = path.dirname(require.resolve('pdfjs-dist/package.json'));
-const asDirUrl = (dir) => pathToFileURL(path.join(pdfjsRoot, dir) + path.sep).href;
+// pdf.js under Node reads its data with `fs`, which takes a path, not a file:// URL (one
+// it can't read leaves it drawing standard fonts and Dingbats with stand-ins); the path
+// must end in a forward slash.
+const asDirUrl = (dir) => path.join(pdfjsRoot, dir).split(path.sep).join('/') + '/';
 
 async function open(file) {
 	const data = new Uint8Array(await readFile(file));
@@ -68,9 +70,20 @@ async function info(file) {
 	const doc = await open(file);
 	const annotations = [];
 	const links = [];
+	// Every widget's field name and value, and whether it is checked, as pdf.js reads them.
+	const fields = [];
 	for (let i = 1; i <= doc.numPages; i++) {
 		const page = await doc.getPage(i);
 		for (const a of await page.getAnnotations({ intent: 'display' })) {
+			if (a.subtype === 'Widget' && a.fieldName) {
+				const on = a.radioButton ? a.buttonValue : a.exportValue;
+				fields.push({
+					page: i,
+					name: a.fieldName,
+					value: a.fieldValue ?? null,
+					checked: a.checkBox || a.radioButton ? a.fieldValue === on : false
+				});
+			}
 			annotations.push({
 				page: i,
 				subtype: a.subtype,
@@ -85,6 +98,7 @@ async function info(file) {
 		}
 	}
 	const result = {
+		fields,
 		pages: doc.numPages,
 		labels: await doc.getPageLabels(),
 		outline: await resolveOutline(doc, await doc.getOutline()),

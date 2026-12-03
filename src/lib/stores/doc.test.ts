@@ -25,6 +25,7 @@ function info(pdfa: PdfaLevel | null, readOnly = pdfa !== null): DocumentInfo {
 			canAssemble: true,
 			canAnnotate: true,
 			canCopy: true,
+			canFillForms: true,
 			printing: 'highResolution',
 			pdfa
 		},
@@ -34,7 +35,9 @@ function info(pdfa: PdfaLevel | null, readOnly = pdfa !== null): DocumentInfo {
 		outline: { items: [], damaged: false },
 		annotations: [],
 		view: null,
-		openMs: 1
+		openMs: 1,
+		xfa: 'none',
+		hasForm: false
 	};
 }
 
@@ -56,6 +59,7 @@ function saved(pdfaRemoved: PdfaLevel | null, encrypted = false): SaveResult {
 			canAssemble: true,
 			canAnnotate: true,
 			canCopy: true,
+			canFillForms: true,
 			printing: 'highResolution',
 			pdfa: pdfaRemoved ? null : PDFA_1B
 		}
@@ -281,7 +285,8 @@ describe('pages turned as they are shown', () => {
 			mergeReport: null,
 			annotations: [],
 			pageMap,
-			deleted: null
+			deleted: null,
+			xfaRemoved: false
 		});
 		tab.applyChange(moved([2, 0, 1]));
 		expect(Object.fromEntries(tab.pageTurns)).toEqual({ 0: 180, 1: 90 });
@@ -320,7 +325,8 @@ describe('pages moved, deleted or inserted', () => {
 			mergeReport: null,
 			annotations: [],
 			pageMap,
-			deleted: null
+			deleted: null,
+			xfaRemoved: false
 		};
 	}
 
@@ -419,7 +425,8 @@ describe('one document in two views (split view)', () => {
 			mergeReport: null,
 			annotations,
 			pageMap,
-			deleted: null
+			deleted: null,
+			xfaRemoved: false
 		});
 		first.applyChange(change(null, [{ page: 0, annotations: [annotation(5), annotation(6)] }]));
 		expect(second.annotationsOn(0).map((a) => a.id)).toEqual([5, 6]);

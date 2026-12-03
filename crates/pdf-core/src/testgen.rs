@@ -210,6 +210,334 @@ pub fn text_document(header: &str, pages: &[Vec<String>]) -> Result<PdfDocument>
     Ok(doc)
 }
 
+/// The fields of [`form_document`]: full name, what it is, and what the page shows beside
+/// it.
+pub const FORM_FIELDS: &[(&str, &str)] = &[
+    (
+        "name",
+        "text, 12 pt Helvetica, background and border, tooltip",
+    ),
+    ("notes", "multiline text, size 0 (fits)"),
+    ("code", "comb of 6 cells"),
+    ("agree", "checkbox with appearances (/Yes, /Off), off"),
+    ("plain", "checkbox without appearances"),
+    (
+        "colour",
+        "three radio buttons (/Red, /Green, /Blue), Green on, default Green",
+    ),
+    ("country", "dropdown of three countries, default France"),
+    ("langs", "list allowing several choices"),
+    ("locked", "read-only text with a value"),
+    ("turned", "text turned by /MK /R 90"),
+    ("address", "text with a widget on each page"),
+    (
+        "city",
+        "text on page 2 (turned 90, CropBox not at 0,0), required",
+    ),
+    ("pin", "password text"),
+];
+
+/// A two-page AcroForm with every field type Lectrix fills in, for tests, the interop
+/// harness and the end-to-end tests: see [`FORM_FIELDS`]. Page 2 is turned 90 degrees and
+/// has a CropBox that does not start at (0, 0). The form's `/DA` is Helvetica.
+pub fn form_document() -> Result<PdfDocument> {
+    let mut doc = PdfDocument::new();
+    let font = doc.add_simple_font(&Font::new("Helvetica")?, SimpleFontEncoding::Latin)?;
+    let helv = doc.new_object_from_str(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    )?;
+    let helv = doc.add_object(&helv)?;
+    let zadb =
+        doc.new_object_from_str("<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>")?;
+    let zadb = doc.add_object(&zadb)?;
+
+    // Labels beside the fields: (page, y) to text.
+    let rows: [(usize, f64, &str); 13] = [
+        (0, 720.0, "Name"),
+        (0, 650.0, "Notes"),
+        (0, 600.0, "Code"),
+        (0, 560.0, "Agree"),
+        (0, 530.0, "Plain"),
+        (0, 500.0, "Colour"),
+        (0, 460.0, "Country"),
+        (0, 400.0, "Languages"),
+        (0, 330.0, "Locked"),
+        (0, 290.0, "Turned"),
+        (0, 150.0, "Address"),
+        (1, 600.0, "City"),
+        (1, 560.0, "Address"),
+    ];
+    let mut pages = Vec::new();
+    for n in 0..2 {
+        let mut content = String::from("BT /F1 10 Tf 72 760 Td (Lectrix form sample) Tj ET\n");
+        for (page, y, label) in rows {
+            if page == n {
+                content.push_str(&format!("BT /F1 10 Tf 72 {} Td ({label}) Tj ET\n", y + 6.0));
+            }
+        }
+        if n == 0 {
+            content.push_str("BT /F1 10 Tf 72 116 Td (PIN) Tj ET\n");
+        }
+        let stream =
+            doc.add_stream(&Buffer::from_copied_bytes(content.as_bytes())?, None, false)?;
+        let mut fonts = doc.new_dict()?;
+        fonts.dict_put("F1", font.clone())?;
+        let mut resources = doc.new_dict()?;
+        resources.dict_put("Font", fonts)?;
+        let mut page = doc.new_dict()?;
+        page.dict_put("Type", PdfObject::new_name("Page")?)?;
+        page.dict_put(
+            "MediaBox",
+            objects::rect_array(&doc, Rect::new(0.0, 0.0, 612.0, 792.0))?,
+        )?;
+        if n == 1 {
+            page.dict_put(
+                "CropBox",
+                objects::rect_array(&doc, Rect::new(36.0, 36.0, 600.0, 780.0))?,
+            )?;
+            page.dict_put("Rotate", PdfObject::new_int(90)?)?;
+        }
+        page.dict_put("Resources", resources)?;
+        page.dict_put("Contents", stream)?;
+        page.dict_put("Annots", doc.new_array()?)?;
+        let page = doc.add_object(&page)?;
+        doc.insert_page(doc.page_count()?, &page)?;
+        pages.push(page);
+    }
+
+    let mut fields = doc.new_array()?;
+    // A widget on `page` from `dict`, which gets `/Type`, `/Subtype`, `/F` and `/P`.
+    let widget = |doc: &mut PdfDocument, page: usize, dict: &str| -> Result<PdfObject> {
+        let mut w =
+            doc.new_object_from_str(&format!("<< /Type /Annot /Subtype /Widget /F 4 {dict} >>"))?;
+        w.dict_put("P", pages[page].clone())?;
+        let w = doc.add_object(&w)?;
+        pages[page]
+            .get_dict("Annots")?
+            .ok_or(crate::error::Error::NotPdf)?
+            .array_push(w.clone())?;
+        Ok(w)
+    };
+    // Appearances of a button widget `w` × `h` in state `on` and `/Off`.
+    let button_ap = |doc: &mut PdfDocument,
+                     on: &str,
+                     w: f64,
+                     h: f64,
+                     round: bool|
+     -> Result<PdfObject> {
+        let bbox = format!(
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 {w} {h}] /Resources << /Font << /ZaDb {} 0 R >> >> >>",
+            zadb.as_indirect()?
+        );
+        let mark = if round {
+            let (cx, cy, r) = (w / 2.0, h / 2.0, w.min(h) / 4.0);
+            let k = r * 0.5523;
+            format!(
+                "0 g {} {cy} m {} {} {} {} {cx} {} c {} {} {} {} {} {cy} c {} {} {} {} {cx} {} c {} {} {} {} {} {cy} c f",
+                cx + r,
+                cx + r,
+                cy + k,
+                cx + k,
+                cy + r,
+                cy + r,
+                cx - k,
+                cy + r,
+                cx - r,
+                cy + k,
+                cx - r,
+                cx - r,
+                cy - k,
+                cx - k,
+                cy - r,
+                cy - r,
+                cx + k,
+                cy - r,
+                cx + r,
+                cy - k,
+                cx + r
+            )
+        } else {
+            format!("q BT 0 g /ZaDb {} Tf 2 2 Td (4) Tj ET Q", h - 4.0)
+        };
+        let border = format!("0 G 1 w 0.5 0.5 {} {} re S\n", w - 1.0, h - 1.0);
+        let dict = doc.new_object_from_str(&bbox)?;
+        let on_stream = doc.add_stream(
+            &Buffer::from_copied_bytes(format!("{border}{mark}").as_bytes())?,
+            Some(&dict),
+            false,
+        )?;
+        let dict = doc.new_object_from_str(&bbox)?;
+        let off_stream = doc.add_stream(
+            &Buffer::from_copied_bytes(border.as_bytes())?,
+            Some(&dict),
+            false,
+        )?;
+        let mut n = doc.new_dict()?;
+        n.dict_put(on, on_stream)?;
+        n.dict_put("Off", off_stream)?;
+        let mut ap = doc.new_dict()?;
+        ap.dict_put("N", n)?;
+        Ok(ap)
+    };
+    let text = |doc: &mut PdfDocument,
+                fields: &mut PdfObject,
+                page: usize,
+                name: &str,
+                rect: &str,
+                extra: &str|
+     -> Result<PdfObject> {
+        let w = widget(
+            doc,
+            page,
+            &format!("/FT /Tx /T ({name}) /Rect [{rect}] {extra}"),
+        )?;
+        fields.array_push(w.clone())?;
+        Ok(w)
+    };
+    let boxed = "/MK << /BG [0.95 0.95 1] /BC [0.2 0.2 0.5] >> /BS << /W 1 /S /S >>";
+
+    text(
+        &mut doc,
+        &mut fields,
+        0,
+        "name",
+        "150 714 450 736",
+        &format!("/DA (/Helv 12 Tf 0 g) /TU (Full name) {boxed}"),
+    )?;
+    text(
+        &mut doc,
+        &mut fields,
+        0,
+        "notes",
+        "150 620 450 680",
+        "/Ff 4096 /DA (/Helv 0 Tf 0 0 0.6 rg) /MK << /BC [0 0 0] >>",
+    )?;
+    text(
+        &mut doc,
+        &mut fields,
+        0,
+        "code",
+        "150 594 270 616",
+        "/Ff 16777216 /MaxLen 6 /DA (/Helv 12 Tf 0 g) /MK << /BC [0 0 0] >>",
+    )?;
+
+    let mut agree = widget(
+        &mut doc,
+        0,
+        "/FT /Btn /T (agree) /Rect [150 554 168 572] /V /Off /AS /Off /DA (/ZaDb 0 Tf 0 g) /MK << /CA (4) /BC [0 0 0] >>",
+    )?;
+    let ap = button_ap(&mut doc, "Yes", 18.0, 18.0, false)?;
+    agree.dict_put("AP", ap)?;
+    fields.array_push(agree)?;
+    let plain = widget(
+        &mut doc,
+        0,
+        "/FT /Btn /T (plain) /Rect [150 524 168 542] /DA (/ZaDb 0 Tf 0 g) /MK << /BC [0 0 0] /BG [1 1 1] >>",
+    )?;
+    fields.array_push(plain)?;
+
+    let colour =
+        doc.new_object_from_str("<< /FT /Btn /Ff 49152 /T (colour) /V /Green /DV /Green >>")?;
+    let mut colour = doc.add_object(&colour)?;
+    let mut kids = doc.new_array()?;
+    for (i, state) in ["Red", "Green", "Blue"].iter().enumerate() {
+        let x = 150.0 + 40.0 * i as f64;
+        let shown = if *state == "Green" { "Green" } else { "Off" };
+        let mut kid = widget(
+            &mut doc,
+            0,
+            &format!(
+                "/Rect [{x} 494 {} 512] /AS /{shown} /MK << /CA (l) /BC [0 0 0] >> /DA (/ZaDb 0 Tf 0 g)",
+                x + 18.0
+            ),
+        )?;
+        kid.dict_put("Parent", colour.clone())?;
+        let ap = button_ap(&mut doc, state, 18.0, 18.0, true)?;
+        kid.dict_put("AP", ap)?;
+        kids.array_push(kid)?;
+    }
+    colour.dict_put("Kids", kids)?;
+    fields.array_push(colour)?;
+
+    let mut country = widget(
+        &mut doc,
+        0,
+        &format!(
+            "/FT /Ch /Ff 131072 /T (country) /Rect [150 454 350 476] /Opt [[(fr) (France)] [(de) (Germany)] [(pl) (Poland)]] /V (fr) /DV (fr) /DA (/Helv 11 Tf 0 g) {boxed}"
+        ),
+    )?;
+    crate::forms::appearance::write(&mut doc, &mut country)?;
+    fields.array_push(country)?;
+    let mut langs = widget(
+        &mut doc,
+        0,
+        "/FT /Ch /Ff 2097152 /T (langs) /Rect [150 380 350 440] /Opt [(English) (French) (German) (Polish) (Russian)] /DA (/Helv 10 Tf 0 g) /MK << /BC [0 0 0] >>",
+    )?;
+    crate::forms::appearance::write(&mut doc, &mut langs)?;
+    fields.array_push(langs)?;
+    let mut locked = text(
+        &mut doc,
+        &mut fields,
+        0,
+        "locked",
+        "150 324 450 346",
+        "/Ff 1 /V (Fixed value) /DA (/Helv 12 Tf 0 g) /MK << /BG [0.9 0.9 0.9] >>",
+    )?;
+    crate::forms::appearance::write(&mut doc, &mut locked)?;
+    text(
+        &mut doc,
+        &mut fields,
+        0,
+        "turned",
+        "150 200 172 320",
+        "/DA (/Helv 12 Tf 0 g) /MK << /R 90 /BC [0 0 0] >>",
+    )?;
+
+    let address = doc.new_object_from_str("<< /FT /Tx /T (address) /DA (/Helv 11 Tf 0 g) >>")?;
+    let mut address = doc.add_object(&address)?;
+    let mut kids = doc.new_array()?;
+    for (page, rect) in [(0, "150 144 450 166"), (1, "150 554 450 576")] {
+        let mut kid = widget(
+            &mut doc,
+            page,
+            &format!("/Rect [{rect}] /MK << /BC [0 0 0] >>"),
+        )?;
+        kid.dict_put("Parent", address.clone())?;
+        kids.array_push(kid)?;
+    }
+    address.dict_put("Kids", kids)?;
+    fields.array_push(address)?;
+    text(
+        &mut doc,
+        &mut fields,
+        1,
+        "city",
+        "150 594 450 616",
+        &format!("/Ff 2 /DA (/Helv 12 Tf 0 g) {boxed}"),
+    )?;
+    text(
+        &mut doc,
+        &mut fields,
+        0,
+        "pin",
+        "150 110 250 132",
+        "/Ff 8192 /DA (/Helv 12 Tf 0 g) /MK << /BC [0 0 0] >>",
+    )?;
+
+    let mut dr_fonts = doc.new_dict()?;
+    dr_fonts.dict_put("Helv", helv)?;
+    dr_fonts.dict_put("ZaDb", zadb)?;
+    let mut dr = doc.new_dict()?;
+    dr.dict_put("Font", dr_fonts)?;
+    let mut form = doc.new_dict()?;
+    form.dict_put("Fields", fields)?;
+    form.dict_put("DA", PdfObject::new_string("/Helv 0 Tf 0 g")?)?;
+    form.dict_put("DR", dr)?;
+    let form = doc.add_object(&form)?;
+    doc.catalog()?.dict_put("AcroForm", form)?;
+    Ok(doc)
+}
+
 /// What [`image_sample`] draws, by image resource name.
 pub const IMAGE_SAMPLE_CASES: &[(&str, &str)] = &[
     (

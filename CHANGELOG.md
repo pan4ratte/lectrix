@@ -20,6 +20,14 @@ the wording, translations): docs/releasing.md, "The changelog".
 - Exporting a single page can name its file by the page's number or its label, as exporting several pages does.
 - In the export preview, the previous page button goes back at once after you change the pages to export; it could take many clicks to move.
 
+### Forms
+
+- Fill in PDF forms: type in text fields, tick checkboxes, pick radio buttons and items in dropdowns and lists. What you fill in shows the same in Acrobat, your browser and other PDF apps, and each change can be undone. **Tab** and **Shift+Tab** go from field to field and on to the next page.
+- Text in any language that doesn't join or reorder its letters can be filled in, Polish, Vietnamese, Russian, Greek, Chinese and Japanese among them: when the form's own font lacks a letter, Lectrix writes it in a font from your computer. Arabic, Hebrew and Indian scripts can't be filled in yet.
+- Fields you can fill in are tinted light blue and required ones outlined in red. Switch this with **View > Highlight form fields**, or in **Settings > Viewing > Forms**.
+- **Edit > Clear form** puts every field back to its starting value.
+- A form that also has an XFA version, which Acrobat would show instead of your answers, loses that version when you first fill it in, and Lectrix tells you so. Lectrix can't show or fill in dynamic XFA forms; a banner over such a form says so.
+
 ### General
 
 - In **Document > Properties…**, the title, author, subject and keywords fields grow to show long text in full, wrapped over several lines.

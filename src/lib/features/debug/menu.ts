@@ -13,6 +13,7 @@ import {
 	rehearseCopied,
 	rehearseError,
 	rehearseExported,
+	rehearseForms,
 	rehearseFullScreen,
 	rehearseInfo,
 	rehearseLookupShortened,
@@ -23,7 +24,8 @@ import {
 	rehearseUpdate,
 	rehearseUpdated,
 	rehearseUpdateError,
-	rehearseUpToDate
+	rehearseUpToDate,
+	rehearseXfa
 } from './rehearse.ts';
 
 /** Runs a rehearsal, saying so when it fails rather than showing nothing. */
@@ -77,7 +79,10 @@ export function debugMenu(): AppMenu {
 				item('area-copied', 'Snapshot copied', () => rehearseArea('copied')),
 				item('area-copied-large', 'Large snapshot copied', () => rehearseArea('copiedLarge')),
 				item('area-saved', 'Snapshot saved', () => rehearseArea('saved')),
-				item('lookup-shortened', 'Text too long to look up whole', rehearseLookupShortened)
+				item('lookup-shortened', 'Text too long to look up whole', rehearseLookupShortened),
+				item('xfa-removed', 'XFA version taken out of a form', () => rehearseForms('xfaRemoved')),
+				item('fill-refused', 'Filling in not allowed', () => rehearseForms('refused')),
+				item('unwritable', 'Characters a form field can’t take', () => rehearseForms('unwritable'))
 			]),
 			submenu(
 				'File changed on disk',
@@ -89,6 +94,7 @@ export function debugMenu(): AppMenu {
 				hasDoc
 			),
 			item('pdfa', 'PDF/A file, for reading only', rehearsePdfa, hasDoc),
+			item('xfa', 'Dynamic XFA form', rehearseXfa, hasDoc),
 			submenu('Crash recovery', [
 				item('recovery-one', 'One document', run(() => rehearseRecovery(1))),
 				item('recovery-several', 'Several documents', run(() => rehearseRecovery(3)))

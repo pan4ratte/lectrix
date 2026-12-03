@@ -42,6 +42,81 @@ impl SystemFonts for NoSystemFonts {
     }
 }
 
+/// TrueType font files that systems of this platform keep in known places, for text
+/// Lectrix writes where a document has no font for it (form fields, ADR 0038), tried after
+/// the installed-font index. A font of `look` comes first; files that are missing are
+/// passed over. Windows lists none: its index has every installed font.
+pub fn fallback_font_files(look: crate::fonts::fallback::Look) -> Vec<&'static str> {
+    #[cfg(unix)]
+    use crate::fonts::fallback::Look;
+    #[cfg(target_os = "macos")]
+    let (by_look, rest): (&[&str], &[&str]) = (
+        match look {
+            Look::Sans => &[
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/Library/Fonts/Arial.ttf",
+            ],
+            Look::Serif => &["/System/Library/Fonts/Supplemental/Times New Roman.ttf"],
+            Look::Mono => &["/System/Library/Fonts/Supplemental/Courier New.ttf"],
+        },
+        &[
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+            "/Library/Fonts/Arial Unicode.ttf",
+            "/System/Library/Fonts/Supplemental/Tahoma.ttf",
+        ],
+    );
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (by_look, rest): (&[&str], &[&str]) = (
+        match look {
+            Look::Sans => &[
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/TTF/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            ],
+            Look::Serif => &[
+                "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+                "/usr/share/fonts/liberation-serif-fonts/LiberationSerif-Regular.ttf",
+                "/usr/share/fonts/liberation-serif/LiberationSerif-Regular.ttf",
+                "/usr/share/fonts/TTF/LiberationSerif-Regular.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+                "/usr/share/fonts/dejavu-serif-fonts/DejaVuSerif.ttf",
+                "/usr/share/fonts/TTF/DejaVuSerif.ttf",
+            ],
+            Look::Mono => &[
+                "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+                "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf",
+                "/usr/share/fonts/liberation-mono/LiberationMono-Regular.ttf",
+                "/usr/share/fonts/TTF/LiberationMono-Regular.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+                "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+                "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+            ],
+        },
+        &[
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+            "/usr/share/fonts/google-droid-sans-fonts/DroidSansFallbackFull.ttf",
+            "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+            "/usr/share/fonts/wqy-microhei/wqy-microhei.ttc",
+        ],
+    );
+    #[cfg(not(unix))]
+    let (by_look, rest): (&[&str], &[&str]) = {
+        let _ = look;
+        (&[], &[])
+    };
+    by_look.iter().chain(rest).copied().collect()
+}
+
 /// A printer the system has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrinterEntry {

@@ -10,6 +10,7 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 use crate::annot::repair::RepairChange;
 use crate::annot::{self, AnnotationEdit, Kind, NewAnnotation};
 use crate::error::{Error, Result};
+use crate::forms::{self, FieldValue};
 use crate::geometry::normalize_rotation;
 use crate::labels::{self, LabelRule};
 use crate::merge::{self, InsertOptions, MergeReport, MergeSource};
@@ -59,6 +60,8 @@ pub(crate) struct Applied {
     pub deleted: Option<DeleteReport>,
     /// What it found out about destinations written with a page number.
     pub numbered_dests: NumberedDests,
+    /// It took the XFA version out of a hybrid form (`forms::xfa`).
+    pub xfa_removed: bool,
 }
 
 /// What an operation can have done to the bookmarks as the panel shows them. The session
@@ -210,6 +213,18 @@ pub enum Operation {
     SetDescription {
         description: Description,
     },
+    /// Fills in the field of widget `id` (object number) on `page` (section 6.15).
+    SetFieldValue {
+        page: usize,
+        id: u32,
+        value: FieldValue,
+    },
+    /// Clears fields to their default values: every field when `names` is empty and
+    /// `exclude` is true, else those named (or all but those).
+    ResetForm {
+        names: Vec<String>,
+        exclude: bool,
+    },
 }
 
 impl Operation {
@@ -258,6 +273,8 @@ impl Operation {
             }
             Operation::AddReply { .. } => "Add reply".into(),
             Operation::RepairAnnotations => "Repair annotations".into(),
+            Operation::SetFieldValue { .. } => "Fill in field".into(),
+            Operation::ResetForm { .. } => "Clear form".into(),
             Operation::SetDescription { .. } => "Change properties".into(),
         }
     }
@@ -314,6 +331,15 @@ impl Operation {
         )
     }
 
+    /// True if the operation fills in form fields: it needs permission to fill them in or
+    /// to annotate (bit 9 or 6).
+    pub(crate) fn needs_fill(&self) -> bool {
+        matches!(
+            self,
+            Operation::SetFieldValue { .. } | Operation::ResetForm { .. }
+        )
+    }
+
     /// True if the operation may leave a file that claims PDF/A no longer complying, so
     /// that saving it takes the claim out (section 5.4): whatever writes or changes an
     /// annotation (appearances use transparency and a font that is not embedded, and
@@ -323,6 +349,7 @@ impl Operation {
     /// of what PDF/A constrains.
     pub(crate) fn may_break_pdfa(&self) -> bool {
         self.needs_annotate()
+            || self.needs_fill()
             || matches!(
                 self,
                 Operation::InsertPages { .. } | Operation::DeletePages { .. }
@@ -353,7 +380,9 @@ impl Operation {
             | Operation::UpdateAnnotations { .. }
             | Operation::DeleteAnnotations { .. }
             | Operation::AddReply { .. }
-            | Operation::RepairAnnotations => false,
+            | Operation::RepairAnnotations
+            | Operation::SetFieldValue { .. }
+            | Operation::ResetForm { .. } => false,
         }
     }
 
@@ -380,7 +409,9 @@ impl Operation {
             | Operation::DeleteAnnotations { .. }
             | Operation::AddReply { .. }
             | Operation::RepairAnnotations
-            | Operation::SetDescription { .. } => OutlineEffect::None,
+            | Operation::SetDescription { .. }
+            | Operation::SetFieldValue { .. }
+            | Operation::ResetForm { .. } => OutlineEffect::None,
         }
     }
 
@@ -501,7 +532,15 @@ impl Operation {
                 }
                 Ok(())
             }
-            Operation::RepairAnnotations | Operation::SetDescription { .. } => Ok(()),
+            Operation::SetFieldValue { page, .. } => {
+                if *page >= page_count {
+                    return Err(Error::PageOutOfRange(*page));
+                }
+                Ok(())
+            }
+            Operation::RepairAnnotations
+            | Operation::SetDescription { .. }
+            | Operation::ResetForm { .. } => Ok(()),
         }
     }
 
@@ -546,6 +585,20 @@ impl Operation {
         if let Operation::RepairAnnotations = self {
             return Ok(Applied {
                 repairs: Some(annot::repair::repair(doc)?),
+                ..Applied::default()
+            });
+        }
+        if let Operation::SetFieldValue { page, id, value } = self {
+            forms::set_field_value(doc, *page, *id, value)?;
+            return Ok(Applied {
+                xfa_removed: forms::xfa::remove_from_hybrid(doc)?,
+                ..Applied::default()
+            });
+        }
+        if let Operation::ResetForm { names, exclude } = self {
+            let changed = forms::reset_form(doc, names, *exclude)?;
+            return Ok(Applied {
+                xfa_removed: changed > 0 && forms::xfa::remove_from_hybrid(doc)?,
                 ..Applied::default()
             });
         }
@@ -637,7 +690,9 @@ impl Operation {
             Operation::InsertPages { .. }
             | Operation::MovePages { .. }
             | Operation::DeletePages { .. }
-            | Operation::RepairAnnotations => Ok(None),
+            | Operation::RepairAnnotations
+            | Operation::SetFieldValue { .. }
+            | Operation::ResetForm { .. } => Ok(None),
         }
     }
 }

@@ -1,0 +1,35 @@
+# 6.15 Forms
+
+Part of the Lectrix specification. [AGENTS.md](../../AGENTS.md) holds the rules every change follows and [README.md](README.md) lists these files; sections keep the numbers they share, so "section 5.4" is in AGENTS.md and "section 6.5" in [annotations.md](annotations.md).
+
+Filling in a document's form (AcroForm fields): text fields, checkboxes, radio buttons, dropdowns and list boxes, as Acrobat fills them, so what is filled in shows and stays editable in every reader. Creating and editing fields, scripts, form data and the rest come in later jobs ([planned-forms.md](../status/planned-forms.md)). The rules of what a fill writes are AGENTS.md section 5.5 and [interop-profile.md](../interop-profile.md), "Forms"; how fields are drawn is ADR 0038.
+
+- **What a field shows** is its appearance, as every reader shows and prints it: the page's own pixels. Over each field lies a control of Lectrix's, transparent (tinted, below) until it is used: typing shows an editor over a text field, opaque in the field's own colours, turned as the field's text is (its `/MK /R` against the page), as the text box editor is (section 6.5). When the value is sent, Rust writes it and draws the field's appearances anew (all its widgets, on every page), and the page shows them.
+- **Fields work with the Select tool.** With an annotation tool a click annotates, over fields too, as in Acrobat. Read-only fields, file-select fields, signature fields and push buttons take no input (a push button is followed as a link, section 6.1); hidden fields don't show.
+- **Each change is one undo step** ("Fill in field"), sent when a text field or list box is left (Tab, a click elsewhere) or with Enter, and at once for a checkbox, radio button or dropdown. The same value again is no step. Saving waits for a value being sent.
+
+## Filling in
+
+- **Text fields:** a click or Tab gives the editor, with the caret at the click. Enter sends a one-line field's text (Ctrl+Enter a multiline field's, where Enter starts a line); Esc puts the value back and leaves the field. A field's character limit holds (a comb field's cells); a password field shows dots while typed and stars on the page. Line breaks are kept in multiline fields and become spaces in others.
+- **Checkboxes and radio buttons:** a click or Space switches them. A radio button field's buttons turn on one at a time (buttons with the same on-state together, as the form says); a click on the one that is on turns it off only if the form allows that. Tab stops once at a radio button field, on its button that is on (else its first), and the arrows move to the next button and turn it on. A checkbox or radio button without appearances gets them when it is first switched: a check (or the form's mark, `/MK /CA`) in ZapfDingbats, a dot in a round radio button.
+- **Dropdowns:** the app's own list (`Dropdown.svelte`), with arrows, a typed letter, Enter and Esc as in a select; picking an item sends it. An editable dropdown is typed in as a text field, its items listed under it as it is typed (the arrows mark one, Enter or a click picks it, Esc hides them); text that is no item is sent as typed.
+- **List boxes:** with the focus, the items show in the field (the chosen ones in Acrobat's highlight), scrolled. A click chooses an item; in a list that allows several, Ctrl+click adds or takes away one, and the arrows move a dotted mark that Space adds or takes away. Enter or leaving the list sends the choice; Esc puts it back.
+- **Tab and Shift+Tab** go through a page's fields in the order the page gives (`/Tabs`: rows or columns; else the order of its annotations), and past the last on to the first fillable field of the next page that has one (Shift+Tab: the last of the previous), scrolled to.
+- **Clear form** (Edit menu, after Copy page as image; a command without a default shortcut): every field back to its default value (`/DV`), else empty, as one undo step ("Clear form"). Read-only fields keep their values, since they couldn't be filled back in. A form whose fields have their defaults already says so.
+- **Text the form's font lacks:** Rust writes the field's text in the form's own font when that font has every character, else in Helvetica (or Times, Courier, as the field's font looks) when Windows-1252 has them, else in installed fonts that have them, embedded as subsets (ADR 0038). Arabic, Hebrew and Indic text, which needs shaping, is refused for now ("Lectrix can't write these characters into the form field…"), as is a character no installed font has.
+- **Permissions:** an encrypted document that allows neither annotating nor filling in forms refuses filling, and says so ("This document's security settings don't allow filling in its form.", with Unlock as the way). A PDF/A file open for reading only refuses it as any change (section 5.4); a signed one warns before the first change, as for any edit.
+
+## Highlighting
+
+Fields that can be filled in are tinted light blue, and required ones outlined in red, as Acrobat's **Highlight existing fields** (on to start with). **View > Highlight form fields** switches it, as does **Settings > Viewing > Forms > Highlight form fields**; it is one setting. A field being typed in shows without the tint. A field's tooltip is its `/TU` (what the form says it is for), shown on the pointer as the app's tooltips are; screen readers get it as the field's name ("(required)" after a required one's), else the last part of the field's name.
+
+## XFA
+
+- **Hybrid forms** (fields and an XFA version of the same form): Lectrix fills the fields. At the first change of a field (or Clear form) Rust takes the XFA version out (`/AcroForm /XFA`), in the same undo step, since Acrobat would otherwise show the XFA version and not what was filled in; a notification says so once a session ("This form also had an XFA version, which Lectrix took out so that every app shows what you fill in. Undo brings it back…").
+- **Dynamic XFA forms** (the form only in XFA, its pages a placeholder): Lectrix can't show or fill them in. A banner over the pages says so, with Dismiss: "This is a dynamic XFA form, which Lectrix can't show or fill in: the pages show what its author left for apps without XFA. Adobe Acrobat and Reader fill it in." The banner isn't shown in full screen.
+
+## Settled details
+
+- Fields come with a page's text (`get_page_text`), once per page and revision; while a page's text is read again after a fill, its fields as they were stay, so the focus stays in a field through the fill that changed it.
+- A field's editor types in Helvetica at the field's size (one that fits its height when the size is automatic, 12 pt in a multiline field), so what is typed is close to what is drawn; the drawing is Rust's.
+- The interop harness's `forms` suite fills every field type of `pdf-cli gen-form` through `pdf-cli forms set`, and checks that PDFium and pdf.js read each value back and that MuPDF, PDFium and pdf.js all draw each filled field, alike; then that Clear form's defaults read back.

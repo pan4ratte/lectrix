@@ -80,6 +80,57 @@ change; every change is written to the app log with the object number. What a sc
 reports as fixable is what repair fixes, so a second repair finds nothing to do
 (`annotations::mirrored_corners_stay_as_written_while_the_annotation_keeps_its_appearance`).
 
+## Forms
+
+AGENTS.md section 5.5 in full (ADR 0038; the feature is section 6.15, the jobs still to come
+are in `docs/status/planned-forms.md`):
+
+1. **Filling changes only the value:** a text field's `/V` (a PDF text string; line breaks
+   written as `\r`, as Acrobat writes them, in multiline fields, spaces in others), a
+   choice field's `/V` (a string, or an array for several items) and `/I` (the chosen
+   items' places, for a list allowing several), a button field's `/V` (a name) and each
+   widget's `/AS`, and the
+   appearances (`/AP /N`) of every widget of the field, on every page. Everything else,
+   unknown keys included, stays (section 5.1, rule 10). The same value again writes nothing.
+2. **Lectrix draws text and choice field appearances:** in the form's own font (`/DA` in
+   `/DR`) when it encodes every character and is not a subset; else in the standard font of
+   the field's look (Helvetica, Times, Courier) when Windows-1252 has the characters; else
+   in installed TrueType fonts, embedded as subsets (CIDFontType2, Identity-H, with
+   ToUnicode). Acrobat's layout: border and background from `/MK` and `/BS`, the text
+   inset twice the border width (four times for bevelled and inset borders) and clipped,
+   in `/Tx BMC … EMC`; one line centred vertically, wrapped lines from the top, comb cells,
+   list rows from `/TI` with the chosen ones highlighted, automatic sizes as Acrobat's;
+   `/MK /R` turns the form through its `/Matrix`. Text that needs shaping (Arabic, Hebrew,
+   Indic and South-East Asian scripts) is refused, as is a character no installed font has.
+3. **Buttons keep their appearances:** a change sets each widget's `/AS` to its on-state
+   where its `/AP /N` has it, else `/Off`, and the field's `/V` to the on-state as a name;
+   radio buttons with the same on-state turn on together. A checkbox or radio button without
+   appearances gets them when first switched: on-state `/Yes` for a checkbox, the button's
+   place (`/0`, `/1`…) for a radio button; the mark is ZapfDingbats' from `/MK /CA` (a
+   check, `4`, by default), or a dot in a round radio button.
+4. **`/NeedAppearances`** is left as found, and never set: every field Lectrix fills has
+   its appearances.
+5. **What can't be filled:** read-only fields, file-select fields, signature fields and push
+   buttons; hidden fields don't show. Required fields are marked (outlined).
+6. **Clear form** (`forms::reset_form`, not MuPDF's `pdf_reset_form`, which redraws every
+   checkbox): `/V` back to `/DV`, or removed; button states as in rule 3; a stale `/I`
+   removed; appearances drawn anew only for fields that changed. Read-only fields keep their
+   values.
+7. **Permissions:** filling needs permission bit 6 (annotate) or 9 (fill in forms). Signed
+   files: the warning before the first edit, incremental saves. PDF/A: filling is a change
+   like any other while the file is open for reading only.
+8. **XFA:** a hybrid form's first change (a fill or Clear form) takes `/AcroForm /XFA` out in
+   the same undo step, since Acrobat would show the XFA data and not what was filled in. A
+   dynamic XFA form (`/NeedsRendering`, or XFA without fields) is shown as its pages are,
+   with a banner.
+
+Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
+`xfa.rs`, `order.rs`) and `fonts/sfnt.rs` (the TrueType subsetter); tested in
+`crates/pdf-core/tests/forms.rs` (`qpdf --check` on every output; a fill writes only the
+keys above) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
+through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field
+drawn by MuPDF, PDFium and pdf.js and alike, and Clear form's defaults read back.
+
 ## Saving
 
 AGENTS.md section 5.4 in full:
@@ -125,3 +176,11 @@ decided in `session.rs` (`Operation::may_break_pdfa`); tested in
   harness's colour comparison (a strikeout on a 180° page: distance 76 against the limit
   60, while the line's own colour matched). The annotation suite (`phase5`) renders at 4x (worst
   distance 49).
+- PDFium draws widgets only once forms are set up (`FPDFDOC_InitFormFillEnvironment`, as
+  Chrome and Edge do); the harness sets them up for every file (`init_forms`). pdf.js under
+  Node loads its standard fonts only from a path, not a `file://` URL; given one, it drew
+  Helvetica text in a fallback font with odd spacing. Both are set up so in the harness
+  since the `forms` suite (2026-12-03), and every suite passed again.
+- Filled fields are compared by their ink inside a 2 pt inset (the border is left out, which
+  the engines anti-alias differently) as the sum of the colour channels, so dark blue text
+  counts as ink.

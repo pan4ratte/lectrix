@@ -10,6 +10,7 @@ mod compare;
 mod compress;
 mod documents;
 mod export;
+mod forms;
 mod images;
 mod ipc;
 mod lookup;

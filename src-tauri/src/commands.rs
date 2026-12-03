@@ -1645,7 +1645,15 @@ pub fn get_page_text(state: State<'_, AppState>, id: u32, page: u32) -> Result<P
             Vec::new()
         }
     };
-    Ok(PageText::new(page as usize, revision, text, links))
+    // As are its fields.
+    let fields = match session.page_fields(page as usize) {
+        Ok((fields, _)) => fields,
+        Err(e) => {
+            crate::applog::warn(format!("document {id}: fields of page {page}: {e:?}"));
+            Vec::new()
+        }
+    };
+    Ok(PageText::new(page as usize, revision, text, links, fields))
 }
 
 /// What each page of document `id` asks of a presentation: its transition and how long
@@ -1800,6 +1808,7 @@ fn settings_of(stored: &StoredSettings, platform: &dyn Platform) -> Settings {
         pdfa_read_only: stored.pdfa_read_only,
         highlight_links: stored.highlight_links,
         link_previews: stored.link_previews,
+        highlight_fields: stored.highlight_fields,
         presentation_transitions: stored.presentation_transitions,
         presentation_timing: stored.presentation_timing,
         presenter_view: stored.presenter_view,
@@ -1885,6 +1894,7 @@ pub fn set_settings(
         pdfa_read_only: settings.pdfa_read_only,
         highlight_links: settings.highlight_links,
         link_previews: settings.link_previews,
+        highlight_fields: settings.highlight_fields,
         presentation_transitions: settings.presentation_transitions,
         presentation_timing: settings.presentation_timing,
         presenter_view: settings.presenter_view,

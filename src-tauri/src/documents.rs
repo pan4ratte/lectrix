@@ -958,6 +958,8 @@ pub fn document_info(
         annotations: crate::annotations::pages(info.annotations),
         view,
         open_ms: info.open_time.as_secs_f64() * 1000.0,
+        xfa: info.xfa.into(),
+        has_form: info.has_form,
     }
 }
 

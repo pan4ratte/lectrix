@@ -587,3 +587,40 @@ int lectrix_write_html_pdf(fz_context *ctx, const char *path, const char *html, 
 		return lectrix_caught(ctx, err);
 	return 0;
 }
+
+/*
+ * What a simple (one-byte) font draws for each code, as MuPDF reads it: in ucs[code] the
+ * Unicode character (0 for none, or for a glyph an embedded font lacks), in widths[code]
+ * the advance in glyph space (1/1000 em). *simple is 0, and nothing is read, for any
+ * other kind of font (Type0, Type3).
+ */
+int lectrix_pdf_simple_font_map(fz_context *ctx, pdf_document *doc, pdf_obj *font, int *simple,
+	unsigned short ucs[256], float widths[256], lectrix_error *err)
+{
+	pdf_font_desc *desc = NULL;
+
+	fz_var(desc);
+	fz_try(ctx)
+	{
+		pdf_obj *subtype = pdf_dict_get(ctx, font, PDF_NAME(Subtype));
+		*simple = subtype == PDF_NAME(Type1) || subtype == PDF_NAME(MMType1) || subtype == PDF_NAME(TrueType);
+		if (*simple)
+		{
+			int i;
+			desc = pdf_load_font(ctx, doc, NULL, font);
+			for (i = 0; i < 256; i++)
+			{
+				unsigned short u = (size_t)i < desc->cid_to_ucs_len ? desc->cid_to_ucs[i] : 0;
+				if (u == 0xFFFD || (desc->is_embedded && i > 0 && pdf_font_cid_to_gid(ctx, desc, i) == 0))
+					u = 0;
+				ucs[i] = u;
+				widths[i] = (float)pdf_lookup_hmtx(ctx, desc, i).w;
+			}
+		}
+	}
+	fz_always(ctx)
+		pdf_drop_font(ctx, desc);
+	fz_catch(ctx)
+		return lectrix_caught(ctx, err);
+	return 0;
+}
