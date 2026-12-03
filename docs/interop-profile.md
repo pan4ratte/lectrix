@@ -125,7 +125,7 @@ are in `docs/status/planned-forms.md`):
    with a banner.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
-`xfa.rs`, `order.rs`) and `fonts/sfnt.rs` (the TrueType subsetter); tested in
+`xfa.rs`; Tab order in `read.rs`) and `fonts/sfnt.rs` (the TrueType subsetter); tested in
 `crates/pdf-core/tests/forms.rs` (`qpdf --check` on every output; a fill writes only the
 keys above) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
 through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field
