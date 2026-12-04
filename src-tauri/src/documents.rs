@@ -960,6 +960,7 @@ pub fn document_info(
         open_ms: info.open_time.as_secs_f64() * 1000.0,
         xfa: info.xfa.into(),
         has_form: info.has_form,
+        page_scripts: info.page_scripts,
     }
 }
 

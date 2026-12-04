@@ -412,6 +412,10 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 				rows: [
 					toggle('highlightFields', 'Highlight form fields', {
 						description: 'Fields you can fill in are tinted, and required ones outlined. View > Highlight form fields switches it too.'
+					}),
+					toggle('runFormScripts', 'Run scripts in forms', {
+						description:
+							'A form’s scripts check and format what you type, calculate totals and show or hide fields. They can’t send the form or open files; a web page opens only if you agree.'
 					})
 				]
 			},
@@ -717,6 +721,7 @@ export function toInput(d: Draft): SettingsInput {
 		highlightLinks: d.highlightLinks,
 		linkPreviews: d.linkPreviews,
 		highlightFields: d.highlightFields,
+		runFormScripts: d.runFormScripts,
 		presentationTransitions: d.presentationTransitions,
 		presentationTiming: d.presentationTiming,
 		presenterView: d.presenterView,

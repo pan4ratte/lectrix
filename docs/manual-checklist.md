@@ -498,6 +498,31 @@ your way (a government form made in LiveCycle Designer).
 - [ ] A form whose security forbids filling in says so and points to Unlock; a PDF/A form
       asks to Enable editing first.
 
+Scripts: make the sample with `pdf-cli gen-form --scripts scripts.pdf`.
+
+- [ ] Type `1234.5` into A and `10` into B: they show as `1,234.50` and `10.00` once left,
+      and page 2's Total shows `1,244.50` and Twice A `2469`. A letter typed into A types
+      nothing. Undo takes the fill and the totals back in one step.
+- [ ] Type `150` into "0 to 100": a message from the form says why, with the document's
+      name under its heading, and the field shows its value as it was. Type `31/02/2026`
+      into Date: refused the same way. Clearing A is allowed.
+- [ ] Point at Date: a calendar button shows at its right; pick a day, and the field shows
+      it as dd/mm/yyyy. Alt+Down in the field opens the calendar too.
+- [ ] Tick "Show extra": the Extra field appears; untick it: it goes.
+- [ ] The buttons: press sets Note to "Pressed"; reset clears A; hang does nothing and the
+      app stays responsive; mail says once that Lectrix doesn't let forms send email; link
+      asks whether to open example.com, and Open opens it in the browser; print opens the
+      Print dialog.
+- [ ] Scroll to page 2: Opened shows "yes".
+- [ ] Turn off **Settings > Viewing > Forms > Run scripts in forms**: A takes letters, the
+      totals stay, press says scripts are off and its tooltip says so; reset still works.
+- [ ] Save the filled sample and open it in Acrobat Reader, Edge, Firefox and Foxit: A shows
+      `1,234.50` and Total `1,244.50` there too, and Acrobat closes it without asking to
+      save.
+- [ ] **Debug > Form scripts** shows each dialog (a message, a question with a checkbox, a
+      web page), and **Debug > Notifications > Form script asked for what Lectrix refuses**
+      the notice.
+
 ## Full screen
 
 - [ ] With a document open, press F11: the title bar, the view bar and the side panes slide

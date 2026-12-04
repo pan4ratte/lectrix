@@ -1,6 +1,7 @@
 // Filling in forms (section 6.15): the sample form (pdf-cli gen-form) filled in with the
 // mouse and the keyboard, Tab from field to field and on to the next page, Undo, saving,
-// and Edit > Clear form. What was filled in is read back from the saved file.
+// and Edit > Clear form, and a form's scripts. What was filled in is read back from the
+// saved file.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -168,4 +169,46 @@ test('each fill is one undo step, and Clear form puts the defaults back', async 
 	assert.equal(saved.colour, 2, 'the radio buttons are back on their default');
 	assert.deepEqual(saved.country, ['fr']);
 	assert.equal(saved.locked, 'Fixed value', 'a read-only field keeps its value');
+});
+
+test('a form’s scripts check what is typed, show messages and add up a total', async () => {
+	mkdirSync(OUT, { recursive: true });
+	const path = join(OUT, 'form-scripts.pdf');
+	rmSync(path, { force: true });
+	cli('gen-form', '--scripts', path);
+	const { browser, stop } = await launch([path]);
+	try {
+		await waitForDocument(browser);
+		const a = await control(browser, 'a');
+		await a.waitForExist({ timeoutMsg: 'the form’s fields were not laid over the page' });
+		// A number field takes no letter.
+		await a.click();
+		await browser.keys([...'12x34.5']);
+		assert.equal(await browser.execute(() => /** @type {HTMLInputElement} */ (document.activeElement).value), '1234.5');
+		await browser.keys(['Tab', ...'10', 'Enter']);
+		await browser.waitUntil(async () => /Unsaved changes/.test(await statusText(browser)), {
+			timeoutMsg: 'the numbers were not filled in'
+		});
+
+		// A value the form refuses: its message, and the field as it was.
+		await (await control(browser, 'v')).click();
+		await browser.keys([...'150', 'Enter']);
+		const dialog = await browser.$('[data-script-dialog]');
+		await dialog.waitForDisplayed({ timeoutMsg: 'the form’s message did not show' });
+		assert.match(await dialog.getText(), /Message from the form/);
+		assert.match(await dialog.getText(), /less than or equal to 100/);
+		await (await dialog.$('button=OK')).click();
+		await dialog.waitForDisplayed({ reverse: true, timeoutMsg: 'OK did not close the message' });
+		await browser.waitUntil(async () => (await (await control(browser, 'v')).getValue()) === '', {
+			timeoutMsg: 'the refused value stayed in the field'
+		});
+		await save(browser);
+	} finally {
+		await stop();
+	}
+	const saved = savedFields(path);
+	assert.equal(saved.a, '1234.5', 'the value as typed');
+	assert.equal(saved.v, '');
+	assert.equal(saved.total, '1244.5', 'the sum, on page 2');
+	assert.equal(saved.twice, '2469', 'a function of the document-level script');
 });

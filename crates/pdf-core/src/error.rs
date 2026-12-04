@@ -38,6 +38,10 @@ pub enum Error {
     /// yet (form fields, ADR 0038).
     #[error("these characters can't be written into the form field: {0}")]
     UnwritableText(String),
+    /// The field's keystroke or validate script refused the value (it has told the user
+    /// why through its own alert, ADR 0039).
+    #[error("the form's script refused the value")]
+    ScriptRefused,
     #[error("the document is open for reading only")]
     ReadOnly,
     /// The outline is malformed (a cycle, a shared item, an item that is not an indirect

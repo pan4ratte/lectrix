@@ -538,6 +538,196 @@ pub fn form_document() -> Result<PdfDocument> {
     Ok(doc)
 }
 
+/// A two-page form with Acrobat's form scripts (ADR 0039), by field name:
+///
+/// - Page 1: `a` and `b`, numbers with two decimals (`AFNumber_Keystroke`,
+///   `AFNumber_Format`); `date` (`AFDate_FormatEx("dd/mm/yyyy")`); `v`, 0 to 100
+///   (`AFRange_Validate`); `show`, a checkbox whose click shows or hides `extra`, hidden to
+///   start with; push buttons `press` (sets `note` to "Pressed"), `reset` (a Reset Form
+///   action for `a`), `hang` (a script that never ends), `mail`, `link` (example.com) and
+///   `print`.
+/// - Page 2: `total`, read-only, the sum of `a` and `b` (`AFSimple_Calculate`), formatted
+///   as a number; `twice`, twice `a` through a function the document-level script defines;
+///   `opened`, set to "yes" by the page's open action.
+pub fn form_scripts_document() -> Result<PdfDocument> {
+    let mut doc = PdfDocument::new();
+    let font = doc.add_simple_font(&Font::new("Helvetica")?, SimpleFontEncoding::Latin)?;
+    let helv = doc.new_object_from_str(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    )?;
+    let helv = doc.add_object(&helv)?;
+    let labels: [&[(f64, &str)]; 2] = [
+        &[
+            (720.0, "A"),
+            (686.0, "B"),
+            (652.0, "Date"),
+            (618.0, "0 to 100"),
+            (584.0, "Show extra"),
+            (550.0, "Extra"),
+            (516.0, "Note"),
+        ],
+        &[(720.0, "Total"), (686.0, "Twice A"), (652.0, "Opened")],
+    ];
+    let mut pages = Vec::new();
+    for (n, rows) in labels.iter().enumerate() {
+        let mut content = String::from("BT /F1 10 Tf 72 760 Td (Lectrix form scripts) Tj ET\n");
+        for (y, label) in rows.iter() {
+            content.push_str(&format!("BT /F1 10 Tf 72 {} Td ({label}) Tj ET\n", y + 6.0));
+        }
+        let stream =
+            doc.add_stream(&Buffer::from_copied_bytes(content.as_bytes())?, None, false)?;
+        let mut fonts = doc.new_dict()?;
+        fonts.dict_put("F1", font.clone())?;
+        let mut resources = doc.new_dict()?;
+        resources.dict_put("Font", fonts)?;
+        let mut page = doc.new_dict()?;
+        page.dict_put("Type", PdfObject::new_name("Page")?)?;
+        page.dict_put(
+            "MediaBox",
+            objects::rect_array(&doc, Rect::new(0.0, 0.0, 612.0, 792.0))?,
+        )?;
+        page.dict_put("Resources", resources)?;
+        page.dict_put("Contents", stream)?;
+        page.dict_put("Annots", doc.new_array()?)?;
+        if n == 1 {
+            let open = doc.new_object_from_str(
+                "<< /O << /S /JavaScript /JS (this.getField(\"opened\").value = \"yes\";) >> >>",
+            )?;
+            page.dict_put("AA", open)?;
+        }
+        let page = doc.add_object(&page)?;
+        doc.insert_page(doc.page_count()?, &page)?;
+        pages.push(page);
+    }
+
+    let mut fields = doc.new_array()?;
+    let mut order = doc.new_array()?;
+    let mut field = |doc: &mut PdfDocument, page: usize, dict: &str| -> Result<PdfObject> {
+        let mut w = doc.new_object_from_str(&format!(
+            "<< /Type /Annot /Subtype /Widget /F 4 /DA (/Helv 12 Tf 0 g) /MK << /BC [0 0 0] >> {dict} >>"
+        ))?;
+        w.dict_put("P", pages[page].clone())?;
+        let w = doc.add_object(&w)?;
+        pages[page]
+            .get_dict("Annots")?
+            .ok_or(crate::error::Error::NotPdf)?
+            .array_push(w.clone())?;
+        fields.array_push(w.clone())?;
+        Ok(w)
+    };
+    let number = "/K << /S /JavaScript /JS (AFNumber_Keystroke\\(2, 0, 0, 0, \"\", true\\);) >> \
+                  /F << /S /JavaScript /JS (AFNumber_Format\\(2, 0, 0, 0, \"\", true\\);) >>";
+    field(
+        &mut doc,
+        0,
+        &format!("/FT /Tx /T (a) /Rect [150 714 300 736] /AA << {number} >>"),
+    )?;
+    field(
+        &mut doc,
+        0,
+        &format!("/FT /Tx /T (b) /Rect [150 680 300 702] /AA << {number} >>"),
+    )?;
+    field(
+        &mut doc,
+        0,
+        "/FT /Tx /T (date) /Rect [150 646 300 668] /AA << \
+         /K << /S /JavaScript /JS (AFDate_KeystrokeEx\\(\"dd/mm/yyyy\"\\);) >> \
+         /F << /S /JavaScript /JS (AFDate_FormatEx\\(\"dd/mm/yyyy\"\\);) >> >>",
+    )?;
+    field(
+        &mut doc,
+        0,
+        "/FT /Tx /T (v) /Rect [150 612 300 634] /AA << \
+         /V << /S /JavaScript /JS (AFRange_Validate\\(true, 0, true, 100\\);) >> >>",
+    )?;
+    field(
+        &mut doc,
+        0,
+        "/FT /Btn /T (show) /Rect [150 580 168 598] /DA (/ZaDb 0 Tf 0 g) /MK << /CA (4) /BC [0 0 0] >> \
+         /A << /S /JavaScript /JS (this.getField\\(\"extra\"\\).display = \
+         event.target.value == \"Off\" ? display.hidden : display.visible;) >>",
+    )?;
+    field(
+        &mut doc,
+        0,
+        "/FT /Tx /T (extra) /Rect [150 546 300 568] /F 6",
+    )?;
+    field(&mut doc, 0, "/FT /Tx /T (note) /Rect [150 512 300 534]")?;
+    let buttons: [(&str, &str); 6] = [
+        (
+            "press",
+            "/S /JavaScript /JS (this.getField\\(\"note\"\\).value = \"Pressed\";)",
+        ),
+        ("reset", "/S /ResetForm /Fields [(a)]"),
+        (
+            "hang",
+            "/S /JavaScript /JS (var i = 0; while \\(true\\) { i++; })",
+        ),
+        ("mail", "/S /JavaScript /JS (this.mailDoc\\(true\\);)"),
+        (
+            "link",
+            "/S /JavaScript /JS (app.launchURL\\(\"https://example.com/\", true\\);)",
+        ),
+        ("print", "/S /JavaScript /JS (this.print\\(\\);)"),
+    ];
+    for (i, (name, action)) in buttons.iter().enumerate() {
+        let x = 72.0 + 80.0 * i as f64;
+        field(
+            &mut doc,
+            0,
+            &format!(
+                "/FT /Btn /Ff 65536 /T ({name}) /Rect [{x} 440 {} 470] /MK << /BC [0 0 0] /BG [0.9 0.9 0.9] /CA ({name}) >> /A << {action} >>",
+                x + 70.0
+            ),
+        )?;
+    }
+    let total = field(
+        &mut doc,
+        1,
+        "/FT /Tx /T (total) /Ff 1 /Rect [150 714 300 736] /AA << \
+         /C << /S /JavaScript /JS (AFSimple_Calculate\\(\"SUM\", new Array\\(\"a\", \"b\"\\)\\);) >> \
+         /F << /S /JavaScript /JS (AFNumber_Format\\(2, 0, 0, 0, \"\", true\\);) >> >>",
+    )?;
+    order.array_push(total)?;
+    let twice = field(
+        &mut doc,
+        1,
+        "/FT /Tx /T (twice) /Ff 1 /Rect [150 680 300 702] /AA << \
+         /C << /S /JavaScript /JS (event.value = double\\(this.getField\\(\"a\"\\).value\\);) >> >>",
+    )?;
+    order.array_push(twice)?;
+    field(&mut doc, 1, "/FT /Tx /T (opened) /Rect [150 646 300 668]")?;
+
+    let zadb =
+        doc.new_object_from_str("<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>")?;
+    let zadb = doc.add_object(&zadb)?;
+    let mut dr_fonts = doc.new_dict()?;
+    dr_fonts.dict_put("Helv", helv)?;
+    dr_fonts.dict_put("ZaDb", zadb)?;
+    let mut dr = doc.new_dict()?;
+    dr.dict_put("Font", dr_fonts)?;
+    let mut form = doc.new_dict()?;
+    form.dict_put("Fields", fields)?;
+    form.dict_put("CO", order)?;
+    form.dict_put("DA", PdfObject::new_string("/Helv 0 Tf 0 g")?)?;
+    form.dict_put("DR", dr)?;
+    let form = doc.add_object(&form)?;
+    doc.catalog()?.dict_put("AcroForm", form)?;
+    let script = doc.new_object_from_str(
+        "<< /S /JavaScript /JS (function double\\(x\\) { return 2 * Number\\(x\\); }) >>",
+    )?;
+    let script = doc.add_object(&script)?;
+    let mut names = doc.new_array()?;
+    names.array_push(PdfObject::new_string("lectrix")?)?;
+    names.array_push(script)?;
+    let mut tree = doc.new_dict()?;
+    tree.dict_put("Names", names)?;
+    let mut name_dict = doc.new_dict()?;
+    name_dict.dict_put("JavaScript", tree)?;
+    doc.catalog()?.dict_put("Names", name_dict)?;
+    Ok(doc)
+}
+
 /// What [`image_sample`] draws, by image resource name.
 pub const IMAGE_SAMPLE_CASES: &[(&str, &str)] = &[
     (

@@ -2,7 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import type { FormField } from '#lib/ipc/index.ts';
 
-import { editorFontSize, fieldFrame, fieldLabel, fillable, radioGroup, sameChoice, suggestions, toggleChoice } from './fields.ts';
+import {
+	datePickable,
+	editorFontSize,
+	fieldFrame,
+	fieldLabel,
+	fillable,
+	keyAccepts,
+	radioGroup,
+	readDate,
+	sameChoice,
+	suggestions,
+	toggleChoice,
+	writeDate
+} from './fields.ts';
 
 function field(more: Partial<FormField> = {}): FormField {
 	return {
@@ -31,6 +44,8 @@ function field(more: Partial<FormField> = {}): FormField {
 		fontSize: 12,
 		color: null,
 		background: null,
+		keys: 'any',
+		dateFormat: null,
 		...more
 	};
 }
@@ -88,5 +103,40 @@ describe('form fields', () => {
 		});
 		expect(suggestions(f, '')).toHaveLength(2);
 		expect(suggestions(f, 'germ').map((o) => o.value)).toEqual(['de']);
+	});
+
+	it('takes what a number field’s keystroke script takes as it is typed', () => {
+		expect(keyAccepts('number', '-12.5')).toBe(true);
+		expect(keyAccepts('number', '+')).toBe(true);
+		expect(keyAccepts('number', '')).toBe(true);
+		expect(keyAccepts('number', '12,5')).toBe(false);
+		expect(keyAccepts('number', '1.2.3')).toBe(false);
+		expect(keyAccepts('number', '12a')).toBe(false);
+		expect(keyAccepts('numberComma', '12,5')).toBe(true);
+		expect(keyAccepts('numberComma', '12,5.1')).toBe(false);
+		expect(keyAccepts('any', 'anything')).toBe(true);
+	});
+
+	it('picks dates for formats of a day, a month and a year only', () => {
+		expect(datePickable('dd/mm/yyyy')).toBe(true);
+		expect(datePickable('mmm d, yyyy')).toBe(true);
+		expect(datePickable('dddd, d mmmm yy')).toBe(true);
+		expect(datePickable('mm/yy')).toBe(false);
+		expect(datePickable('dd/mm/yyyy HH:MM')).toBe(false);
+		expect(datePickable('h:MM tt')).toBe(false);
+	});
+
+	it('writes and reads dates as util.printd does', () => {
+		const day = { year: 2026, month: 3, day: 5 };
+		expect(writeDate('dd/mm/yyyy', day)).toBe('05/03/2026');
+		expect(writeDate('m/d/yy', day)).toBe('3/5/26');
+		expect(writeDate('mmm d, yyyy', day)).toBe('Mar 5, 2026');
+		expect(writeDate('dddd, d mmmm yyyy', day)).toBe('Thursday, 5 March 2026');
+		expect(writeDate('yyyy\\mm', day)).toBe('2026m3');
+		expect(readDate('dd/mm/yyyy', '05/03/2026')).toEqual(day);
+		expect(readDate('m/d/yy', '3/5/26')).toEqual(day);
+		expect(readDate('mmm d, yyyy', 'Mar 5, 2026')).toEqual(day);
+		expect(readDate('dd/mm/yyyy', '31/02/2026')).toBeNull();
+		expect(readDate('dd/mm/yyyy', '')).toBeNull();
 	});
 });

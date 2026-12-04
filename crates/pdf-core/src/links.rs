@@ -34,6 +34,9 @@ pub struct PageLink {
     /// Where it is: `[x0, y0, x1, y1]` in view space at zoom 1, as text is (`text.rs`).
     pub rect: [f32; 4],
     pub target: Target,
+    /// The push button's widget (object number), when the link is a push button: a click
+    /// on one whose action is JavaScript or Reset Form presses it (`Operation::PressButton`).
+    pub button: Option<u32>,
 }
 
 /// The links of `page`, in the order of the page's `/Annots` (later ones are drawn over
@@ -116,6 +119,11 @@ fn read_link(
     Ok(Some(PageLink {
         rect: [x0 as f32, y0 as f32, x1 as f32, y1 as f32],
         target,
+        button: if button {
+            crate::forms::object_number(obj)?
+        } else {
+            None
+        },
     }))
 }
 

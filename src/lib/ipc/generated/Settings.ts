@@ -135,6 +135,10 @@ linkPreviews: boolean,
  */
 highlightFields: boolean, 
 /**
+ * Whether forms' scripts run (section 6.15, ADR 0039).
+ */
+runFormScripts: boolean, 
+/**
  * Whether a presentation plays the transitions the document gives its pages (section
  * 6.1); otherwise pages change at once.
  */

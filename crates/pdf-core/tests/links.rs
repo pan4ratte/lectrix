@@ -67,23 +67,28 @@ fn links_are_read_with_their_place_and_target() {
             PageLink {
                 rect: [72.0, 72.0, 300.0, 92.0],
                 target: page(2, Some(0.0), Some(0.0), None),
+                button: None,
             },
             PageLink {
                 rect: [72.0, 112.0, 300.0, 132.0],
                 target: page(2, None, Some(292.0), Some("chap")),
+                button: None,
             },
             PageLink {
                 rect: [72.0, 152.0, 300.0, 172.0],
                 target: Target::Uri("https://example.org/a".into()),
+                button: None,
             },
             PageLink {
                 rect: [72.0, 192.0, 300.0, 212.0],
                 target: page(1, None, None, None),
+                button: None,
             },
             // Kept to the page; its destination is not a page.
             PageLink {
                 rect: [500.0, 752.0, 612.0, 772.0],
                 target: Target::Broken { named: None },
+                button: None,
             },
         ]
     );
@@ -131,10 +136,12 @@ fn push_buttons_are_links_and_other_fields_are_not() {
             PageLink {
                 rect: [72.0, 72.0, 300.0, 92.0],
                 target: page(1, None, None, None),
+                button: Some(5),
             },
             PageLink {
                 rect: [72.0, 112.0, 300.0, 132.0],
                 target: Target::File("../Start.pdf".into()),
+                button: Some(7),
             },
         ]
     );

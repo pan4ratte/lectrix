@@ -444,6 +444,15 @@ export class DocModel {
 	xfa = $state<XfaForm>('none');
 	/** Whether the document has form fields (as it was opened). */
 	hasForm = $state(false);
+	/** Its form has scripts to run as a page is shown (section 6.15). */
+	pageScripts = false;
+	/** Its form's scripts are on in Rust (Settings > Viewing > Forms > Run scripts in forms):
+	 * turned on by this window, or by the one its tab came from. */
+	scriptsOn = $state(false);
+	/** Something a form's script asked for and Lectrix refused was said (once a document). */
+	scriptRefusalTold = false;
+	/** The page whose open action Rust was last told of. */
+	scriptPage: number | null = null;
 	/** The form's XFA version was taken out, and the user told (once a session). */
 	xfaRemovalTold = false;
 	/** The dynamic XFA banner was dismissed. */
@@ -504,6 +513,7 @@ export class DocModel {
 		this.readOnly = info.readOnly;
 		this.xfa = info.xfa;
 		this.hasForm = info.hasForm;
+		this.pageScripts = info.pageScripts;
 		this.state = info.state;
 		this.setOutline(info.outline);
 		this.setAnnotations(info.annotations, true);
@@ -665,6 +675,14 @@ export class DocModel {
 	/** Every cached text page, for building copied text. */
 	textMap(): ReadonlyMap<number, TextGeometry> {
 		return this.texts;
+	}
+
+	/** Forgets the pages' text, to be read again at the same revision: what Rust says of
+	 * their fields changed (the form's scripts came on or went off). Each page shows its
+	 * fields as they were until then. */
+	forgetText() {
+		this.texts.clear();
+		this.textRequests.clear();
 	}
 
 	/** A page's form fields: those of its text for this revision, else those last read from

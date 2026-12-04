@@ -27,6 +27,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 - Fields you can fill in are tinted light blue and required ones outlined in red. Switch this with **View > Highlight form fields**, or in **Settings > Viewing > Forms**.
 - **Edit > Clear form** puts every field back to its starting value.
 - A form that also has an XFA version, which Acrobat would show instead of your answers, loses that version when you first fill it in, and Lectrix tells you so. Lectrix can't show or fill in dynamic XFA forms; a banner over such a form says so.
+- Forms run their scripts, as in Acrobat: numbers and dates show in the form's format, totals add up as you type, a field refuses a value the form doesn't accept and says why, and buttons do what they're made for. A form's messages appear in a dialog headed **Message from the form**. A form can't send anything: it asks before opening a web page, and printing opens the Print dialog. Turn scripts off in **Settings > Viewing > Forms**.
+- Date fields have a calendar: point at the field, or press **Alt+Down** in it, and pick a day.
 
 ### General
 

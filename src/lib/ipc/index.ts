@@ -69,6 +69,18 @@ export type {
 export type { Bookmark } from './generated/Bookmark';
 export type { FieldValueInput } from './generated/FieldValueInput';
 export type { FormField } from './generated/FormField';
+export type { KeyFilter } from './generated/KeyFilter';
+export type { FormAlert } from './generated/FormAlert';
+import type { FormAlert } from './generated/FormAlert';
+export type { FormAlertButton } from './generated/FormAlertButton';
+import type { FormAlertButton } from './generated/FormAlertButton';
+export type { FormAlertButtons } from './generated/FormAlertButtons';
+export type { FormAlertIcon } from './generated/FormAlertIcon';
+export type { FormLink } from './generated/FormLink';
+import type { FormLink } from './generated/FormLink';
+export type { FormRefused } from './generated/FormRefused';
+import type { FormRefused } from './generated/FormRefused';
+export type { FormRefusal } from './generated/FormRefusal';
 export type { XfaForm } from './generated/XfaForm';
 export type { BookmarkMode } from './generated/BookmarkMode';
 export type { InsertLabelMode } from './generated/InsertLabelMode';
@@ -560,6 +572,16 @@ export const openLink = (id: number, from: LinkPlace, uri: string) => invoke<voi
  * text and `language` (a language tag, the one translations go into). */
 export const lookUp = (service: WebLookup, text: string, language: string) =>
 	invoke<LookedUp>('look_up', { service, text, language });
+/** Turns document `id`'s form scripts on or off (section 6.15, ADR 0039). Turned on, its
+ * document-level scripts run; what they changed comes back, as one undo step. */
+export const setFormScripts = (id: number, on: boolean) => invoke<DocumentChange | null>('set_form_scripts', { id, on });
+/** The page of document `id` shown now, so its open and close actions run (with scripts on). */
+export const formPageShown = (id: number, page: number) => invoke<DocumentChange | null>('form_page_shown', { id, page });
+/** The button that closed a form's alert, and whether its checkbox was ticked. */
+export const answerFormAlert = (token: number, button: FormAlertButton, checked: boolean) =>
+	invoke<void>('answer_form_alert', { token, button, checked });
+/** Whether to open the web page a form's script asked for. */
+export const openFormLink = (token: number, open: boolean) => invoke<void>('open_form_link', { token, open });
 export const logMetric = (name: string, ms: number) => invoke<void>('log_metric', { name, ms });
 export const logError = (message: string) => invoke<void>('log_error', { message });
 /** Opens Lectrix's source code page or its author's profile in the default browser. */
@@ -605,6 +627,19 @@ export const onShowDocument = (handler: (id: number) => void): Promise<UnlistenF
 /** A document of this window was saved from another (the Combine view's "Save and combine"). */
 export const onDocumentSaved = (handler: (event: DocumentSaved) => void): Promise<UnlistenFn> =>
 	listen<DocumentSaved>('document-saved', (e) => handler(e.payload));
+
+/** A form's script shows a message, and waits for the answer (`answerFormAlert`). */
+export const onFormAlert = (handler: (alert: FormAlert) => void): Promise<UnlistenFn> =>
+	listen<FormAlert>('form-alert', (e) => handler(e.payload));
+/** A form's script asks to open a web page (`openFormLink`). */
+export const onFormLink = (handler: (link: FormLink) => void): Promise<UnlistenFn> =>
+	listen<FormLink>('form-link', (e) => handler(e.payload));
+/** A form's script asks to print document `id`. */
+export const onFormPrint = (handler: (id: number) => void): Promise<UnlistenFn> =>
+	listen<number>('form-print', (e) => handler(e.payload));
+/** A form's script asked for what Lectrix doesn't let scripts do. */
+export const onFormRefused = (handler: (event: FormRefused) => void): Promise<UnlistenFn> =>
+	listen<FormRefused>('form-refused', (e) => handler(e.payload));
 
 /** The settings were changed in another window. */
 export const onSettingsChanged = (handler: (settings: Settings) => void): Promise<UnlistenFn> =>

@@ -60,4 +60,9 @@ xfa: XfaForm,
 /**
  * Whether it has form fields (Edit > Clear form).
  */
-hasForm: boolean, };
+hasForm: boolean, 
+/**
+ * Whether a page of the form has an open or close action: the window tells Rust which
+ * page is shown (`form_page_shown`) while its scripts run.
+ */
+pageScripts: boolean, };

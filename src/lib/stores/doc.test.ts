@@ -37,7 +37,8 @@ function info(pdfa: PdfaLevel | null, readOnly = pdfa !== null): DocumentInfo {
 		view: null,
 		openMs: 1,
 		xfa: 'none',
-		hasForm: false
+		hasForm: false,
+		pageScripts: false
 	};
 }
 

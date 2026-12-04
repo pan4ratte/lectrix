@@ -308,6 +308,9 @@ pub struct DocumentInfo {
     pub xfa: crate::forms::XfaForm,
     /// Whether it has form fields (Edit > Clear form).
     pub has_form: bool,
+    /// Whether a page of the form has an open or close action: the window tells Rust which
+    /// page is shown (`form_page_shown`) while its scripts run.
+    pub page_scripts: bool,
 }
 
 /// The outcome of opening one file.
@@ -1625,6 +1628,12 @@ pub enum OperationInput {
     },
     /// Clear the form: every field back to its default value.
     ResetForm,
+    /// A click on push button `id` on `page`: its Reset Form action, or its JavaScript
+    /// while the form's scripts run (ADR 0039).
+    PressButton {
+        page: u32,
+        id: u32,
+    },
 }
 
 impl OperationInput {
@@ -1746,6 +1755,10 @@ impl OperationInput {
                 names: Vec::new(),
                 exclude: true,
             },
+            OperationInput::PressButton { page, id } => Op::PressButton {
+                page: page as usize,
+                id,
+            },
             OperationInput::UpdateAnnotation { page, id, edit } => Op::UpdateAnnotation {
                 page: page as usize,
                 id,
@@ -1835,6 +1848,9 @@ pub struct PageLink {
     /// `[x0, y0, x1, y1]` in page points (view space at zoom 1), as text boxes are.
     pub rect: [f32; 4],
     pub target: BookmarkTarget,
+    /// The push button's widget id, when the link is a push button: a click on one whose
+    /// action is JavaScript or Reset Form presses it (`OperationInput::PressButton`).
+    pub button: Option<u32>,
 }
 
 /// What a page asks of a presentation (section 6.1): its transition and how long it shows.
@@ -1933,6 +1949,7 @@ impl PageText {
                 .map(|l| PageLink {
                     rect: l.rect,
                     target: l.target.into(),
+                    button: l.button,
                 })
                 .collect(),
             lines: text
@@ -2374,6 +2391,8 @@ pub struct Settings {
     /// Whether form fields are tinted, so they can be told apart from the page (section
     /// 6.15).
     pub highlight_fields: bool,
+    /// Whether forms' scripts run (section 6.15, ADR 0039).
+    pub run_form_scripts: bool,
     /// Whether a presentation plays the transitions the document gives its pages (section
     /// 6.1); otherwise pages change at once.
     pub presentation_transitions: bool,
@@ -2437,6 +2456,7 @@ pub struct SettingsInput {
     pub highlight_links: bool,
     pub link_previews: bool,
     pub highlight_fields: bool,
+    pub run_form_scripts: bool,
     pub presentation_transitions: bool,
     pub presentation_timing: bool,
     pub presenter_view: bool,
@@ -2534,6 +2554,9 @@ pub enum ErrorCode {
     DocumentClosed,
     /// The user stopped a long operation; nothing to show.
     Cancelled,
+    /// A form's script refused a value and has said why in its own alert; nothing more to
+    /// show.
+    ScriptRefused,
 }
 
 impl AppError {
@@ -2669,6 +2692,9 @@ impl From<pdf_core::Error> for AppError {
                     "Form fields can’t hold Arabic, Hebrew or Indic text in Lectrix yet. For other characters, install a font that has them and try again.",
                 ),
             ),
+            // The script's own alert has said why; the field goes back to its value.
+            E::ScriptRefused => AppError::new("The form didn’t accept this value.", None)
+                .with_code(ErrorCode::ScriptRefused),
             _ => AppError::new(
                 "Something went wrong while working with this document.",
                 Some("Try again. If it keeps happening, the app log has details."),

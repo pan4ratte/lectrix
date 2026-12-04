@@ -11,11 +11,13 @@ const store = vi.hoisted(() => ({
 const ipc = vi.hoisted(() => ({ openLink: vi.fn<(id: number, from: LinkPlace, uri: string) => Promise<void>>(async () => {}) }));
 vi.mock('#lib/stores/app.svelte.ts', () => ({ app: store }));
 vi.mock('#lib/ipc/index.ts', () => ({ ...ipc, toAppError: (e: unknown) => e }));
+const forms = vi.hoisted(() => ({ pressButton: vi.fn(async () => {}) }));
+vi.mock('#lib/features/forms/actions.ts', () => forms);
 
 const { follow, isWebAddress, linkAt, linkPreview, targetNotice } = await import('./links.ts');
 
 const page = (n: number): BookmarkTarget => ({ kind: 'page', page: n, x: null, y: null, named: null });
-const link = (rect: [number, number, number, number], target: BookmarkTarget): PageLink => ({ rect, target });
+const link = (rect: [number, number, number, number], target: BookmarkTarget): PageLink => ({ rect, target, button: null });
 const ON_PAGE: LinkPlace = { kind: 'page', page: 4 };
 const BOOKMARK: LinkPlace = { kind: 'bookmark', bookmark: 12 };
 
@@ -50,6 +52,22 @@ describe('following a link or a bookmark', () => {
 		expect(ipc.openLink).not.toHaveBeenCalled();
 		expect(targetNotice(page(3), 'link')).toBeNull();
 		expect(targetNotice({ kind: 'none' }, 'link')).toBeNull();
+	});
+
+	it('presses a push button: a Reset Form action always, a script with scripts on', () => {
+		const off = { ...tab, doc: { scriptsOn: false } } as unknown as DocTab;
+		const on = { ...tab, doc: { scriptsOn: true } } as unknown as DocTab;
+		follow(off, { kind: 'action', action: 'ResetForm' }, ON_PAGE, 31);
+		expect(forms.pressButton).toHaveBeenCalledWith(off, 4, 31);
+		follow(on, { kind: 'action', action: 'JavaScript' }, ON_PAGE, 32);
+		expect(forms.pressButton).toHaveBeenCalledWith(on, 4, 32);
+		expect(store.notify).not.toHaveBeenCalled();
+		follow(off, { kind: 'action', action: 'JavaScript' }, ON_PAGE, 32);
+		expect(forms.pressButton).toHaveBeenCalledTimes(2);
+		expect(store.notify).toHaveBeenCalledWith(expect.objectContaining({ suggestion: 'Turn them on in Settings > Viewing > Forms.' }));
+		// A link (not a button) with a script is not run.
+		follow(on, { kind: 'action', action: 'JavaScript' }, ON_PAGE);
+		expect(forms.pressButton).toHaveBeenCalledTimes(2);
 	});
 
 	it('glides to the place of a bookmark or a link, unless Settings turn that off', () => {
@@ -137,6 +155,11 @@ describe('where a link leads, before it is clicked', () => {
 		expect(linkPreview({ kind: 'file', file: 'appendix.pdf' }, null)).toBe('Another file: appendix.pdf');
 		expect(linkPreview({ kind: 'file', file: '' }, null)).toBe('Another file');
 		expect(linkPreview({ kind: 'action', action: 'JavaScript' }, null)).toBe('JavaScript action, which Lectrix doesn’t run');
+		expect(linkPreview({ kind: 'action', action: 'JavaScript' }, null, { scriptsOn: true })).toBe('Runs a script of the form');
+		expect(linkPreview({ kind: 'action', action: 'JavaScript' }, null, { scriptsOn: false })).toBe(
+			'Runs a script of the form; scripts in forms are off'
+		);
+		expect(linkPreview({ kind: 'action', action: 'ResetForm' }, null, { scriptsOn: false })).toBe('Clears fields of the form');
 		expect(linkPreview({ kind: 'broken', named: null }, null)).toBe('Leads nowhere in this document');
 		expect(linkPreview({ kind: 'none' }, null)).toBe('');
 	});

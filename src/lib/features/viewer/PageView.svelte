@@ -236,6 +236,8 @@
 	// Load text geometry for selection as soon as the page is near the screen.
 	$effect(() => {
 		void tab.state.revision;
+		// Fields read with the form's scripts on say how they are typed (section 6.15).
+		void tab.doc.scriptsOn;
 		void tab.loadText(index);
 	});
 

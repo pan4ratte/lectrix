@@ -258,6 +258,10 @@ pub struct StoredSettings {
     /// Whether form fields are tinted, so they can be told apart from the page.
     #[serde(default = "yes")]
     pub highlight_fields: bool,
+    /// Whether forms' scripts run (formatting, validation, calculations, buttons' actions;
+    /// ADR 0039).
+    #[serde(default = "yes")]
+    pub run_form_scripts: bool,
     /// Whether a presentation plays the document's page transitions.
     #[serde(default = "yes")]
     pub presentation_transitions: bool,
@@ -354,6 +358,7 @@ impl Default for StoredSettings {
             highlight_links: true,
             link_previews: true,
             highlight_fields: true,
+            run_form_scripts: true,
             presentation_transitions: true,
             presentation_timing: true,
             presenter_view: true,
@@ -969,6 +974,7 @@ mod tests {
             highlight_links: false,
             link_previews: false,
             highlight_fields: false,
+            run_form_scripts: false,
             presentation_transitions: false,
             presentation_timing: false,
             presenter_view: false,
@@ -1030,6 +1036,7 @@ mod tests {
         assert!(v1.settings().highlight_links);
         assert!(v1.settings().link_previews);
         assert!(v1.settings().highlight_fields);
+        assert!(v1.settings().run_form_scripts);
         assert!(v1.settings().presentation_transitions);
         assert!(v1.settings().presentation_timing);
         assert!(v1.settings().presenter_view);

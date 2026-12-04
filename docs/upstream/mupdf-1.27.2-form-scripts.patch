@@ -1,0 +1,40 @@
+--- a/source/pdf/pdf-js.c
++++ b/source/pdf/pdf-js.c
+@@ -400,7 +400,7 @@
+ 
+ 	fz_try(ctx)
+ 	{
+-		form = pdf_dict_getl(ctx, pdf_trailer(ctx, js->doc), PDF_NAME(Root), PDF_NAME(AcroForm), PDF_NAME(Fields));
++		form = pdf_dict_getl(ctx, pdf_trailer(ctx, js->doc), PDF_NAME(Root), PDF_NAME(AcroForm), PDF_NAME(Fields), NULL);
+ 		dict = pdf_lookup_field(ctx, form, cName);
+ 	}
+ 	fz_catch(ctx)
+@@ -525,7 +525,7 @@
+ 	int i, n;
+ 
+ 	fz_try(ctx)
+-		form = pdf_dict_getl(ctx, pdf_trailer(ctx, js->doc), PDF_NAME(Root), PDF_NAME(AcroForm), PDF_NAME(Fields));
++		form = pdf_dict_getl(ctx, pdf_trailer(ctx, js->doc), PDF_NAME(Root), PDF_NAME(AcroForm), PDF_NAME(Fields), NULL);
+ 	fz_catch(ctx)
+ 		rethrow(js);
+ 
+--- a/source/pdf/pdf-form.c
++++ b/source/pdf/pdf-form.c
+@@ -1003,6 +1003,17 @@
+ 	}
+ 
+ 	pdf_print_default_appearance(ctx, buf, sizeof buf, font, size, n, color);
++	/* Write it only when it changes. */
++	{
++		char was[100];
++		const char *was_font;
++		float was_size, was_color[4];
++		int was_n;
++		pdf_parse_default_appearance(ctx, da, &was_font, &was_size, &was_n, was_color);
++		pdf_print_default_appearance(ctx, was, sizeof was, was_font, was_size, was_n, was_color);
++		if (!strcmp(was, buf))
++			return;
++	}
+ 	pdf_dict_put_string(ctx, field, PDF_NAME(DA), buf, strlen(buf));
+ 	pdf_field_mark_dirty(ctx, field);
+ }

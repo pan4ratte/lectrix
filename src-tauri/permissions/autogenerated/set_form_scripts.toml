@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-form-scripts"
+description = "Enables the set_form_scripts command without any pre-configured scope."
+commands.allow = ["set_form_scripts"]
+
+[[permission]]
+identifier = "deny-set-form-scripts"
+description = "Denies the set_form_scripts command without any pre-configured scope."
+commands.deny = ["set_form_scripts"]

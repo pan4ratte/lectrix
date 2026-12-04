@@ -4,7 +4,9 @@
 	// appearance. Over each field lies a control, transparent (or tinted) until it is used: an
 	// editor over a text field while it is typed in, the list of a list box while it has the
 	// focus. A text or list change is sent as the field is left (or with Enter), a checkbox,
-	// radio button or dropdown change at once; each is one undo step.
+	// radio button or dropdown change at once; each is one undo step. With the form's scripts
+	// on, a number field takes only what its keystroke script would, and a date field has a
+	// calendar.
 	import Dropdown from '#lib/components/Dropdown.svelte';
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import type { FormField } from '#lib/ipc/index.ts';
@@ -12,16 +14,22 @@
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 	import { fieldControl, fill, focusAcrossPages } from './actions.ts';
+	import DatePicker from './DatePicker.svelte';
 	import {
 		FIELD_PADDING,
+		datePickable,
 		editorFontSize,
 		fieldFrame,
 		fieldLabel,
 		fillable,
+		keyAccepts,
 		radioGroup,
+		readDate,
 		sameChoice,
 		suggestions,
-		toggleChoice
+		toggleChoice,
+		writeDate,
+		type CalendarDay
 	} from './fields.ts';
 
 	interface Props {
@@ -61,6 +69,8 @@
 	let marked = $state(0);
 	/** An editable dropdown whose items are hidden (Esc), until something is typed. */
 	let itemsHidden = $state(false);
+	/** The date field whose calendar is open. */
+	let dateOpen = $state<number | null>(null);
 
 	function key(f: FormField) {
 		return `${tab.key}:${index}:${f.id}`;
@@ -121,6 +131,9 @@
 			delete typed[f.id];
 			(event.currentTarget as HTMLElement).blur();
 			tab.viewer?.focus();
+		} else if (event.key === 'ArrowDown' && event.altKey && dateFormat(f)) {
+			event.preventDefault();
+			dateOpen = f.id;
 		} else if (f.kind === 'combo' && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
 			event.preventDefault();
 			if (itemsHidden) {
@@ -138,9 +151,31 @@
 	}
 
 	function onTextInput(event: Event, f: FormField) {
-		typed[f.id] = (event.currentTarget as HTMLInputElement | HTMLTextAreaElement).value;
+		const el = event.currentTarget as HTMLInputElement | HTMLTextAreaElement;
+		if (!keyAccepts(f.keys, el.value)) {
+			// What the form's keystroke script would refuse (a letter in a number field)
+			// isn't typed: the text goes back as it was, the caret where it was.
+			const before = textOf(f);
+			const at = Math.max(0, (el.selectionStart ?? before.length) - (el.value.length - before.length));
+			el.value = before;
+			el.setSelectionRange(at, at);
+			return;
+		}
+		typed[f.id] = el.value;
 		itemsHidden = false;
 		marked = 0;
+	}
+
+	/** The date format of a field the calendar can fill in, if it is one. */
+	function dateFormat(f: FormField): string | null {
+		return f.kind === 'text' && f.dateFormat && datePickable(f.dateFormat) ? f.dateFormat : null;
+	}
+
+	function pickDate(f: FormField, format: string, day: CalendarDay) {
+		delete typed[f.id];
+		const text = writeDate(format, day);
+		if (text !== f.text) void fill(tab, index, f, { kind: 'text', text });
+		focusField(f);
 	}
 
 	// ----- checkboxes and radio buttons -----
@@ -298,6 +333,15 @@
 					oninput={(e) => onTextInput(e, f)}
 					onkeydown={(e) => onTextKey(e, f)}
 				/>
+				{@const format = dateFormat(f)}
+				{#if format}
+					<DatePicker
+						label={fieldLabel(f)}
+						value={readDate(format, textOf(f))}
+						bind:open={() => dateOpen === f.id, (open) => (dateOpen = open ? f.id : null)}
+						onpick={(day) => pickDate(f, format, day)}
+					/>
+				{/if}
 				{#if items.length}
 					<ul class="form-items" id="{key(f)}:items" role="listbox" aria-label={fieldLabel(f)}>
 						{#each items as item, i (item.value)}

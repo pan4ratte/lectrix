@@ -3,7 +3,7 @@
 
 import { textBoxFrame } from '#lib/features/annotations/geometry.ts';
 import type { Rotation } from '#lib/features/viewer/layout.ts';
-import type { FormField } from '#lib/ipc/index.ts';
+import type { FormField, KeyFilter } from '#lib/ipc/index.ts';
 
 /** Inset of a field's text from its edge, in points, as Rust draws it for a 1 pt border. */
 export const FIELD_PADDING = 2;
@@ -62,4 +62,119 @@ export function suggestions(f: FormField, typed: string): FormField['options'] {
 	const t = typed.trim().toLocaleLowerCase();
 	if (!t) return f.options;
 	return f.options.filter((o) => o.label.toLocaleLowerCase().includes(t));
+}
+
+/**
+ * Whether a text field takes `value` as it is typed, by its format script's keystroke
+ * check (section 6.15): a number field takes digits, a sign and one decimal point (or
+ * comma), as Acrobat's AFNumber_Keystroke does. The whole value is checked when the field
+ * is left, by the script itself.
+ */
+export function keyAccepts(filter: KeyFilter, value: string): boolean {
+	switch (filter) {
+		case 'any':
+			return true;
+		case 'number':
+			return /^[+-]?\d*\.?\d*$/.test(value);
+		case 'numberComma':
+			return /^[+-]?\d*[,.]?\d*$/.test(value);
+	}
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The parts of a date format, as util.printd reads them: runs of one letter, an escaped
+ * character, or other text. */
+function dateTokens(format: string): string[] {
+	return format.match(/(\\.|m+|d+|y+|H+|h+|M+|s+|t+|[^\\mdyHhMst]+)/g) ?? [];
+}
+
+const DATE_TOKENS = new Set(['d', 'dd', 'ddd', 'dddd', 'm', 'mm', 'mmm', 'mmmm', 'yy', 'yyyy']);
+
+/** Whether a date picker can fill in a field with this date format: one of a day, a month
+ * and a year, without a time. */
+export function datePickable(format: string): boolean {
+	const tokens = dateTokens(format);
+	const has = (letter: string) => tokens.some((t) => t[0] === letter && DATE_TOKENS.has(t));
+	return (
+		has('d') &&
+		has('m') &&
+		has('y') &&
+		tokens.every((t) => DATE_TOKENS.has(t) || t.startsWith('\\') || !/^[mdyHhMst]/.test(t))
+	);
+}
+
+export interface CalendarDay {
+	year: number;
+	/** 1 to 12. */
+	month: number;
+	day: number;
+}
+
+/** A date written in a field's format, as util.printd writes it (the script reads it back). */
+export function writeDate(format: string, date: CalendarDay): string {
+	const weekday = new Date(date.year, date.month - 1, date.day).getDay();
+	const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+	const two = (n: number) => String(n).padStart(2, '0');
+	return dateTokens(format)
+		.map((t) => {
+			switch (t) {
+				case 'mmmm':
+					return MONTHS[date.month - 1];
+				case 'mmm':
+					return MONTHS[date.month - 1]!.slice(0, 3);
+				case 'mm':
+					return two(date.month);
+				case 'm':
+					return String(date.month);
+				case 'dddd':
+					return days[weekday];
+				case 'ddd':
+					return days[weekday]!.slice(0, 3);
+				case 'dd':
+					return two(date.day);
+				case 'd':
+					return String(date.day);
+				case 'yyyy':
+					return String(date.year);
+				case 'yy':
+					return two(date.year % 100);
+				default:
+					return t.startsWith('\\') ? t.slice(1) : t;
+			}
+		})
+		.join('');
+}
+
+/** The date a field's text gives in its format, if it gives one (for the picker to start
+ * at). A two-digit year is taken as this century's. */
+export function readDate(format: string, text: string): CalendarDay | null {
+	const parts: string[] = [];
+	let pattern = '';
+	for (const t of dateTokens(format)) {
+		if (t === 'mmmm' || t === 'mmm' || t === 'dddd' || t === 'ddd') {
+			pattern += '([A-Za-z]+)';
+			parts.push(t);
+		} else if (DATE_TOKENS.has(t)) {
+			pattern += t === 'yyyy' ? '(\\d{4})' : '(\\d{1,2})';
+			parts.push(t);
+		} else {
+			pattern += (t.startsWith('\\') ? t.slice(1) : t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		}
+	}
+	const found = new RegExp(`^\\s*${pattern}\\s*$`).exec(text);
+	if (!found) return null;
+	let year = NaN;
+	let month = NaN;
+	let day = NaN;
+	parts.forEach((t, i) => {
+		const v = found[i + 1]!;
+		if (t[0] === 'y') year = t === 'yy' ? 2000 + Number(v) : Number(v);
+		else if (t === 'mmmm' || t === 'mmm') month = MONTHS.findIndex((m) => m.toLowerCase().startsWith(v.toLowerCase().slice(0, 3))) + 1;
+		else if (t[0] === 'm') month = Number(v);
+		else if (t === 'd' || t === 'dd') day = Number(v);
+	});
+	const check = new Date(year, month - 1, day);
+	if (!(month >= 1) || check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) return null;
+	return { year, month, day };
 }

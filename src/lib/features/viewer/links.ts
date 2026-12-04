@@ -1,11 +1,14 @@
 // Links on a page, and following them (section 6.1); bookmarks are followed the same way
 // (section 6.2). A place in this document is gone to, and a web address opens in the
-// system's browser. Another file, an action or an address of another kind is described in
-// a notification: Lectrix opens no files and runs no actions.
+// system's browser. A form's push button is pressed: its Reset Form action, or with the
+// form's scripts on its script (section 6.15). Another file, another action or an address
+// of another kind is described in a notification: Lectrix opens no files.
 
 import { openLink, toAppError, type BookmarkTarget, type LinkPlace, type PageLink } from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
+
+import { pressButton } from '#lib/features/forms/actions.ts';
 
 import { pageName } from './pagebox.ts';
 
@@ -31,7 +34,7 @@ export interface TargetNotice {
  * What to tell the user about the target of `what` ("bookmark" or "link") when it is not
  * a place in this document; null when it is one, or when it does nothing.
  */
-export function targetNotice(target: BookmarkTarget, what: 'bookmark' | 'link'): TargetNotice | null {
+export function targetNotice(target: BookmarkTarget, what: 'bookmark' | 'link' | 'button'): TargetNotice | null {
 	switch (target.kind) {
 		case 'page':
 		case 'none':
@@ -58,11 +61,24 @@ export function targetNotice(target: BookmarkTarget, what: 'bookmark' | 'link'):
 				suggestion: 'Lectrix doesn’t follow links to other files.'
 			};
 		case 'action':
+			if (what === 'button' && target.action === 'JavaScript') {
+				return {
+					kind: 'info',
+					message: 'This button runs a script of the form, and scripts in forms are turned off.',
+					suggestion: 'Turn them on in Settings > Viewing > Forms.'
+				};
+			}
 			return {
 				kind: 'info',
 				message: `This ${what} runs a ${target.action || 'custom'} action, which Lectrix doesn’t do.`
 			};
 	}
+}
+
+/** Whether a push button whose action is `action` is pressed in Lectrix: a Reset Form
+ * action always, a script with the form's scripts on. */
+export function pressable(action: string, scriptsOn: boolean): boolean {
+	return action === 'ResetForm' || (scriptsOn && action === 'JavaScript');
 }
 
 /** A web address Lectrix opens in the browser: http or https. (Rust decides; this only
@@ -78,7 +94,11 @@ export function isWebAddress(uri: string): boolean {
  * address that was, and says what anything else is. `from` is where the document has the
  * target: Rust opens only an address it finds there.
  */
-export function follow(tab: DocTab, target: BookmarkTarget, from: LinkPlace) {
+export function follow(tab: DocTab, target: BookmarkTarget, from: LinkPlace, button: number | null = null) {
+	if (button !== null && from.kind === 'page' && target.kind === 'action' && pressable(target.action, tab.doc.scriptsOn)) {
+		void pressButton(tab, from.page, button);
+		return;
+	}
 	if (target.kind === 'page') {
 		const smooth = app.settings?.smoothBookmarkScroll !== false;
 		tab.viewer?.goToPoint(target.page, target.x, target.y, { smooth });
@@ -88,7 +108,7 @@ export function follow(tab: DocTab, target: BookmarkTarget, from: LinkPlace) {
 		void openInBrowser(tab, from, target.uri);
 		return;
 	}
-	const notice = targetNotice(target, from.kind === 'bookmark' ? 'bookmark' : 'link');
+	const notice = targetNotice(target, from.kind === 'bookmark' ? 'bookmark' : button !== null ? 'button' : 'link');
 	if (!notice) return;
 	const uri = notice.uri;
 	app.notify({
@@ -116,7 +136,7 @@ const PREVIEW_ADDRESS = 160;
  * (`labels`), else by its number, a web or other address, or what else it does.
  * Empty for a link that does nothing.
  */
-export function linkPreview(target: BookmarkTarget, labels: readonly string[] | null): string {
+export function linkPreview(target: BookmarkTarget, labels: readonly string[] | null, button: { scriptsOn: boolean } | null = null): string {
 	switch (target.kind) {
 		case 'page':
 			return `Page ${pageName(target.page, labels)}`;
@@ -125,6 +145,10 @@ export function linkPreview(target: BookmarkTarget, labels: readonly string[] | 
 		case 'file':
 			return target.file ? `Another file: ${target.file}` : 'Another file';
 		case 'action':
+			if (button && target.action === 'ResetForm') return 'Clears fields of the form';
+			if (button && target.action === 'JavaScript') {
+				return button.scriptsOn ? 'Runs a script of the form' : 'Runs a script of the form; scripts in forms are off';
+			}
 			return `${target.action || 'Custom'} action, which Lectrix doesn’t run`;
 		case 'broken':
 			return 'Leads nowhere in this document';

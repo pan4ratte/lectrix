@@ -1607,7 +1607,7 @@
 
 	/** Where a link leads, for its tooltip; nothing when Settings turn these off. */
 	function linkTipText(link: PageLink): string {
-		return app.settings?.linkPreviews === false ? '' : linkPreview(link.target, tab.displayLabels);
+		return app.settings?.linkPreviews === false ? '' : linkPreview(link.target, tab.displayLabels, link.button === null ? null : { scriptsOn: tab.doc.scriptsOn });
 	}
 
 	/** The comment a tooltip would show for `a`: none for a text box, whose text is on the page. */
@@ -1670,7 +1670,7 @@
 				? pressed
 				: null;
 		if (!gesture) {
-			if (followed) follow(tab, followed.link.target, { kind: 'page', page: followed.page });
+			if (followed) follow(tab, followed.link.target, { kind: 'page', page: followed.page }, followed.link.button);
 			return;
 		}
 		dragTo(event.clientX, event.clientY);
@@ -1790,7 +1790,7 @@
 				break;
 			}
 		}
-		if (followed) follow(tab, followed.link.target, { kind: 'page', page: followed.page });
+		if (followed) follow(tab, followed.link.target, { kind: 'page', page: followed.page }, followed.link.button);
 	}
 
 	function openTextEditor(a: Annotation) {

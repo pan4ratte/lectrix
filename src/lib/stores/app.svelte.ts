@@ -1613,7 +1613,10 @@ class AppStore {
 			tab.applyChange(change);
 			return change;
 		} catch (e) {
-			this.showError(toAppError(e));
+			const error = toAppError(e);
+			// A form's script refused a value: it said why itself (section 6.15), and the field
+			// shows its value as it was.
+			if (error.code !== 'scriptRefused') this.showError(error);
 			return null;
 		}
 	}

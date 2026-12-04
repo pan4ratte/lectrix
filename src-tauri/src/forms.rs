@@ -103,6 +103,23 @@ pub struct FormField {
     pub color: Option<String>,
     /// `#rrggbb`, the field's own background.
     pub background: Option<String>,
+    /// What a text field accepts as it is typed in, from its keystroke script (ADR 0039).
+    pub keys: KeyFilter,
+    /// A date field's format (as `AFDate_FormatEx` gives it, "dd/mm/yyyy"), for the date
+    /// picker. Only while the form's scripts run.
+    pub date_format: Option<String>,
+}
+
+/// What a text field accepts as it is typed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum KeyFilter {
+    Any,
+    /// A sign, digits and a decimal point.
+    Number,
+    /// A sign, digits and a decimal point or comma.
+    NumberComma,
 }
 
 impl From<core::FormField> for FormField {
@@ -144,6 +161,12 @@ impl From<core::FormField> for FormField {
             font_size: f.font_size,
             color: f.color.map(hex),
             background: f.background.map(hex),
+            keys: match f.keys {
+                core::script::KeyFilter::Any => KeyFilter::Any,
+                core::script::KeyFilter::Number => KeyFilter::Number,
+                core::script::KeyFilter::NumberComma => KeyFilter::NumberComma,
+            },
+            date_format: f.date_format,
         }
     }
 }

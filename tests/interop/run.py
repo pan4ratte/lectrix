@@ -9,7 +9,7 @@
     python tests/interop/run.py phase5      # every annotation type on every page geometry; edits; repair
     python tests/interop/run.py phase5-local  # repair on the local corpus files that need it
     python tests/interop/run.py compress    # images, fonts and structure compressed as the app does it
-    python tests/interop/run.py forms       # every field type filled in and cleared as the app does it
+    python tests/interop/run.py forms       # every field type filled in and cleared as the app does it, and a form's scripts
 
     python tests/interop/run.py check FILE  # render/visibility checks for one existing file
 
@@ -1175,7 +1175,8 @@ def forms(report: Report) -> None:
     90 degrees with an offset CropBox, a field with a widget on each page) filled in as the
     app fills it in. PDFium and pdf.js read every value back; every engine draws every
     filled widget visibly, and the engines agree on what each shows. Then the form is
-    cleared, and the engines read the defaults back."""
+    cleared, and the engines read the defaults back. Last, the form with scripts is filled
+    in with them on, and its calculated values read back and drawn alike."""
     work = OUT / "forms"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -1258,6 +1259,45 @@ def forms(report: Report) -> None:
                 continue
             got = widgets[0] if widgets else {"value": None, "checked": None}
             report.check(bool(widgets) and field_value_matches(engine, got, expected), f"{cleared.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+
+    # Scripts (ADR 0039): the form with scripts (pdf-cli gen-form --scripts) filled in with
+    # them on, as the app does. The values as typed and the calculated ones are read back by
+    # PDFium and pdf.js, and every engine draws the formatted and calculated fields, alike.
+    scripted = work / "scripts.pdf"
+    run([cli, "gen-form", "--scripts", str(scripted)])
+    calculated = work / "calculated.pdf"
+    run([cli, "forms", "set", str(scripted), str(calculated), "--scripts", "--field=a=1234.5", "--field=b=10"])
+    qpdf_check(calculated, report)
+    expected_values = {"a": "1234.5", "b": "10", "total": "1244.5", "twice": "2469"}
+    infos = {"pdfium": info_pdfium(calculated), "pdfjs": info_pdfjs(calculated)}
+    for engine, info in infos.items():
+        for name, expected in expected_values.items():
+            widgets = [f for f in info["fields"] if f["name"] == name]
+            got = widgets[0] if widgets else {"value": None, "checked": None}
+            report.check(bool(widgets) and field_value_matches(engine, got, expected), f"{calculated.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+    widgets = [w for w in infos["pdfium"]["fields"] if w["name"] in expected_values]
+    for page in sorted({w["page"] for w in widgets}):
+        for engine, fn in ENGINES.items():
+            for which, pdf in (("before", scripted), ("after", calculated)):
+                renders[(engine, page, f"scripts-{which}")] = load(fn(pdf, page, True, work / f"scripts-p{page}-{engine}-{which}.png"))
+    for w in widgets:
+        page = w["page"]
+        label = f"{calculated.name}: {w['name']} on page {page}"
+        dark = {}
+        for engine in ENGINES:
+            before, after = renders[(engine, page, "scripts-before")], renders[(engine, page, "scripts-after")]
+            x0, y0, x1, y1 = rect_to_pixels(calculated, page - 1, w["rect"], after.shape)
+            changed = np.abs(after[y0:y1, x0:x1] - before[y0:y1, x0:x1]).max(axis=2) > CHANGE_THRESHOLD
+            report.check(changed.sum() >= MIN_CHANGED_PIXELS, f"{label}: value drawn in {engine}")
+            inset = int(2 * SCALE)
+            region = after[y0 + inset:y1 - inset, x0 + inset:x1 - inset]
+            dark[engine] = (region.sum(axis=2) < 450).sum() / max(1, region.shape[0] * region.shape[1])
+        names = list(dark)
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                da, db = dark[names[i]], dark[names[j]]
+                ratio = max(da, db) / max(min(da, db), 1e-9)
+                report.check(min(da, db) > 0 and ratio <= COVERAGE_RATIO_LIMIT, f"{label}: {names[i]} vs {names[j]} agree (ink ratio {ratio:.2f})")
 
 
 def psnr(a: np.ndarray, b: np.ndarray) -> float:

@@ -740,6 +740,17 @@ enum Content<'a> {
 /// Writes a new normal appearance for a text or choice widget showing its field's value.
 /// The caller has written the value (`/V`) already.
 pub fn write(doc: &mut PdfDocument, widget: &mut PdfObject) -> Result<()> {
+    write_shown(doc, widget, None)
+}
+
+/// Writes a widget's appearance as [`write`] does, showing `formatted` in place of the
+/// value of a text field or a dropdown: what the field's format script made of the value
+/// (ADR 0039). Never given for a password field.
+pub fn write_shown(
+    doc: &mut PdfDocument,
+    widget: &mut PdfObject,
+    formatted: Option<&str>,
+) -> Result<()> {
     let form = super::acro_form(doc)?;
     let kind = super::kind(widget)?;
     let flags = super::flags(widget)?;
@@ -769,7 +780,7 @@ pub fn write(doc: &mut PdfDocument, widget: &mut PdfObject) -> Result<()> {
             } else {
                 None
             };
-            let text = clean(&value_text);
+            let text = clean(formatted.unwrap_or(&value_text));
             shown = if flags & ff::PASSWORD != 0 {
                 text.chars().filter(|c| *c != '\n').map(|_| '*').collect()
             } else if multiline {
@@ -784,9 +795,11 @@ pub fn write(doc: &mut PdfDocument, widget: &mut PdfObject) -> Result<()> {
             }
         }
         Some(super::FieldKind::Combo) => {
-            // The chosen item's label, or what was typed in an editable dropdown.
-            shown = clean(
-                &selected
+            // The chosen item's label, or what was typed in an editable dropdown; or what
+            // its format script made of it.
+            let label = match formatted {
+                Some(f) => f.to_owned(),
+                None => selected
                     .first()
                     .map(|v| {
                         options
@@ -795,8 +808,8 @@ pub fn write(doc: &mut PdfDocument, widget: &mut PdfObject) -> Result<()> {
                             .map_or(v.clone(), |o| o.label.clone())
                     })
                     .unwrap_or_default(),
-            )
-            .replace('\n', " ");
+            };
+            shown = clean(&label).replace('\n', " ");
             Content::Text {
                 text: &shown,
                 multiline: false,

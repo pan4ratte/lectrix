@@ -4,6 +4,7 @@
 use mupdf::pdf::{PdfDocument, PdfObject};
 
 use super::read::{read_options, read_selected};
+use super::script;
 use super::{
     FieldKind, FieldValue, acro_form, ff, field_of, flags, full_name, has_state, kind, name_of,
     object_number, on_states, widgets_of,
@@ -33,12 +34,48 @@ fn find_widget(doc: &PdfDocument, page: usize, id: u32) -> Result<PdfObject> {
 
 /// Fills in the field of widget `id` on `page` with `value`, and draws its widgets anew
 /// (text and choice fields) or switches their states (checkboxes and radio buttons).
+///
+/// With the document's scripts on (ADR 0039), the field's keystroke and validate scripts
+/// judge a text or choice value first ([`Error::ScriptRefused`] if one refuses it); a
+/// checkbox or radio button then runs its click action; and the form's calculations run,
+/// every field they change drawn anew.
 pub fn set_field_value(
     doc: &mut PdfDocument,
     page: usize,
     id: u32,
     value: &FieldValue,
 ) -> Result<()> {
+    let widget = find_widget(doc, page, id)?;
+    if flags(&widget)? & (ff::READ_ONLY | ff::FILE_SELECT) != 0 {
+        return Err(Error::FieldReadOnly);
+    }
+    let field_kind = kind(&widget)?;
+    // What the scripts change from here on, a validate script's changes to other fields
+    // included, is drawn at the end.
+    let before = script::snapshot(doc)?;
+    let value = match (field_kind, value) {
+        (Some(FieldKind::Text | FieldKind::Combo), FieldValue::Text(text)) => {
+            FieldValue::Text(script::check_value(doc, &widget, text)?)
+        }
+        (Some(FieldKind::Combo | FieldKind::List), FieldValue::Choice(values))
+            if values.len() == 1 =>
+        {
+            FieldValue::Choice(vec![script::check_value(doc, &widget, &values[0])?])
+        }
+        _ => value.clone(),
+    };
+    write_value(doc, page, id, &value)?;
+    if script::scripts_on(doc) {
+        if matches!(field_kind, Some(FieldKind::Checkbox | FieldKind::Radio)) {
+            script::click(doc, page, id)?;
+        }
+        script::calculate_and_redraw(doc, &before)?;
+    }
+    Ok(())
+}
+
+/// Writes `value` into the field of widget `id` on `page` and draws it, scripts aside.
+fn write_value(doc: &mut PdfDocument, page: usize, id: u32, value: &FieldValue) -> Result<()> {
     let widget = find_widget(doc, page, id)?;
     let Some(kind) = kind(&widget)? else {
         return Err(Error::InvalidArgument(
@@ -161,10 +198,7 @@ fn same_text(field: &PdfObject, text: &str) -> Result<bool> {
 
 /// Draws the appearances of every widget of a text or choice field anew.
 fn redraw(doc: &mut PdfDocument, field: &PdfObject) -> Result<()> {
-    for mut widget in widgets_of(field)? {
-        super::appearance::write(doc, &mut widget)?;
-    }
-    Ok(())
+    super::script::redraw(doc, field)
 }
 
 /// Gives the widgets of a checkbox or radio button field that have no on state an
@@ -190,7 +224,7 @@ fn draw_missing_buttons(doc: &mut PdfDocument, field: &PdfObject, kind: FieldKin
 /// has it, `/Off` elsewhere (so a radio button's siblings turn off, and buttons in unison
 /// turn on together), and the field's value to `state` (or removes the value when `value`
 /// is false). Only what differs is written.
-fn set_button_state(field: &mut PdfObject, state: &[u8], value: bool) -> Result<()> {
+pub(super) fn set_button_state(field: &mut PdfObject, state: &[u8], value: bool) -> Result<()> {
     if value {
         if name_of(field, "V")?.as_deref() != Some(state) {
             field.dict_put("V", PdfObject::new_name(&String::from_utf8_lossy(state))?)?;
@@ -299,5 +333,60 @@ pub fn reset_form(doc: &mut PdfDocument, names: &[String], exclude: bool) -> Res
             }
         }
     }
+    if changed > 0 && script::scripts_on(doc) {
+        let before = script::snapshot(doc)?;
+        script::calculate_and_redraw(doc, &before)?;
+    }
     Ok(changed)
+}
+
+/// A click on push button `id` on `page`, which has no value of its own: its Reset Form
+/// action (with Lectrix's [`reset_form`], as Clear form), or, with the document's scripts
+/// on, its JavaScript (its `/A`, else its mouse-up action), then, if it changed a field, the
+/// form's calculations, every field they change drawn anew. Returns whether the reset changed a field (a
+/// script's changes are not counted).
+pub fn press_button(doc: &mut PdfDocument, page: usize, id: u32) -> Result<bool> {
+    let widget = find_widget(doc, page, id)?;
+    if kind(&widget)? != Some(FieldKind::Button) {
+        return Err(Error::InvalidArgument(
+            "the widget is not a push button".into(),
+        ));
+    }
+    let action = match widget.get_dict("A")? {
+        Some(a) => Some(a),
+        None => match widget.get_dict("AA")? {
+            Some(aa) => aa.get_dict("U")?,
+            None => None,
+        },
+    };
+    let Some(action) = action else {
+        return Ok(false);
+    };
+    if name_of(&action, "S")?.as_deref() == Some(b"ResetForm") && action.get_dict("Next")?.is_none()
+    {
+        let mut names = Vec::new();
+        if let Some(fields) = action.get_dict("Fields")? {
+            for item in objects::array_items(&fields)? {
+                if let Some(name) = super::text_of(&item)? {
+                    names.push(name);
+                } else if item.is_dict()? {
+                    names.push(full_name(&item)?);
+                }
+            }
+        }
+        // Without `/Fields`, every field; bit 1 of `/Flags` resets all but those named.
+        let exclude = names.is_empty()
+            || action
+                .get_dict("Flags")?
+                .map(|f| f.as_int())
+                .transpose()?
+                .is_some_and(|f| f & 1 != 0);
+        return Ok(reset_form(doc, &names, exclude)? > 0);
+    }
+    if script::scripts_on(doc) {
+        let before = script::snapshot(doc)?;
+        script::click(doc, page, id)?;
+        script::follow_script(doc, &before)?;
+    }
+    Ok(false)
 }

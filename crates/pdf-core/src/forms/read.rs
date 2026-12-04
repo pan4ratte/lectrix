@@ -2,6 +2,7 @@
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 
+use super::script::KeyFilter;
 use super::{
     ChoiceOption, FieldKind, FormField, acro_form, alignment, default_appearance, ff, field_of,
     flags, full_name, kind, mk_color, name_of, object_number, on_states, text_of,
@@ -36,12 +37,13 @@ pub fn page_fields(doc: &PdfDocument, page: usize) -> Result<Vec<FormField>> {
     }
     let form = acro_form(doc)?;
     let geometry = PageGeometry::new(&read_page_boxes(&page_obj)?);
+    let scripts = super::script::scripts_on(doc);
     let mut out = Vec::new();
     for item in items {
         if out.len() >= MAX_FIELDS {
             break;
         }
-        if let Some(field) = read_widget(&item, &geometry, form.as_ref())? {
+        if let Some(field) = read_widget(&item, &geometry, form.as_ref(), scripts)? {
             out.push(field);
         }
     }
@@ -67,6 +69,7 @@ fn read_widget(
     obj: &PdfObject,
     geometry: &PageGeometry,
     form: Option<&PdfObject>,
+    scripts: bool,
 ) -> Result<Option<FormField>> {
     if !obj.is_dict()? || name_of(obj, "Subtype")?.as_deref() != Some(b"Widget") {
         return Ok(None);
@@ -139,6 +142,13 @@ fn read_widget(
         },
         _ => false,
     };
+    // What typing accepts and the date picker's format come from the field's scripts,
+    // when they run.
+    let (keys, date_format) = if scripts && kind == FieldKind::Text && f & ff::PASSWORD == 0 {
+        super::script::text_format(obj)?
+    } else {
+        (KeyFilter::Any, None)
+    };
     let max_len = match super::inherited_int(obj, "MaxLen")? {
         Some(n) if n > 0 => u32::try_from(n).ok(),
         _ => None,
@@ -183,6 +193,8 @@ fn read_widget(
         font_size: da.size.unwrap_or(0.0) as f32,
         color: da.color,
         background: mk_color(obj, "BG")?,
+        keys,
+        date_format,
     }))
 }
 

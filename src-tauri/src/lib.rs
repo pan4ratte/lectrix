@@ -21,6 +21,7 @@ mod print;
 mod protect;
 mod protocol;
 mod recovery;
+mod scripts;
 mod store;
 mod unprotect;
 mod update;
@@ -102,6 +103,8 @@ pub struct AppState {
     /// The images in documents exported: those found, where they go, exports running
     /// (section 6.14).
     images: images::Images,
+    /// Form scripts' alerts waiting for answers and web pages for consent (ADR 0039).
+    form_scripts: scripts::FormScripts,
 }
 
 impl AppState {
@@ -425,6 +428,7 @@ pub fn run() {
                 print: print::Print::default(),
                 export: export::Export::default(),
                 images: images::Images::default(),
+                form_scripts: scripts::FormScripts::default(),
             });
             app.manage(menu::Menus::default());
             app.manage(audience::Audiences::default());
@@ -616,6 +620,10 @@ pub fn run() {
             commands::window_chrome,
             commands::set_menu,
             commands::open_link,
+            scripts::set_form_scripts,
+            scripts::form_page_shown,
+            scripts::answer_form_alert,
+            scripts::open_form_link,
             commands::look_up,
             commands::move_document,
             commands::list_windows,

@@ -13,6 +13,8 @@
 	import FileBanner from '#lib/components/FileBanner.svelte';
 	import PdfaBanner from '#lib/components/PdfaBanner.svelte';
 	import XfaBanner from '#lib/features/forms/XfaBanner.svelte';
+	import ScriptDialog from '#lib/features/forms/ScriptDialog.svelte';
+	import { pageShown, scriptAlert, scriptLink, scriptPrint, scriptRefused, syncScripts } from '#lib/features/forms/scripts.svelte.ts';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import NativeMenus from '#lib/components/NativeMenus.svelte';
 	import PaneToggle from '#lib/components/PaneToggle.svelte';
@@ -67,6 +69,10 @@
 		onDocumentsMoved,
 		onDocumentsOpened,
 		onFileChanged,
+		onFormAlert,
+		onFormLink,
+		onFormPrint,
+		onFormRefused,
 		onMergeSourcesAdded,
 		onRecentChanged,
 		onSettingsChanged,
@@ -257,6 +263,23 @@
 		if (event.ctrlKey) event.preventDefault();
 	}
 
+	// Forms' scripts (section 6.15) on or off, as the setting says, for the documents here.
+	$effect(() => {
+		const settings = app.settings;
+		if (!settings) return;
+		syncScripts(new Set(app.tabs.map((t) => t.doc)), settings.runFormScripts);
+	});
+
+	// The page shown, for its open and close actions: once the user stays on it a moment.
+	let pageShownTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		const tab = app.active;
+		if (!tab?.doc.scriptsOn) return;
+		const page = tab.currentPage;
+		clearTimeout(pageShownTimer);
+		pageShownTimer = setTimeout(() => pageShown(tab, page), 250);
+	});
+
 	// Files dropped on a grid of pages are for it, not for tabs: Rust opens them accordingly.
 	$effect(() => {
 		void app.dropGrid;
@@ -325,6 +348,11 @@
 			onDocumentSaved((event) => app.savedElsewhere(event.id, event.result)),
 			onSettingsChanged(applySettings),
 			onRecentChanged(() => void app.loadRecent()),
+			// What forms' scripts ask (section 6.15).
+			onFormAlert(scriptAlert),
+			onFormLink(scriptLink),
+			onFormPrint(scriptPrint),
+			onFormRefused(scriptRefused),
 			onTouchpadPinch(dispatchPinch),
 			getCurrentWindow().onResized(() => {
 				void fullscreen.windowResized().catch(() => {});
@@ -369,6 +397,7 @@
 			document.documentElement.removeEventListener('mouseleave', pointerLeft);
 			clearTimeout(rememberTimer);
 			clearTimeout(panesTimer);
+			clearTimeout(pageShownTimer);
 			for (const u of unlisteners) void u.then((f) => f());
 		};
 	});
@@ -574,6 +603,7 @@
 	<Presentation tab={presentation.tab} />
 {/if}
 <DialogHost />
+<ScriptDialog />
 <PasswordDialog />
 <Toasts />
 <PanelDragGhost />

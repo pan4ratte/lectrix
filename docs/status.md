@@ -89,8 +89,8 @@ for scans comes next. In full: [planned-tools.md](status/planned-tools.md).
 ## Planned forms
 
 Filling in forms and creating and editing their fields, with JavaScript, hybrid XFA, form
-data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. Job 1
-(filling in, without scripts) is built; job 2 (JavaScript) comes next. In full:
+data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. Jobs
+1 (filling in) and 2 (JavaScript) are built; job 3 (Prepare form) comes next. In full:
 [planned-forms.md](status/planned-forms.md).
 
 ## Forms
@@ -100,6 +100,7 @@ In full: [forms.md](status/forms.md).
 - **Arabic, Hebrew and Indic text** can't be filled in (no shaping yet).
 - **Fallback fonts on Linux and macOS** come from a list of well-known files.
 - **The field editor** types in Helvetica; a list box's clickable rows can be a border's width off.
+- **Scripts:** a push button's caption a script changes isn't drawn; focus, blur and document save, print and close actions don't run; MuPDF has part of Acrobat's JavaScript API.
 - **Not yet checked by a person** in Acrobat, Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
 
 ## Planned translation

@@ -2,7 +2,7 @@
 
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the gaps of filling in forms (section 6.15) in full. Keep both current. The jobs still to come are in [planned-forms.md](planned-forms.md).
 
-Job 1, filling in without JavaScript, was built 2026-12-03 (ADR 0038).
+Job 1, filling in, was built 2026-12-03 (ADR 0038); job 2, scripts, 2026-12-04 (ADR 0039).
 
 - **Scripts that need shaping can't be filled in:** Arabic, Hebrew, Indic and South-East
   Asian text is refused with a plain message ("Lectrix can't write these characters into
@@ -18,8 +18,20 @@ Job 1, filling in without JavaScript, was built 2026-12-03 (ADR 0038).
 - **A list box's rows** are laid over the page's own rows from the field's top edge, while
   the appearance draws them from inside its border: on a field with a thick border the
   item under the first click is up to a border's width off.
-- **No scripts yet** (job 2): formatting (dates, numbers), validation and calculated fields
-  don't run; a field's script-made value shows as the file has it.
+- **Scripts, what isn't drawn or run:** a push button's caption a script changes
+  (`buttonSetCaption`) keeps its old drawing; focus, blur, enter and exit actions, widgets'
+  page open and close actions, and the document's will-save, did-save, will-print and
+  will-close actions don't run.
+- **MuPDF's JavaScript API is Acrobat's in part:** `util.printf`, `printd`, `printx` and
+  `scand`; `app.alert`, `execMenuItem` and `launchURL`; a field's `value`, `type`,
+  `borderStyle`, `textColor`, `fillColor`, `display` and `name`; the document's
+  `getField`, `resetForm`, `calculateNow`, `print`, `mailDoc`, page count and metadata;
+  `console`; and the `AF…` functions. A script that calls something else (`app.response`,
+  `Field.setItems`, `this.getPageNthWord`) stops with an error in the log; one that sets
+  another property (`readonly`, `required`) changes nothing. Keystroke scripts other than
+  Acrobat's number check run as the value is committed, not on each key.
+- **The date picker** writes only formats of a day, a month and a year; a field with a time
+  in its format is typed in.
 - **Not checked by a person yet:** filled forms in Acrobat, Foxit, Edge and Firefox (the
   manual checklist, "Forms"), real forms (W-9, 1040, a Russian form) and a hybrid XFA form
   from the wild; the harness checks MuPDF, PDFium and pdf.js on the sample form.

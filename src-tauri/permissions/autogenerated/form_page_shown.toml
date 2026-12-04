@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-form-page-shown"
+description = "Enables the form_page_shown command without any pre-configured scope."
+commands.allow = ["form_page_shown"]
+
+[[permission]]
+identifier = "deny-form-page-shown"
+description = "Denies the form_page_shown command without any pre-configured scope."
+commands.deny = ["form_page_shown"]

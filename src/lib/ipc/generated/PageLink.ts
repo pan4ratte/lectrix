@@ -8,4 +8,9 @@ export type PageLink = {
 /**
  * `[x0, y0, x1, y1]` in page points (view space at zoom 1), as text boxes are.
  */
-rect: [number, number, number, number], target: BookmarkTarget, };
+rect: [number, number, number, number], target: BookmarkTarget, 
+/**
+ * The push button's widget id, when the link is a push button: a click on one whose
+ * action is JavaScript or Reset Form presses it (`OperationInput::PressButton`).
+ */
+button: number | null, };

@@ -47,7 +47,7 @@ use crate::docinfo::{self, DocumentFlags, PageLayout, PdfA, read_flags, read_pag
 use crate::error::{Error, Result};
 use crate::export::embedded::{self, ImageFile, PageImage, Written};
 use crate::ffi::{Journal, open_pdf_shared, save_snapshot};
-use crate::forms::{self, FormField, xfa::XfaForm};
+use crate::forms::{self, FormField, script::ScriptHost, xfa::XfaForm};
 use crate::geometry::{PageGeometry, read_page_boxes};
 use crate::labels::{self, LabelRule};
 use crate::links::{self, PageLink};
@@ -151,6 +151,9 @@ pub struct DocumentInfo {
     pub xfa: XfaForm,
     /// Whether it has form fields (an AcroForm with any).
     pub has_form: bool,
+    /// Whether a page of the form has an open or close action, which runs when the page
+    /// is shown while its scripts are on ([`Session::page_shown`]).
+    pub page_scripts: bool,
 }
 
 /// What a mutating command changed.
@@ -284,6 +287,14 @@ enum Command {
     },
     EnableEditing {
         reply: Reply<()>,
+    },
+    SetScripts {
+        host: Option<Arc<dyn ScriptHost>>,
+        reply: Reply<Option<DocumentChange>>,
+    },
+    PageShown {
+        page: usize,
+        reply: Reply<Option<DocumentChange>>,
     },
     ScanAnnotations {
         reply: Reply<RepairScan>,
@@ -682,6 +693,20 @@ impl Session {
         self.call(|reply| Command::EnableEditing { reply })
     }
 
+    /// Turns the form's scripts on with `host` answering them, or off (`None`), as
+    /// Settings says (ADR 0039). Turning them on runs the document-level scripts, as one
+    /// journal step ("Form script") if they change anything, which is returned.
+    pub fn set_scripts(&self, host: Option<Arc<dyn ScriptHost>>) -> Result<Option<DocumentChange>> {
+        self.call(|reply| Command::SetScripts { host, reply })
+    }
+
+    /// Tells the session that `page` is the page shown now: with the form's scripts on,
+    /// the close action of the page shown before runs, then `page`'s open action, as one
+    /// journal step if they change anything, which is returned.
+    pub fn page_shown(&self, page: usize) -> Result<Option<DocumentChange>> {
+        self.call(|reply| Command::PageShown { page, reply })
+    }
+
     /// The links on `page` and what each does when clicked (`links.rs`), and the revision
     /// they were read at.
     pub fn page_links(&self, page: usize) -> Result<(Vec<PageLink>, u64)> {
@@ -907,6 +932,8 @@ struct Actor {
     needs_full_save: bool,
     /// The protection the next save writes in place of the file's (section 6.9).
     protection: Option<ProtectionChange>,
+    /// The page last shown, whose close action runs when another is shown (form scripts).
+    shown_page: Option<usize>,
 }
 
 fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<DocumentInfo>>) {
@@ -958,6 +985,12 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::EnableEditing { reply } => {
                 actor.read_only = false;
                 let _ = reply.send(Ok(()));
+            }
+            Command::SetScripts { host, reply } => {
+                let _ = reply.send(actor.set_scripts(host));
+            }
+            Command::PageShown { page, reply } => {
+                let _ = reply.send(actor.page_shown(page));
             }
             Command::ScanAnnotations { reply } => {
                 let _ = reply.send(repair::scan(&actor.doc));
@@ -1044,6 +1077,8 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::Close => break,
         }
     }
+    // MuPDF doesn't let go of the scripts' host when it drops the document.
+    forms::script::stop(&mut actor.doc);
 }
 
 /// Opens a document through the share-delete stream and unlocks it if needed.
@@ -1130,6 +1165,7 @@ impl Actor {
             lists: VecDeque::new(),
             needs_full_save: false,
             protection: None,
+            shown_page: None,
         })
     }
 
@@ -1188,6 +1224,8 @@ impl Actor {
             // One that can't be read counts as none: it only shows a banner.
             xfa: forms::xfa::xfa_form(&self.doc).unwrap_or_default(),
             has_form: forms::has_fields(&self.doc).unwrap_or(false),
+            page_scripts: forms::has_fields(&self.doc).unwrap_or(false)
+                && forms::script::has_page_actions(&self.doc).unwrap_or(false),
         }
     }
 
@@ -1303,11 +1341,34 @@ impl Actor {
                 return Err(e);
             }
         };
+        let mut change = self.record(
+            before,
+            op.outline_effect(),
+            op.may_break_pdfa(),
+            applied.numbered_dests,
+        )?;
+        change.created = applied.created;
+        change.merge_report = applied.report;
+        change.repairs = applied.repairs;
+        change.deleted = applied.deleted;
+        change.xfa_removed = applied.xfa_removed;
+        Ok(change)
+    }
+
+    /// Records the journal step a change just made, if it made one (it started at journal
+    /// position `before`), and reports what changed.
+    fn record(
+        &mut self,
+        before: usize,
+        effect: OutlineEffect,
+        may_break_pdfa: bool,
+        numbered_dests: NumberedDests,
+    ) -> Result<DocumentChange> {
         let after = Journal::new(&mut self.doc).state()?.current;
         // After steps the session did not make, the outline it holds may not be the
         // document's.
         let mut effect = if before < self.effects.len() {
-            op.outline_effect()
+            effect
         } else {
             OutlineEffect::Any
         };
@@ -1317,7 +1378,7 @@ impl Actor {
             self.history.truncate(before + 1);
             self.history.resize(after + 1, revision);
             self.breaks_pdfa.truncate(before + 1);
-            self.breaks_pdfa.resize(after + 1, op.may_break_pdfa());
+            self.breaks_pdfa.resize(after + 1, may_break_pdfa);
             // One operation is one step; any others between are not known.
             if after != before + 1 {
                 effect = OutlineEffect::Any;
@@ -1326,7 +1387,7 @@ impl Actor {
             self.effects.resize(after, OutlineEffect::Any);
             self.effects.push(effect);
             self.position = after;
-            match applied.numbered_dests {
+            match numbered_dests {
                 NumberedDests::AsBefore => {}
                 NumberedDests::NoneBefore => {
                     self.by_reference_since.get_or_insert(before);
@@ -1337,13 +1398,59 @@ impl Actor {
                 NumberedDests::Unknown => self.by_reference_since = None,
             }
         }
-        let mut change = self.changed(effect)?;
-        change.created = applied.created;
-        change.merge_report = applied.report;
-        change.repairs = applied.repairs;
-        change.deleted = applied.deleted;
-        change.xfa_removed = applied.xfa_removed;
-        Ok(change)
+        self.changed(effect)
+    }
+
+    /// Runs form scripts the user didn't start with an edit (the document-level scripts as
+    /// scripts are turned on, pages' open and close actions) as one journal step, "Form
+    /// script", and reports what changed if they changed anything. Their changes are kept
+    /// only where an edit could be: not in a document open for reading only, signed, or
+    /// whose permissions don't allow filling in its form (ADR 0039).
+    fn run_scripts(
+        &mut self,
+        run: impl FnOnce(&mut PdfDocument) -> Result<()>,
+    ) -> Result<Option<DocumentChange>> {
+        let keep = !self.read_only && self.flags.can_fill_forms && !self.flags.signed;
+        let before = Journal::new(&mut self.doc).state()?.current;
+        self.doc.begin_operation("Form script")?;
+        let result = run(&mut self.doc);
+        if result.is_ok() && keep {
+            self.doc.end_operation()?;
+        } else {
+            self.doc.abandon_operation()?;
+        }
+        result?;
+        if Journal::new(&mut self.doc).state()?.current == before {
+            return Ok(None);
+        }
+        self.record(before, OutlineEffect::None, true, NumberedDests::AsBefore)
+            .map(Some)
+    }
+
+    fn set_scripts(&mut self, host: Option<Arc<dyn ScriptHost>>) -> Result<Option<DocumentChange>> {
+        // A new host for scripts already on (the document's tab moved to another window)
+        // leaves them as they are; scripts turned on anew run the shown page's open
+        // action when they are told which page that is.
+        if host.is_none() || !forms::script::scripts_on(&self.doc) {
+            self.shown_page = None;
+        }
+        self.run_scripts(|doc| forms::script::start(doc, host))
+    }
+
+    fn page_shown(&mut self, page: usize) -> Result<Option<DocumentChange>> {
+        if page >= self.pages.len() {
+            return Err(Error::PageOutOfRange(page));
+        }
+        let previous = self.shown_page.replace(page);
+        if previous == Some(page) || !forms::script::scripts_on(&self.doc) {
+            return Ok(None);
+        }
+        self.run_scripts(|doc| {
+            if let Some(p) = previous {
+                forms::script::page_event(doc, p, false)?;
+            }
+            forms::script::page_event(doc, page, true)
+        })
     }
 
     /// Undo (`forward: false`) or redo.
@@ -1578,7 +1685,8 @@ impl Actor {
         // append to the right bytes (ADR 0003).
         match load(&target, reopen.as_deref()) {
             Ok(doc) => {
-                self.doc = doc;
+                let mut old = std::mem::replace(&mut self.doc, doc);
+                forms::script::hand_over(&mut old, &mut self.doc);
                 self.password = reopen;
                 self.file_password = None;
                 self.file = target.clone();
@@ -1757,7 +1865,8 @@ impl Actor {
             .or_else(|| self.file_password.clone())
             .unwrap_or_else(|| self.password.clone());
         let doc = load(&self.path, password.as_deref())?;
-        self.doc = doc;
+        let mut old = std::mem::replace(&mut self.doc, doc);
+        forms::script::hand_over(&mut old, &mut self.doc);
         self.password = password;
         self.file_password = None;
         self.file = self.path.clone();

@@ -3,11 +3,12 @@
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the plan in full. Keep both current.
 
 Planned 2026-12-03. Filling in forms and creating and editing their fields, to Acrobat's
-bar where an open-source approach can reach it, in seven jobs. **Job 1 (filling in) is
-built and committed (2026-12-03, af04177); job 2 (JavaScript) is next.** What is built is
-described by AGENTS.md section 5.5 (the form rules), [docs/spec/forms.md](../spec/forms.md)
-(section 6.15), ADR 0038 (who draws appearances) and [docs/interop-profile.md](../interop-profile.md),
-"Forms"; its gaps are in [forms.md](forms.md).
+bar where an open-source approach can reach it, in seven jobs. **Jobs 1 (filling in,
+2026-12-03, af04177) and 2 (JavaScript, 2026-12-04) are built; job 3 (Prepare form) is
+next.** What is built is described by AGENTS.md section 5.5 (the form rules),
+[docs/spec/forms.md](../spec/forms.md) (section 6.15), ADR 0038 (who draws appearances),
+ADR 0039 (scripts) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps
+are in [forms.md](forms.md).
 
 **How to run a job.** Each job is committed before the next starts, after the user has
 tried it in the app. A session that starts one reads this file, the spec, ADR 0038 and
@@ -57,6 +58,28 @@ action in a form made in Lectrix is kept for the apps its readers use), and dyna
 - **Tests:** `crates/pdf-core/tests/forms.rs`, `testgen::form_document` (`pdf-cli
   gen-form`), the interop `forms` suite, `tests/e2e/specs/forms.test.mjs`.
 
+## What job 2 left to build on
+
+- **pdf-core:** `forms/script.rs` (the host trait `ScriptHost`, `start`/`stop`/`hand_over`,
+  the snapshot of fields and `redraw_changed`, which draws what scripts changed and then
+  clears MuPDF's dirty marks, `check_value`, `click`, `page_event`; `text_format` reads a
+  field's `AFNumber_…`/`AFDate_…` calls back into `KeyFilter` and a date format, the start
+  of what job 4's dialog needs to show a field's format); `ffi/scripts.{c,rs}` (MuPDF's
+  field events, alerts and requests to the host, `settle`); `fill.rs` `press_button` and
+  operation `PressButton`; `Session::set_scripts`, `page_shown`, `run_scripts` (the "Form
+  script" step, undone for documents that can't be changed).
+- **IPC and app:** `src-tauri/src/scripts.rs` (`WindowHost`: alerts block the actor until
+  `answer_form_alert`, links wait for `open_form_link`; events `form-alert`, `form-link`,
+  `form-print`, `form-refused`); `FormField.keys`, `date_format`; `PageLink.button`;
+  `DocumentInfo.page_scripts`; setting `run_form_scripts`.
+- **Frontend:** `forms/scripts.svelte.ts` (turning scripts on per document, page shown,
+  the question queue), `ScriptDialog.svelte`, `DatePicker.svelte`, `fields.ts`
+  (`keyAccepts`, `writeDate`, `readDate`, `datePickable`), push buttons pressed from
+  `viewer/links.ts`.
+- **Tests:** `crates/pdf-core/tests/form_scripts.rs`, `testgen::form_scripts_document`
+  (`pdf-cli gen-form --scripts`, `pdf-cli forms set/clear/press --scripts`), the scripts
+  part of the interop `forms` suite, the scripts test in `tests/e2e/specs/forms.test.mjs`.
+
 ## Form rules for the jobs to come
 
 Job 1's rules are in AGENTS.md section 5.5. Jobs 3 and 4 add these, to go into section 5.5
@@ -83,7 +106,10 @@ and the interop profile when built:
    dropdown and list fields; Tab order across pages; Clear form; highlighting; hybrid XFA
    removal; the dynamic XFA banner. ADR 0038.
 
-2. **JavaScript** (next). ADR 0039 (mujs: license, size, safety, what is refused).
+2. **Built 2026-12-04. JavaScript:** formats, keystroke and validate checks, calculations
+   across pages, button, checkbox, page and document-level scripts, alerts, links after
+   asking, print; mail and submit refused; the setting; the date picker. ADR 0039. The plan
+   as it was:
    - *Spike first:* whether the fork's `mupdf-sys` builds MuPDF with JavaScript (MuPDF's
      `FZ_ENABLE_JS`; a fork change needs the user's OK to push, memory
      `mupdf-fork-local-clone`), the size it adds to `lectrix.exe` and the installer, and
@@ -112,7 +138,7 @@ and the interop profile when built:
      pages, an endless loop; round trips; the interop suite checks calculated values
      read back in PDFium and pdf.js; e2e for typing into a number field and a sum.
 
-3. **Prepare form:** making, changing and deleting fields of every type. ADR 0040.
+3. **Prepare form** (next): making, changing and deleting fields of every type. ADR 0040.
    - *Open questions for the user before building* (proposed, Acrobat's model): a mode of a
      document, as Organize pages is (section 6.7), from the Document menu and the start
      screen's tools; fields show as boxes with their names and can't be filled meanwhile.
@@ -137,7 +163,11 @@ and the interop profile when built:
    - *pdf-core:* `forms/create.rs` (new fields as the rules above), `forms/edit.rs` (one
      operation per property, touching only its keys); appearances from `appearance.rs`,
      which then also draws push buttons (caption, `/MK /CA`, layout) and signature fields'
-     empty look.
+     empty look. Once push buttons are drawn, `script::redraw_changed` draws a button whose
+     caption a script changed (`buttonSetCaption`), closing that gap of job 2.
+   - *With scripts (job 2):* a field changed in Prepare form is a change like a fill, so the
+     calculations run after it; a document in Prepare form runs no field scripts (fields
+     can't be filled meanwhile), and its page actions wait until it leaves the mode.
    - *Tests:* every type made through `pdf-cli forms add`, `qpdf --check`, the interop
      suite fills fields Lectrix made; the manual checklist opens them in Acrobat's Prepare
      Form with their properties.
@@ -147,7 +177,9 @@ and the interop profile when built:
    custom formats; range and custom validation; sum, product, average, minimum, maximum of
    chosen fields, simplified field notation and custom scripts; the calculation order in
    the Fields panel (`/AcroForm /CO`). All written as Acrobat's `AF…` calls, so Acrobat's
-   own dialog shows them.
+   own dialog shows them. Reading a field's calls back for the dialog extends job 2's
+   `script::text_format` (`call_args`), which reads `AFNumber_…` and `AFDate_…` now; the
+   date picker and number key filter then follow formats made here with no more work.
 
 5. **Finding fields automatically** (Acrobat's form field recognition): fields proposed
    from a page's vector content and text (underscore runs and lines with a label before
@@ -176,15 +208,16 @@ and the interop profile when built:
   calculations, a flat form for field finding, a form with many fillable fields (the
   corpus's `12-forms-many-widgets.pdf` has only push buttons).
 - Performance: a checkbox's change visible in under 100 ms (to measure); calculations on
-  a form of a few hundred fields after each fill (job 2).
+  a form of a few hundred fields after each fill, and the snapshot of every field that each
+  scripted change takes (job 2 built it; not yet measured on a large form).
 
 ## Risks
 
-- **Appearances made by scripts** (job 2): MuPDF's JavaScript would have MuPDF's
-  appearance code redraw fields a script changed, with the faults ADR 0038 lists.
-- **A script that never ends** would stop its document's actor, unless mujs can be stopped.
+- **Appearances made by scripts** and **a script that never ends:** settled in job 2 (ADR
+  0039: Lectrix draws what scripts change and clears MuPDF's marks; MuPDF's step limit
+  stops a stuck script).
 - **MuPDF's JavaScript** implements part of Acrobat's API; forms with heavy custom scripts
-  may misbehave.
+  may misbehave (the list is in `forms.md`).
 - **Shaping:** Arabic, Hebrew and Indic values stay refused until a shaper is added
   (HarfBuzz is large; a decision for the user when it comes).
 - **Field finding** is heuristic; Acrobat's recognition is the bar and may not be reached.

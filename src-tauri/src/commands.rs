@@ -1809,6 +1809,7 @@ fn settings_of(stored: &StoredSettings, platform: &dyn Platform) -> Settings {
         highlight_links: stored.highlight_links,
         link_previews: stored.link_previews,
         highlight_fields: stored.highlight_fields,
+        run_form_scripts: stored.run_form_scripts,
         presentation_transitions: stored.presentation_transitions,
         presentation_timing: stored.presentation_timing,
         presenter_view: stored.presenter_view,
@@ -1895,6 +1896,7 @@ pub fn set_settings(
         highlight_links: settings.highlight_links,
         link_previews: settings.link_previews,
         highlight_fields: settings.highlight_fields,
+        run_form_scripts: settings.run_form_scripts,
         presentation_transitions: settings.presentation_transitions,
         presentation_timing: settings.presentation_timing,
         presenter_view: settings.presenter_view,
@@ -2419,7 +2421,7 @@ pub fn log_metric(name: String, ms: f64) {
 /// something after it, of a sane length, and without spaces or control characters. Nothing
 /// else is handed to the system, which would run a program or open a file as readily as
 /// a web page.
-fn web_address(uri: &str) -> Option<&str> {
+pub(crate) fn web_address(uri: &str) -> Option<&str> {
     let lower = uri.get(..8).unwrap_or(uri).to_ascii_lowercase();
     let scheme = ["https://", "http://"]
         .into_iter()
@@ -2433,7 +2435,7 @@ const MAX_WEB_ADDRESS: usize = 2048;
 
 /// Hands a web address to the default browser. With LECTRIX_BROWSER_LOG set (automation,
 /// tests/e2e), the address is written to that file instead and nothing opens.
-fn open_in_browser(url: &str) -> std::io::Result<()> {
+pub(crate) fn open_in_browser(url: &str) -> std::io::Result<()> {
     if let Some(log) = std::env::var_os("LECTRIX_BROWSER_LOG") {
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()

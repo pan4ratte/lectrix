@@ -82,8 +82,8 @@ reports as fixable is what repair fixes, so a second repair finds nothing to do
 
 ## Forms
 
-AGENTS.md section 5.5 in full (ADR 0038; the feature is section 6.15, the jobs still to come
-are in `docs/status/planned-forms.md`):
+AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039; the feature is section 6.15, the
+jobs still to come are in `docs/status/planned-forms.md`):
 
 1. **Filling changes only the value:** a text field's `/V` (a PDF text string; line breaks
    written as `\r`, as Acrobat writes them, in multiline fields, spaces in others), a
@@ -123,11 +123,20 @@ are in `docs/status/planned-forms.md`):
    the same undo step, since Acrobat would show the XFA data and not what was filled in. A
    dynamic XFA form (`/NeedsRendering`, or XFA without fields) is shown as its pages are,
    with a banner.
+9. **Scripts** (MuPDF's JavaScript, ADR 0039) change only what a script sets: values,
+   `/F`, `/MK`, `/DA` colours. Lectrix draws every text and choice field they change, with
+   what the field's format script shows (`/V` keeps the value as typed, as Acrobat), and
+   turns buttons on and off as in rule 3; MuPDF's own appearance code never draws a field
+   (its dirty marks and calculation flag are cleared after each script). A fill and what
+   its scripts change are one journal step. Calculated values are written to `/V` and drawn,
+   so readers without scripts (or with them off) show them as calculated. Nothing is sent:
+   submit and mail are refused, a web address opens only after the user agrees.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
-`xfa.rs`; Tab order in `read.rs`) and `fonts/sfnt.rs` (the TrueType subsetter); tested in
-`crates/pdf-core/tests/forms.rs` (`qpdf --check` on every output; a fill writes only the
-keys above) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
+`xfa.rs`, `script.rs`; Tab order in `read.rs`), `ffi/scripts.c` and `fonts/sfnt.rs` (the
+TrueType subsetter); tested in `crates/pdf-core/tests/forms.rs` and `form_scripts.rs`
+(`qpdf --check` on every output; a fill writes only the keys above; formatted and
+calculated values drawn by Lectrix) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
 through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field
 drawn by MuPDF, PDFium and pdf.js and alike, and Clear form's defaults read back.
 

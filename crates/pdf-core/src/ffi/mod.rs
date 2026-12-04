@@ -10,6 +10,7 @@ pub mod forms;
 pub mod images;
 mod journal;
 mod objects;
+pub mod scripts;
 mod snapshot;
 mod story;
 mod stream;

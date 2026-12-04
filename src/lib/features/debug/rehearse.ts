@@ -10,6 +10,7 @@ import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/cha
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
 import { notifyFillRefused, notifyXfaRemoved } from '#lib/features/forms/actions.ts';
+import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
 import { notifyUpToDate, update } from '#lib/features/update/update.svelte.ts';
@@ -171,6 +172,39 @@ export function rehearseForms(what: 'xfaRemoved' | 'refused' | 'unwritable') {
 				'Form fields can’t hold Arabic, Hebrew or Indic text in Lectrix yet. For other characters, install a font that has them and try again.',
 			code: 'general'
 		});
+}
+
+/** What forms' scripts ask (section 6.15): a message, a question with a checkbox, a web
+ * page to open, and a request Lectrix refuses. Nothing waits on the answers. */
+export function rehearseScripts(what: 'alert' | 'question' | 'link' | 'refused') {
+	const name = app.active?.name ?? 'Application.pdf';
+	if (what === 'refused') {
+		notifyScriptRefused(name, { kind: 'submit' });
+	} else if (what === 'link') {
+		scriptQuestions.add({
+			kind: 'link',
+			name,
+			link: { token: 0, document: 0, url: 'https://www.example.com/forms/help?section=3', site: 'example.com' }
+		});
+	} else {
+		const question = what === 'question';
+		scriptQuestions.add({
+			kind: 'alert',
+			name,
+			alert: {
+				token: 0,
+				document: 0,
+				message: question
+					? 'You haven’t filled in your date of birth. Send the form anyway?'
+					: 'The value entered (150) must be greater than or equal to 0 and less than or equal to 100.',
+				title: question ? 'Application form' : null,
+				icon: question ? 'question' : 'error',
+				buttons: question ? 'yesNoCancel' : 'ok',
+				checkBox: question ? 'Don’t ask me again' : null,
+				checked: false
+			}
+		});
+	}
 }
 
 /** The documents shown as dynamic XFA forms by a rehearsal, with what they really are. */

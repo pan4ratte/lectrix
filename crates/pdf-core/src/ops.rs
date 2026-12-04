@@ -225,6 +225,12 @@ pub enum Operation {
         names: Vec<String>,
         exclude: bool,
     },
+    /// A click on push button `id` (object number) on `page`: its Reset Form action, or
+    /// its JavaScript when the document's scripts are on (ADR 0039).
+    PressButton {
+        page: usize,
+        id: u32,
+    },
 }
 
 impl Operation {
@@ -275,6 +281,7 @@ impl Operation {
             Operation::RepairAnnotations => "Repair annotations".into(),
             Operation::SetFieldValue { .. } => "Fill in field".into(),
             Operation::ResetForm { .. } => "Clear form".into(),
+            Operation::PressButton { .. } => "Press button".into(),
             Operation::SetDescription { .. } => "Change properties".into(),
         }
     }
@@ -336,7 +343,9 @@ impl Operation {
     pub(crate) fn needs_fill(&self) -> bool {
         matches!(
             self,
-            Operation::SetFieldValue { .. } | Operation::ResetForm { .. }
+            Operation::SetFieldValue { .. }
+                | Operation::ResetForm { .. }
+                | Operation::PressButton { .. }
         )
     }
 
@@ -382,7 +391,8 @@ impl Operation {
             | Operation::AddReply { .. }
             | Operation::RepairAnnotations
             | Operation::SetFieldValue { .. }
-            | Operation::ResetForm { .. } => false,
+            | Operation::ResetForm { .. }
+            | Operation::PressButton { .. } => false,
         }
     }
 
@@ -411,7 +421,8 @@ impl Operation {
             | Operation::RepairAnnotations
             | Operation::SetDescription { .. }
             | Operation::SetFieldValue { .. }
-            | Operation::ResetForm { .. } => OutlineEffect::None,
+            | Operation::ResetForm { .. }
+            | Operation::PressButton { .. } => OutlineEffect::None,
         }
     }
 
@@ -532,7 +543,7 @@ impl Operation {
                 }
                 Ok(())
             }
-            Operation::SetFieldValue { page, .. } => {
+            Operation::SetFieldValue { page, .. } | Operation::PressButton { page, .. } => {
                 if *page >= page_count {
                     return Err(Error::PageOutOfRange(*page));
                 }
@@ -592,6 +603,13 @@ impl Operation {
             forms::set_field_value(doc, *page, *id, value)?;
             return Ok(Applied {
                 xfa_removed: forms::xfa::remove_from_hybrid(doc)?,
+                ..Applied::default()
+            });
+        }
+        if let Operation::PressButton { page, id } = self {
+            let changed = forms::press_button(doc, *page, *id)?;
+            return Ok(Applied {
+                xfa_removed: changed && forms::xfa::remove_from_hybrid(doc)?,
                 ..Applied::default()
             });
         }
@@ -692,7 +710,8 @@ impl Operation {
             | Operation::DeletePages { .. }
             | Operation::RepairAnnotations
             | Operation::SetFieldValue { .. }
-            | Operation::ResetForm { .. } => Ok(None),
+            | Operation::ResetForm { .. }
+            | Operation::PressButton { .. } => Ok(None),
         }
     }
 }

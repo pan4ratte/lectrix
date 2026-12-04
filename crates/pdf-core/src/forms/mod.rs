@@ -1,4 +1,5 @@
-//! Form fields (AcroForm, section 6.15): read for the viewer, filled in and cleared.
+//! Form fields (AcroForm, section 6.15): read for the viewer, filled in and cleared, with
+//! their scripts (`script.rs`, ADR 0039).
 //!
 //! A field's value lives on the field (`/V`); what readers show is each widget's
 //! appearance. Filling writes the value, and for text and choice fields Lectrix draws the
@@ -11,6 +12,7 @@
 pub mod appearance;
 pub mod fill;
 pub mod read;
+pub mod script;
 pub mod xfa;
 
 use mupdf::pdf::PdfObject;
@@ -18,7 +20,7 @@ use mupdf::pdf::PdfObject;
 use crate::annot::Rgb;
 use crate::error::Result;
 
-pub use fill::{reset_form, set_field_value};
+pub use fill::{press_button, reset_form, set_field_value};
 pub use read::page_fields;
 
 /// Field flags (`/Ff`, PDF 32000-1 tables 221, 226, 228, 230).
@@ -115,6 +117,10 @@ pub struct FormField {
     pub font_size: f32,
     pub color: Option<Rgb>,
     pub background: Option<Rgb>,
+    /// What a text field accepts as it is typed in (its keystroke script, ADR 0039).
+    pub keys: script::KeyFilter,
+    /// A date field's format (`AFDate_FormatEx`), for the date picker.
+    pub date_format: Option<String>,
 }
 
 /// A value to fill a field with.

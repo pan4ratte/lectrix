@@ -38,6 +38,7 @@ const STORED: Settings = {
 	highlightLinks: true,
 	linkPreviews: true,
 	highlightFields: true,
+	runFormScripts: true,
 	presentationTransitions: true,
 	presentationTiming: false,
 	presenterView: true,

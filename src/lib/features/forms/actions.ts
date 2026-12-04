@@ -50,6 +50,14 @@ export function notifyXfaRemoved() {
 	});
 }
 
+/** Presses the push button `id` on `page`: its Reset Form action, or its script (with the
+ * form's scripts on), as one undo step. */
+export async function pressButton(tab: DocTab, page: number, id: number): Promise<void> {
+	if (refuseFill(tab)) return;
+	const change = await app.apply(tab, { kind: 'pressButton', page, id });
+	if (change?.xfaRemoved) toldXfaRemoved(tab);
+}
+
 /** Edit > Clear form: every field back to its default value, as one undo step. */
 export async function clearForm(tab: DocTab): Promise<void> {
 	if (refuseFill(tab)) return;

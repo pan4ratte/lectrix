@@ -25,6 +25,7 @@ import {
 	rehearseUpdated,
 	rehearseUpdateError,
 	rehearseUpToDate,
+	rehearseScripts,
 	rehearseXfa
 } from './rehearse.ts';
 
@@ -82,7 +83,13 @@ export function debugMenu(): AppMenu {
 				item('lookup-shortened', 'Text too long to look up whole', rehearseLookupShortened),
 				item('xfa-removed', 'XFA version taken out of a form', () => rehearseForms('xfaRemoved')),
 				item('fill-refused', 'Filling in not allowed', () => rehearseForms('refused')),
-				item('unwritable', 'Characters a form field can’t take', () => rehearseForms('unwritable'))
+				item('unwritable', 'Characters a form field can’t take', () => rehearseForms('unwritable')),
+				item('script-refused', 'Form script asked for what Lectrix refuses', () => rehearseScripts('refused'))
+			]),
+			submenu('Form scripts', [
+				item('script-alert', 'Message', () => rehearseScripts('alert')),
+				item('script-question', 'Question with a checkbox', () => rehearseScripts('question')),
+				item('script-link', 'Web page to open', () => rehearseScripts('link'))
 			]),
 			submenu(
 				'File changed on disk',

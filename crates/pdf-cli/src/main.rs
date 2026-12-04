@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Instant;
 
 mod survey;
@@ -15,6 +16,7 @@ use mupdf::text_page::TextPageFlags;
 use pdf_core::annot::quads::Quad;
 use pdf_core::annot::{self, AnnotationEdit, Body, MarkupKind, MarkupSpec, NewAnnotation, Rgb};
 use pdf_core::docinfo::{self, PdfA};
+use pdf_core::forms::script::{AlertAnswer, RefusedAction, ScriptAlert, ScriptHost};
 use pdf_core::geometry::{Point, Rect};
 use pdf_core::labels::{self, LabelRule, LabelStyle};
 use pdf_core::merge::{
@@ -344,7 +346,12 @@ enum Command {
         action: FormsAction,
     },
     /// Generate the sample form (`testgen::form_document`): every field type on two pages.
-    GenForm { out: PathBuf },
+    /// With `--scripts`, the form with scripts (`testgen::form_scripts_document`).
+    GenForm {
+        out: PathBuf,
+        #[arg(long)]
+        scripts: bool,
+    },
     /// Print the links on a page: where each is (view space) and what it does.
     Links {
         input: PathBuf,
@@ -409,9 +416,31 @@ enum FormsAction {
         out: PathBuf,
         #[arg(long = "field", required = true)]
         fields: Vec<String>,
+        /// Run the form's scripts, as the app does with them on: keystroke and validate
+        /// scripts judge each value, calculations follow. Their alerts and requests are
+        /// printed; an alert is answered as one closed.
+        #[arg(long)]
+        scripts: bool,
     },
     /// Clear the form, as Edit > Clear form does.
-    Clear { input: PathBuf, out: PathBuf },
+    Clear {
+        input: PathBuf,
+        out: PathBuf,
+        /// Run the form's scripts, as for `set`.
+        #[arg(long)]
+        scripts: bool,
+    },
+    /// Press push buttons by name, as a click does: a Reset Form action, or with
+    /// `--scripts` their JavaScript.
+    Press {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "button", required = true)]
+        buttons: Vec<String>,
+        /// Run the form's scripts, as for `set`.
+        #[arg(long)]
+        scripts: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1795,12 +1824,18 @@ fn run(command: Command) -> Result<()> {
         }
         Command::Annot { action } => annot_command(action)?,
         Command::Forms { action } => forms_command(action)?,
-        Command::GenForm { out } => {
-            let doc = testgen::form_document()?;
+        Command::GenForm { out, scripts } => {
+            let doc = if scripts {
+                testgen::form_scripts_document()?
+            } else {
+                testgen::form_document()?
+            };
             save::save_atomic(&doc, SaveKind::Full, None, &out)?;
             println!("wrote {}", out.display());
-            for (name, what) in testgen::FORM_FIELDS {
-                println!("  {name}: {what}");
+            if !scripts {
+                for (name, what) in testgen::FORM_FIELDS {
+                    println!("  {name}: {what}");
+                }
             }
         }
         Command::Links { input, page } => {
@@ -2218,7 +2253,12 @@ fn forms_command(action: FormsAction) -> Result<()> {
                 }
             }
         }
-        FormsAction::Set { input, out, fields } => {
+        FormsAction::Set {
+            input,
+            out,
+            fields,
+            scripts,
+        } => {
             let doc = open(&input)?;
             let mut all: Vec<(usize, FormField)> = Vec::new();
             for page in 0..usize::try_from(doc.page_count()?).unwrap_or(0) {
@@ -2272,21 +2312,107 @@ fn forms_command(action: FormsAction) -> Result<()> {
                 };
                 ops.push(Operation::SetFieldValue { page, id, value });
             }
-            edit_in_session(&input, &out, ops)?;
+            edit_in_session_with(&input, &out, ops, scripts)?;
         }
-        FormsAction::Clear { input, out } => edit_in_session(
+        FormsAction::Clear {
+            input,
+            out,
+            scripts,
+        } => edit_in_session_with(
             &input,
             &out,
             vec![Operation::ResetForm {
                 names: Vec::new(),
                 exclude: true,
             }],
+            scripts,
         )?,
+        FormsAction::Press {
+            input,
+            out,
+            buttons,
+            scripts,
+        } => {
+            // Push buttons are links to the viewer, not fields (`forms::read`): find them
+            // by name among the widgets of each page.
+            let doc = open(&input)?;
+            let mut ops = Vec::new();
+            for name in &buttons {
+                let found = push_button(&doc, name)?
+                    .ok_or_else(|| Error::InvalidArgument(format!("no push button {name:?}")))?;
+                ops.push(Operation::PressButton {
+                    page: found.0,
+                    id: found.1,
+                });
+            }
+            drop(doc);
+            edit_in_session_with(&input, &out, ops, scripts)?;
+        }
     }
     Ok(())
 }
 
+/// The page and object number of the push button named `name`.
+fn push_button(doc: &PdfDocument, name: &str) -> Result<Option<(usize, u32)>> {
+    for page in 0..usize::try_from(doc.page_count()?).unwrap_or(0) {
+        let Some(annots) = doc.find_page(page as i32)?.get_dict("Annots")? else {
+            continue;
+        };
+        for i in 0..annots.len()? {
+            let Some(w) = annots.get_array(i as i32)? else {
+                continue;
+            };
+            if let Some(t) = w.get_dict("T")?
+                && t.as_string_lossy()? == name
+                && w.get_dict_inheritable("Ff")?
+                    .map(|f| f.as_int())
+                    .transpose()?
+                    .is_some_and(|f| f & (1 << 16) != 0)
+            {
+                return Ok(Some((page, u32::try_from(w.as_indirect()?).unwrap_or(0))));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Answers a form's scripts on the command line: prints what they ask, and answers an
+/// alert as one closed.
+struct PrintingHost;
+
+impl ScriptHost for PrintingHost {
+    fn alert(&self, alert: &ScriptAlert) -> AlertAnswer {
+        println!("script alert: {}", alert.message);
+        AlertAnswer {
+            button: alert.buttons.closed(),
+            checked: false,
+        }
+    }
+    fn launch_url(&self, url: &str) {
+        println!("script asks to open {url}");
+    }
+    fn print(&self) {
+        println!("script asks to print");
+    }
+    fn refused(&self, action: &RefusedAction) {
+        println!("script refused: {action:?}");
+    }
+    fn log(&self, line: &str) {
+        println!("script log: {line}");
+    }
+}
+
 fn edit_in_session(input: &Path, out: &Path, ops: Vec<Operation>) -> Result<()> {
+    edit_in_session_with(input, out, ops, false)
+}
+
+/// As `edit_in_session`, with the form's scripts on when `scripts` says so.
+fn edit_in_session_with(
+    input: &Path,
+    out: &Path,
+    ops: Vec<Operation>,
+    scripts: bool,
+) -> Result<()> {
     if same_file(input, out) {
         return Err(Error::InvalidArgument(
             "write to a new file; pdf-cli never modifies its input".into(),
@@ -2294,6 +2420,10 @@ fn edit_in_session(input: &Path, out: &Path, ops: Vec<Operation>) -> Result<()> 
     }
     let (session, info) = Session::open(input, None)?;
     let mut revision = info.state.revision;
+    if scripts && let Some(change) = session.set_scripts(Some(Arc::new(PrintingHost)))? {
+        println!("Form script (document-level)");
+        revision = change.state.revision;
+    }
     let result = (|| {
         for op in ops {
             let name = op.name();
