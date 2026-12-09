@@ -15,6 +15,7 @@
 	import { HANDLES, handlePoint, outlineQuads, textBoxFrame } from '#lib/features/annotations/geometry.ts';
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import { capabilities, isMarkupTool } from '#lib/features/annotations/tools.ts';
+	import DesignLayer from '#lib/features/forms/DesignLayer.svelte';
 	import FieldLayer from '#lib/features/forms/FieldLayer.svelte';
 	import { pageUrl, type Annotation, type PageSize } from '#lib/ipc/index.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
@@ -675,8 +676,10 @@
 		{/if}
 
 		<!-- Form fields (section 6.15): over the page's drawing of them, under a text box being
-		     typed. -->
-		{#if hasFields}
+		     typed; while the form is prepared, as boxes to move and change, on every page. -->
+		{#if tab.prepare}
+			<DesignLayer {tab} prepare={tab.prepare} {index} {k} {rotation} width={size.width} height={size.height} />
+		{:else if hasFields}
 			<FieldLayer {tab} {index} {k} />
 		{/if}
 

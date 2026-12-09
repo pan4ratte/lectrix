@@ -61,6 +61,7 @@ import {
 	COMBINE_LIMITS,
 	COMPARE_LIMITS,
 	DEFAULT_ARRANGEMENT,
+	FIELDS_LIMITS,
 	LEFT_LIMITS,
 	RIGHT_LIMITS,
 	clampWidth,
@@ -240,6 +241,8 @@ class AppStore {
 	/** The width of the Combine view's pane (its files and options). */
 	combineWidth = $state(COMBINE_LIMITS.initial);
 	compareWidth = $state(COMPARE_LIMITS.initial);
+	/** The width of Prepare form's Fields pane (section 6.15). */
+	formFieldsWidth = $state(FIELDS_LIMITS.initial);
 	#leftActive = $state<PanelId | null>(null);
 	#rightActive = $state<PanelId | null>(null);
 	/** The remembered pane layout is in; until then panes neither animate nor are saved. */
@@ -446,6 +449,7 @@ class AppStore {
 		this.recentFilesGrid = panes.recentFilesGrid;
 		this.combineWidth = clampWidth(panes.combineWidth, COMBINE_LIMITS);
 		this.compareWidth = clampWidth(panes.compareWidth, COMPARE_LIMITS);
+		this.formFieldsWidth = clampWidth(panes.formFieldsWidth, FIELDS_LIMITS);
 		this.panesRestored = true;
 	}
 
@@ -464,7 +468,8 @@ class AppStore {
 			thumbnailsGrid: this.thumbnailsGrid,
 			recentFilesGrid: this.recentFilesGrid,
 			combineWidth: this.combineWidth,
-			compareWidth: this.compareWidth
+			compareWidth: this.compareWidth,
+			formFieldsWidth: this.formFieldsWidth
 		};
 	}
 

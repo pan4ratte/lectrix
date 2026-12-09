@@ -137,16 +137,17 @@ What you write in Lectrix opens as you made it in Acrobat, in Edge, Chrome and F
 | Compress | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Compare documents | ✅ | ✅ | Corporate² | ✅ | Plus³ | ❌ | ❌ |
 | Add and remove passwords | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Fill forms | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Make forms | ✅ | ✅ | ✅ | ✅ | Plus³ | ❌ | ❌ |
 | **What Lectrix doesn't do yet** | | | | | | | |
 | Recognise text in scans (OCR) | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Fill forms | Planned | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Digital signatures | Planned | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Edit the text on a page | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Redaction | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 
 1. On a yearly plan. Acrobat Reader is free: it reads, annotates, fills forms and signs.
 2. Standard edition for Windows. The Corporate edition, which adds Compare, is $165 a year. The macOS version is $69 a year and has fewer PDF tools.
-3. The free version puts a watermark on files changed with paid tools. Compare needs Editor Plus, $79 once.
+3. The free version puts a watermark on files changed with paid tools. Compare and making forms need Editor Plus, $79 once.
 4. KDE's own Windows build; KDE recommends the Microsoft Store version. On macOS there are only untested nightly builds.
 5. They ask for 1.6 GB (FineReader) and 7.5 GB (Foxit) of free disk space.
 6. Version 3.6.1. Version 3.7, in pre-release, adds combining and organising pages, compression, passwords, form filling, digital signatures and redaction.

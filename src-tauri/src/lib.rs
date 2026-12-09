@@ -10,6 +10,7 @@ mod compare;
 mod compress;
 mod documents;
 mod export;
+mod fieldclip;
 mod forms;
 mod images;
 mod ipc;
@@ -573,6 +574,8 @@ pub fn run() {
             commands::images_stop,
             commands::images_forget,
             commands::copy_page_image,
+            fieldclip::copy_form_fields,
+            fieldclip::paste_form_fields,
             commands::protect_pick,
             commands::protect_password,
             commands::protect_save,
@@ -587,6 +590,7 @@ pub fn run() {
             commands::list_open_documents,
             commands::get_page_text,
             commands::get_page_presentation,
+            commands::get_form_design,
             audience::open_audience_screen,
             audience::swap_presentation_screens,
             audience::close_audience_screen,

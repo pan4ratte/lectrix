@@ -82,8 +82,8 @@ reports as fixable is what repair fixes, so a second repair finds nothing to do
 
 ## Forms
 
-AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039; the feature is section 6.15, the
-jobs still to come are in `docs/status/planned-forms.md`):
+AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039, Prepare form ADR 0040; the
+feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
 
 1. **Filling changes only the value:** a text field's `/V` (a PDF text string; line breaks
    written as `\r`, as Acrobat writes them, in multiline fields, spaces in others), a
@@ -131,14 +131,40 @@ jobs still to come are in `docs/status/planned-forms.md`):
    its scripts change are one journal step. Calculated values are written to `/V` and drawn,
    so readers without scripts (or with them off) show them as calculated. Nothing is sent:
    submit and mail are refused, a web address opens only after the user agrees.
+10. **Fields Lectrix makes** (Prepare form) are written as Acrobat writes them: field and
+    widget merged when there is one widget, `/Kids` otherwise and for every radio group;
+    `/AcroForm /Fields`, `/DA (/Helv 0 Tf 0 g)` and `/DR` with `/Helv` and `/ZaDb` created
+    when missing (an existing `/DR` kept, a standard font added to it only when a field is
+    given one it lacks); each widget with `/Rect`, `/P`, `/F 4`, `/MK` (`/BC`, `/BG`, `/CA`
+    for the check style or a button's caption, `/R` as the page's `/Rotate`), `/BS`, `/DA`,
+    `/Q`, `/FT`, `/Ff`, `/T`, `/TU`, `/V`, `/DV`, `/Opt`, `/MaxLen` as they apply, and `/AP`
+    from Lectrix's appearance writer (`/N`, and `/D` for buttons, with on and `/Off` states;
+    a push button's caption centred; a signature field's border and fill). Radio groups:
+    `/Ff` radio and NoToggleToOff, states `Choice1`, `Choice2`…. A date field is a text field
+    with Acrobat's `AFDate_FormatEx` and `AFDate_KeystrokeEx` in `/AA /F` and `/K`. Names are
+    unique among siblings; dots make the hierarchy (intermediate fields created, emptied ones
+    removed, with `/Fields`, `/Kids` and `/CO` kept in step).
+11. **Changing a field** (Prepare form) touches only the keys of what changed, plus the
+    appearances: a move only `/Rect`, keeping the appearance; a resize or a change of how it
+    looks draws it anew (another app's checkbox or radio button keeps its own drawing
+    otherwise). An export value renames the on-state in `/AP`, `/AS`, `/V` and `/DV`.
+    Actions are written as `/A` (GoTo `[page /XYZ x top null]`, URI, ResetForm, Hide,
+    JavaScript); another action is kept unless replaced. The tab order is the page's
+    `/Tabs` (`/R`, `/C`, `/S`), or taken out with the page's `/Annots` reordered for an
+    order by hand. Deleting removes the widget from `/Annots` and the field tree. Making
+    and changing fields needs permission bit 6 (annotate); each change is one journal step
+    and runs the form's calculations, as a fill does.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
-`xfa.rs`, `script.rs`; Tab order in `read.rs`), `ffi/scripts.c` and `fonts/sfnt.rs` (the
-TrueType subsetter); tested in `crates/pdf-core/tests/forms.rs` and `form_scripts.rs`
+`xfa.rs`, `script.rs`; Tab order in `read.rs`; Prepare form in `create.rs`, `edit.rs`,
+`tree.rs` and `design.rs`), `ffi/scripts.c` and `fonts/sfnt.rs` (the TrueType subsetter);
+tested in `crates/pdf-core/tests/forms.rs`, `form_scripts.rs` and `form_design.rs`
 (`qpdf --check` on every output; a fill writes only the keys above; formatted and
 calculated values drawn by Lectrix) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
 through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field
-drawn by MuPDF, PDFium and pdf.js and alike, and Clear form's defaults read back.
+drawn by MuPDF, PDFium and pdf.js and alike, and Clear form's defaults read back; and every
+kind of field made through `pdf-cli forms add`, found and filled in in PDFium and pdf.js
+and drawn by all three engines.
 
 ## Saving
 

@@ -4,11 +4,12 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 Planned 2026-12-03. Filling in forms and creating and editing their fields, to Acrobat's
 bar where an open-source approach can reach it, in seven jobs. **Jobs 1 (filling in,
-2026-12-03, af04177) and 2 (JavaScript, 2026-12-04) are built; job 3 (Prepare form) is
-next.** What is built is described by AGENTS.md section 5.5 (the form rules),
-[docs/spec/forms.md](../spec/forms.md) (section 6.15), ADR 0038 (who draws appearances),
-ADR 0039 (scripts) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps
-are in [forms.md](forms.md).
+2026-12-03, af04177), 2 (JavaScript, 2026-12-04, e4c71e7) and 3 (Prepare form,
+2026-12-09) are built; job 4 (Format, Validate and Calculate) is next.** What is built is
+described by AGENTS.md section 5.5 (the form rules), [docs/spec/forms.md](../spec/forms.md)
+(section 6.15), ADR 0038 (who draws appearances), ADR 0039 (scripts), ADR 0040 (Prepare
+form) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
+[forms.md](forms.md).
 
 **How to run a job.** Each job is committed before the next starts, after the user has
 tried it in the app. A session that starts one reads this file, the spec, ADR 0038 and
@@ -80,25 +81,33 @@ action in a form made in Lectrix is kept for the apps its readers use), and dyna
   (`pdf-cli gen-form --scripts`, `pdf-cli forms set/clear/press --scripts`), the scripts
   part of the interop `forms` suite, the scripts test in `tests/e2e/specs/forms.test.mjs`.
 
+## What job 3 left to build on
+
+- **pdf-core:** `forms/design.rs` (`form_design`: every widget with `FieldProps`, the tab
+  orders, the fonts; `read_action`), `forms/create.rs` (`NewKind`, `create`), `forms/edit.rs`
+  (`FieldEdit`, one per property, `RectChange`, `FormEdit` and its `apply`), `forms/tree.rs`
+  (names, `attach`/`detach`, `split_field`, `merge_single`); `appearance.rs`
+  `write_signature` and push buttons in `write_shown`; operation `EditForm`;
+  `Session::form_design`; `DocumentChange.created_widgets`.
+- **IPC and app:** `get_form_design`; `OperationInput::EditForm` (`FormEditInput`,
+  `FieldEditInput`); `PaneLayout.form_fields_width`.
+- **Frontend:** `forms/prepare.ts` (boxes, align, grid, name tree, date formats),
+  `prepare.svelte.ts` (`PrepareState`), `mode.ts`, `PrepareBar`, `DesignLayer` (in
+  PageView in FieldLayer's place), `FieldsPane`, `FieldProperties` (where job 4's Format,
+  Validate and Calculate sections go), `DuplicateDialog`, `CopiesDialog`.
+- **Tests:** `crates/pdf-core/tests/form_design.rs`, `pdf-cli forms add/design/delete/
+  rename`, the made-fields part of the interop `forms` suite,
+  `src/lib/features/forms/prepare.test.ts`, `tests/e2e/specs/prepare-form.test.mjs`.
+
 ## Form rules for the jobs to come
 
-Job 1's rules are in AGENTS.md section 5.5. Jobs 3 and 4 add these, to go into section 5.5
-and the interop profile when built:
+The rules of jobs 1 to 3 are in AGENTS.md section 5.5 and the interop profile, "Forms"
+(rules 10 and 11 for fields Lectrix makes and changes). Job 4 adds this one, to go there
+when built:
 
-- Fields Lectrix makes are written as Acrobat writes them: field and widget merged when
-  there is one widget, `/Kids` otherwise and for radio groups; `/AcroForm /Fields`,
-  `/DA (/Helv 0 Tf 0 g)` and `/DR` with `/Helv` and `/ZaDb` created when missing (an
-  existing `/DR` kept); each widget with `/Rect`, `/P`, `/F 4`, `/MK` (`/BC`, `/BG`, `/CA`
-  for the check style, `/R`), `/BS`, `/DA`, `/Q`, `/FT`, `/Ff`, `/T`, `/TU`, `/V`, `/DV`,
-  `/Opt`, `/MaxLen` as they apply, and `/AP` from Lectrix's appearance writer (`/N`, and
-  `/D` for buttons, with on and `/Off` states). Names are unique among siblings; dots make
-  the hierarchy.
 - Format, keystroke, validate and calculate scripts are written as the `AF…` calls
   Acrobat writes (`AFNumber_Format`, `AFDate_FormatEx`, `AFRange_Validate`,
   `AFSimple_Calculate`…), and `/AcroForm /CO` holds the calculation order.
-- Editing another app's field changes only what was edited, plus its appearances (section
-  5.1, rule 10). Creating and editing fields needs permission bit 6 (annotate); filling
-  needs bit 6 or 9.
 
 ## Jobs
 
@@ -138,41 +147,14 @@ and the interop profile when built:
      pages, an endless loop; round trips; the interop suite checks calculated values
      read back in PDFium and pdf.js; e2e for typing into a number field and a sum.
 
-3. **Prepare form** (next): making, changing and deleting fields of every type. ADR 0040.
-   - *Open questions for the user before building* (proposed, Acrobat's model): a mode of a
-     document, as Organize pages is (section 6.7), from the Document menu and the start
-     screen's tools; fields show as boxes with their names and can't be filled meanwhile.
-   - *Making fields:* a bar of types (text, checkbox, radio button, list box, dropdown,
-     button, signature, date: a text field with a date format); a drag places one, a click
-     places one of the default size; names from the type (`Text1`, `Check Box2`), edited at
-     once in place.
-   - *Changing them:* select one or several (click, Ctrl+click, a marquee), move and
-     resize with the annotation handles (`geometry.ts`), arrow keys (1 pt, Shift 10 pt),
-     align, centre, distribute, match size, delete, copy and paste (new names), Duplicate
-     on pages… (one field, a widget on each page), Create multiple copies (a grid). Each
-     change is one undo step.
-   - *Fields panel:* the fields by name in their hierarchy, to rename, select and order;
-     the Tab order (rows, columns, structure, by hand: `/Tabs` or `/Annots` reordered).
-   - *Properties dialog,* Acrobat's tabs: General (name, tooltip, visible, hidden, visible
-     but not printed, read-only, required, orientation), Appearance (border colour, width
-     and style, fill, font and size, text colour), Options (per type: alignment, default
-     value, multiline, scroll, password, character limit, comb, spell check; check style
-     and export value; items with export values, sort, editable, multiple selection, commit
-     at once; button caption and layout), Actions (go to a page, open a web link, reset
-     the form, show or hide a field, run JavaScript, submit kept as is).
-   - *pdf-core:* `forms/create.rs` (new fields as the rules above), `forms/edit.rs` (one
-     operation per property, touching only its keys); appearances from `appearance.rs`,
-     which then also draws push buttons (caption, `/MK /CA`, layout) and signature fields'
-     empty look. Once push buttons are drawn, `script::redraw_changed` draws a button whose
-     caption a script changed (`buttonSetCaption`), closing that gap of job 2.
-   - *With scripts (job 2):* a field changed in Prepare form is a change like a fill, so the
-     calculations run after it; a document in Prepare form runs no field scripts (fields
-     can't be filled meanwhile), and its page actions wait until it leaves the mode.
-   - *Tests:* every type made through `pdf-cli forms add`, `qpdf --check`, the interop
-     suite fills fields Lectrix made; the manual checklist opens them in Acrobat's Prepare
-     Form with their properties.
+3. **Built 2026-12-09. Prepare form:** making, changing and deleting fields of every kind,
+   a mode of a document with a bar of field tools, boxes to pick, move and resize, align,
+   space, size, copy and paste, Duplicate on other pages and Create multiple copies; the
+   Fields pane at the right (by name or in Tab order, the tab order), with the properties
+   docked under it (the user chose a docked panel over Acrobat's dialog); push buttons and
+   empty signature fields drawn by Lectrix, closing job 2's caption gap. ADR 0040.
 
-4. **Format, Validate and Calculate tabs** and the calculation order (needs job 2):
+4. **Format, Validate and Calculate tabs** (next) and the calculation order (needs job 2):
    number, percentage, date, time, special (zip code, phone, social security number) and
    custom formats; range and custom validation; sum, product, average, minimum, maximum of
    chosen fields, simplified field notation and custom scripts; the calculation order in

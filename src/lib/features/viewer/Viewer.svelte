@@ -1240,6 +1240,12 @@
 		hideTip();
 		if (event.button !== 0 || !scroller) return;
 		const target = event.target as HTMLElement;
+		if (tab.prepare) {
+			// Prepare form's boxes take the pages' clicks (section 6.15); one beside the pages
+			// lets go of the fields picked.
+			if (!target.closest('[data-form-design]')) tab.prepare.select([]);
+			return;
+		}
 		if (target.closest('[data-annotation-editor], [data-floating-bar], [data-annotation-panel]')) return;
 		if (target.closest('[data-form-field]')) {
 			// A form field takes the click (section 6.15); nothing else stays selected.
@@ -1552,6 +1558,8 @@
 			dragTo(event.clientX, event.clientY);
 			return;
 		}
+		// Prepare form's boxes have cursors of their own, and no links or annotations to point at.
+		if (tab.prepare) return;
 		if (cursorFrame) return;
 		cursorFrame = requestAnimationFrame(() => {
 			cursorFrame = 0;
@@ -2166,6 +2174,8 @@
 		menuPoint = scroller
 			? { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop }
 			: null;
+		// Prepare form's menu is for its fields (section 6.15).
+		if (tab.prepare) return;
 		// A right-click on an annotation selects it (unless text is selected, so Copy
 		// selection still acts on the text); from the keyboard, the menu is for what is
 		// already selected. Selected so, it opens neither its comment nor (while the menu
@@ -2478,6 +2488,39 @@
 		</ContextMenu.Trigger>
 		<ContextMenu.Portal>
 			<ContextMenu.Content class="menu-content" customAnchor={menuAnchor} updatePositionStrategy="always">
+				{#if tab.prepare}
+					{@const prepare = tab.prepare}
+					{@const picked = prepare.selection.length}
+					<!-- Prepare form (section 6.15): for the fields picked. -->
+					<ContextMenu.Item class="menu-item" disabled={!picked || !prepare.editable} onSelect={() => void prepare.cut()}>
+						Cut<span class="menu-shortcut">Ctrl+X</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!picked} onSelect={() => void prepare.copy()}>
+						Copy<span class="menu-shortcut">{app.shortcut('copy')}</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!prepare.editable} onSelect={() => void prepare.paste(menuPage)}>
+						Paste<span class="menu-shortcut">Ctrl+V</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!picked || !prepare.editable} onSelect={() => void prepare.remove()}>
+						Delete<span class="menu-shortcut">Del</span>
+					</ContextMenu.Item>
+					<ContextMenu.Separator class="menu-separator" />
+					<ContextMenu.Item
+						class="menu-item"
+						disabled={prepare.selectedFields.size !== 1 || !prepare.editable || tab.pageCount < 2}
+						onSelect={() => (prepare.dialog = 'duplicate')}
+					>
+						Duplicate on other pages…
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={picked !== 1 || !prepare.editable} onSelect={() => (prepare.dialog = 'copies')}>
+						Create multiple copies…
+					</ContextMenu.Item>
+					<ContextMenu.Separator class="menu-separator" />
+					<ContextMenu.Item class="menu-item" disabled={!prepare.widgets.length} onSelect={() => prepare.selectAll()}>
+						Select all fields<span class="menu-shortcut">Ctrl+A</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!picked} onSelect={() => prepare.focusProperties()}>Properties</ContextMenu.Item>
+				{:else}
 				{#if contextAnnotation}
 					{@const caps = capabilities(contextAnnotation, tab.flags.canAnnotate)}
 					<ContextMenu.Item class="menu-item" onSelect={openProperties}>Properties</ContextMenu.Item>
@@ -2536,6 +2579,7 @@
 							{/each}
 						{/each}
 					{/if}
+				{/if}
 				{/if}
 				<ContextMenu.Separator class="menu-separator" />
 				<ContextMenu.Item class="menu-item" onSelect={() => void copyPage(tab, menuPage)} data-copy-page>

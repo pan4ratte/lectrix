@@ -1,0 +1,268 @@
+<script lang="ts">
+	// The Fields pane of Prepare form (section 6.15), at the right of the pages, resizable: the
+	// form's fields, page by page in Tab order (dragged, or moved with Alt+Shift+Up and Down,
+	// to change it) or by name as a tree of their dotted names; how Tab goes through them;
+	// and under the list the properties of the fields picked. It also takes the mode's keys:
+	// Delete, the arrows (Shift: 10 points), Ctrl+A, Ctrl+X and Ctrl+V; Ctrl+C is the Copy
+	// command's.
+	import Dropdown from '#lib/components/Dropdown.svelte';
+	import PaneResizer from '#lib/components/PaneResizer.svelte';
+	import { FIELDS_LIMITS, shownWidth } from '#lib/components/panes.ts';
+	import type { DesignWidget, TabOrder } from '#lib/ipc/index.ts';
+	import { isTextInput } from '#lib/shortcuts.ts';
+	import { app } from '#lib/stores/app.svelte.ts';
+	import type { DocTab } from '#lib/stores/doc.svelte.ts';
+
+	import CopiesDialog from './CopiesDialog.svelte';
+	import DuplicateDialog from './DuplicateDialog.svelte';
+	import FieldProperties from './FieldProperties.svelte';
+	import type { PrepareState } from './prepare.svelte.ts';
+	import { TAB_ORDERS, kindLabel, nameTree, widgetKey, type NameNode } from './prepare.ts';
+
+	let { tab, prepare }: { tab: DocTab; prepare: PrepareState } = $props();
+
+	let windowWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
+	const paneWidth = $derived(shownWidth(app.formFieldsWidth, FIELDS_LIMITS, windowWidth));
+
+	const SORTS = [
+		{ value: 'tab' as const, label: 'In Tab order' },
+		{ value: 'name' as const, label: 'By name' }
+	];
+
+	/** The rows of the list, in order: a page's heading, a group of names, or a widget. */
+	type Row =
+		| { kind: 'page'; key: string; page: number }
+		| { kind: 'group'; key: string; node: NameNode; depth: number }
+		| { kind: 'widget'; key: string; w: DesignWidget; depth: number; place: number };
+
+	const rows = $derived.by((): Row[] => {
+		const out: Row[] = [];
+		if (prepare.sort === 'tab') {
+			let page = -1;
+			let place = 0;
+			for (const w of prepare.widgets) {
+				if (w.page !== page) {
+					page = w.page;
+					place = 0;
+					out.push({ kind: 'page', key: `p${page}`, page });
+				}
+				out.push({ kind: 'widget', key: widgetKey(w), w, depth: 0, place: ++place });
+			}
+		} else {
+			const walk = (nodes: NameNode[], depth: number) => {
+				for (const node of nodes) {
+					if (node.children.length) out.push({ kind: 'group', key: `g${node.name}`, node, depth });
+					for (const w of node.widgets) out.push({ kind: 'widget', key: widgetKey(w), w, depth, place: 0 });
+					walk(node.children, depth + 1);
+				}
+			};
+			walk(nameTree(prepare.widgets), 0);
+		}
+		return out;
+	});
+	const widgetRows = $derived(rows.filter((r): r is Extract<Row, { kind: 'widget' }> => r.kind === 'widget'));
+
+	let list: HTMLDivElement | undefined = $state();
+
+	function show(w: DesignWidget) {
+		tab.viewer?.reveal(w.page, w.rect, { smooth: true });
+	}
+
+	function clickRow(event: MouseEvent, w: DesignWidget) {
+		prepare.pick(w, event.ctrlKey || event.shiftKey || event.metaKey);
+		show(w);
+	}
+
+	function widgetsUnder(node: NameNode): DesignWidget[] {
+		return [...node.widgets, ...node.children.flatMap(widgetsUnder)];
+	}
+
+	function onListKey(event: KeyboardEvent) {
+		const first = prepare.selection[0];
+		const at = first ? widgetRows.findIndex((r) => r.w === first) : -1;
+		if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey && event.shiftKey) {
+			event.preventDefault();
+			if (first && prepare.sort === 'tab' && prepare.editable) void prepare.reorder(first, event.key === 'ArrowUp' ? -1 : 1);
+			return;
+		}
+		if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Home' || event.key === 'End') {
+			event.preventDefault();
+			event.stopPropagation();
+			const last = widgetRows.length - 1;
+			const next =
+				event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.max(0, Math.min(last, at + (event.key === 'ArrowUp' ? -1 : 1)));
+			const row = widgetRows[next];
+			if (row) {
+				prepare.select([row.key]);
+				show(row.w);
+				list?.querySelector(`[data-row="${row.key}"]`)?.scrollIntoView({ block: 'nearest' });
+			}
+		} else if (event.key === 'Enter' && first) {
+			event.preventDefault();
+			prepare.focusProperties();
+		}
+	}
+
+	// ----- dragging a row to another place in its page's Tab order -----
+
+	let dragged = $state<DesignWidget | null>(null);
+	let dropBefore = $state<string | null>(null);
+
+	function onDragStart(event: DragEvent, w: DesignWidget) {
+		if (prepare.sort !== 'tab' || !prepare.editable) {
+			event.preventDefault();
+			return;
+		}
+		dragged = w;
+		event.dataTransfer?.setData('text/plain', w.name);
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+	}
+
+	function onDragOver(event: DragEvent, w: DesignWidget) {
+		if (!dragged || dragged.page !== w.page) return;
+		event.preventDefault();
+		const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		const after = event.clientY > r.top + r.height / 2;
+		const onPage = prepare.onPage(w.page);
+		const i = onPage.indexOf(w) + (after ? 1 : 0);
+		dropBefore = onPage[i] ? widgetKey(onPage[i]) : `end${w.page}`;
+	}
+
+	function onDrop(event: DragEvent) {
+		event.preventDefault();
+		const w = dragged;
+		const before = dropBefore;
+		dragged = null;
+		dropBefore = null;
+		if (!w || before === null) return;
+		const onPage = prepare.onPage(w.page).filter((g) => g !== w);
+		const to = before.startsWith('end') ? onPage.length : onPage.findIndex((g) => widgetKey(g) === before);
+		if (to >= 0) void prepare.moveInOrder(w, to);
+	}
+
+	// ----- the mode's keys -----
+
+	/** Keys for the fields, wherever the focus is but in a box being typed in, a menu or a
+	 * dialog: the arrows only while it is on the pages. */
+	function onKey(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
+		const target = event.target as HTMLElement;
+		if (isTextInput(target) || target.closest('[role=menu], [role=dialog], [role=alertdialog], [role=listbox]:not([data-fields-list])')) return;
+		const onPages = target === document.body || target.closest('.viewer-scroll') !== null;
+		const ctrl = event.ctrlKey || event.metaKey;
+		const key = event.key.toLowerCase();
+		let handled = true;
+		if ((event.key === 'Delete' || event.key === 'Backspace') && !ctrl && prepare.selection.length) {
+			if (prepare.editable) void prepare.remove();
+		} else if (onPages && event.key.startsWith('Arrow') && !ctrl && !event.altKey && prepare.selection.length) {
+			const step = event.shiftKey ? 10 : 1;
+			const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+			const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+			if (prepare.editable) void prepare.nudge(dx, dy);
+		} else if (ctrl && !event.altKey && !event.shiftKey && key === 'a' && (onPages || target.closest('[data-fields-list]'))) {
+			prepare.selectAll();
+		} else if (ctrl && !event.altKey && !event.shiftKey && key === 'x' && prepare.selection.length) {
+			if (prepare.editable) void prepare.cut();
+		} else if (ctrl && !event.altKey && !event.shiftKey && key === 'v') {
+			if (prepare.editable) void prepare.paste();
+		} else {
+			handled = false;
+		}
+		if (handled) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+	}
+</script>
+
+<svelte:window bind:innerWidth={windowWidth} onkeydowncapture={onKey} />
+
+<aside
+	class="relative flex shrink-0 flex-col border-l border-line bg-chrome"
+	style:width="{paneWidth}px"
+	aria-label="Fields"
+	data-fields-pane
+>
+	<PaneResizer side="right" bind:width={app.formFieldsWidth} shown={paneWidth} limits={FIELDS_LIMITS} label="Fields" />
+	<div class="flex min-h-0 flex-[2] flex-col">
+		<div class="flex items-center gap-2 px-3 pt-3 pb-2">
+			<h2 class="flex-1 text-sm font-semibold">Fields</h2>
+			<Dropdown class="h-7 text-sm" label="List the fields" value={prepare.sort} options={SORTS} onchange={(v) => (prepare.sort = v)} />
+		</div>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			bind:this={list}
+			class="fields-list min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pb-2"
+			role="listbox"
+			aria-label="Fields"
+			aria-multiselectable="true"
+			tabindex="0"
+			data-fields-list
+			onkeydown={onListKey}
+		>
+			{#each rows as row (row.key)}
+				{#if row.kind === 'page'}
+					<div class="px-2 pt-2 pb-1 text-xs font-semibold text-fg-muted" role="presentation">
+						Page {tab.labels?.[row.page] ?? row.page + 1}
+					</div>
+				{:else if row.kind === 'group'}
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div
+						class="fields-row text-fg-muted"
+						style:padding-left="{8 + row.depth * 14}px"
+						role="presentation"
+						onclick={() => prepare.select(widgetsUnder(row.node).map(widgetKey))}
+					>
+						{row.node.part}
+					</div>
+				{:else}
+					{@const w = row.w}
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<div
+						class={['fields-row', dropBefore === row.key && 'fields-drop-line']}
+						style:padding-left="{8 + row.depth * 14}px"
+						role="option"
+						tabindex="-1"
+						aria-selected={prepare.isSelected(w)}
+						draggable={prepare.sort === 'tab' && prepare.editable}
+						data-row={row.key}
+						onclick={(event) => clickRow(event, w)}
+						ondblclick={() => prepare.focusProperties()}
+						ondragstart={(event) => onDragStart(event, w)}
+						ondragover={(event) => onDragOver(event, w)}
+						ondrop={onDrop}
+						ondragend={() => {
+							dragged = null;
+							dropBefore = null;
+						}}
+					>
+						{#if row.place}
+							<span class="w-5 shrink-0 text-right text-xs text-fg-muted tabular-nums">{row.place}</span>
+						{/if}
+						<span class="min-w-0 flex-1 truncate">{prepare.sort === 'name' ? w.name.split('.').at(-1) : w.name}</span>
+						<span class="shrink-0 text-xs text-fg-muted">{kindLabel(w)}</span>
+					</div>
+				{/if}
+			{:else}
+				<p class="px-2 py-1 text-sm text-fg-muted">No fields yet. Pick a field tool in the bar, then click on a page.</p>
+			{/each}
+		</div>
+		<div class="flex items-center gap-2 border-t border-line px-3 py-2">
+			<span class="text-sm">Tab order</span>
+			<Dropdown
+				class="h-7 flex-1 text-sm"
+				label="Tab order"
+				value={prepare.tabOrder}
+				options={TAB_ORDERS}
+				disabled={!prepare.editable || prepare.widgets.length === 0}
+				onchange={(v: TabOrder) => void prepare.setTabOrder(v)}
+			/>
+		</div>
+	</div>
+	<div class="min-h-0 flex-[3] overflow-x-hidden overflow-y-auto border-t border-line">
+		<FieldProperties {tab} {prepare} />
+	</div>
+</aside>
+
+<DuplicateDialog {tab} {prepare} />
+<CopiesDialog {tab} {prepare} />

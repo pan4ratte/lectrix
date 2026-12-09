@@ -9,7 +9,7 @@
     python tests/interop/run.py phase5      # every annotation type on every page geometry; edits; repair
     python tests/interop/run.py phase5-local  # repair on the local corpus files that need it
     python tests/interop/run.py compress    # images, fonts and structure compressed as the app does it
-    python tests/interop/run.py forms       # every field type filled in and cleared as the app does it, and a form's scripts
+    python tests/interop/run.py forms       # every field type filled in and cleared as the app does it, a form's scripts, and fields Lectrix makes
 
     python tests/interop/run.py check FILE  # render/visibility checks for one existing file
 
@@ -1170,16 +1170,95 @@ def field_value_matches(engine: str, got: dict, expected) -> bool:
     return value == expected
 
 
+# Fields Lectrix makes (Prepare form, ADR 0040): every kind on a blank page, as pdf-cli
+# forms add takes them (view space, points from the top left), then the values filled in.
+MADE_FIELDS = [
+    "text:1:72,120,272,142:name",
+    "date:1:72,160,172,182:when",
+    "checkbox:1:72,200,86,214:agree",
+    "radio:1:72,230,86,244:size",
+    "radio:1:100,230,114,244:size",
+    "combo:1:72,260,222,282:colour:Red|Green|Blue",
+    "list:1:72,300,222,360:langs:English|French|Polish",
+    "button:1:72,380,144,402:go:Press",
+    "signature:1:72,420,252,456:sign",
+]
+MADE_VALUES = [
+    ("name", "Grace Hopper", "Grace Hopper"),
+    ("when", "12/09/2026", "12/09/2026"),
+    ("agree", "on", True),
+    ("colour", "Blue", "Blue"),
+    ("langs", "French", ["French"]),
+]
+
+
+def made_fields(report: Report, work: Path) -> None:
+    """Every kind of field made as Prepare form makes it, then filled in: qpdf finds nothing
+    wrong, PDFium and pdf.js find every field and read the values back (the second radio
+    button on), every engine draws each filled value, and draws the button and the
+    signature field before anything is filled in."""
+    cli = pdf_cli()
+    blank = work / "blank.pdf"
+    run([cli, "gen-text", str(blank), "--page", "A form made by Lectrix"])
+    made = work / "made.pdf"
+    run([cli, "forms", "add", str(blank), str(made), *[f"--field={f}" for f in MADE_FIELDS]])
+    qpdf_check(made, report)
+    filled = work / "made-filled.pdf"
+    values = [f"--field={n}={v}" for n, v, _ in MADE_VALUES] + ["--field=size=2"]
+    run([cli, "forms", "set", str(made), str(filled), *values])
+    qpdf_check(filled, report)
+
+    names = {f.split(":")[3] for f in MADE_FIELDS}
+    for engine, info in (("pdfium", info_pdfium(filled)), ("pdfjs", info_pdfjs(filled))):
+        found = {f["name"] for f in info["fields"]}
+        report.check(names <= found, f"{filled.name}: {engine} finds every field made (missing {sorted(names - found)})")
+        for name, _, expected in MADE_VALUES:
+            widgets = [f for f in info["fields"] if f["name"] == name]
+            got = widgets[0] if widgets else {"value": None, "checked": None}
+            report.check(bool(widgets) and field_value_matches(engine, got, expected), f"{filled.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+        size = [f for f in info["fields"] if f["name"] == "size"]
+        on = [i for i, f in enumerate(size) if f["checked"]]
+        report.check(len(size) == 2 and on == [1], f"{filled.name}: {engine} finds the radio group size with its second button on (on: {on})")
+
+    widgets = info_pdfium(filled)["fields"]
+    renders = {}
+    for engine, fn in ENGINES.items():
+        for which, pdf in (("before", made), ("after", filled)):
+            renders[(engine, which)] = load(fn(pdf, 1, True, work / f"made-{engine}-{which}.png"))
+    for w in widgets:
+        if w["name"] in {"go", "sign"}:
+            # Drawn before anything is filled in: the button's bevelled grey, the signature
+            # field's place (an empty box draws nothing, so only the button must show ink).
+            if w["name"] == "go":
+                for engine in ENGINES:
+                    page = renders[(engine, "before")]
+                    x0, y0, x1, y1 = rect_to_pixels(made, 0, w["rect"], page.shape)
+                    drawn = (np.abs(page[y0:y1, x0:x1] - 255).max(axis=2) > CHANGE_THRESHOLD).sum()
+                    report.check(drawn >= MIN_CHANGED_PIXELS, f"{made.name}: button go drawn in {engine}")
+            continue
+        if w["name"] == "size" and not w["checked"]:
+            continue
+        for engine in ENGINES:
+            before, after = renders[(engine, "before")], renders[(engine, "after")]
+            x0, y0, x1, y1 = rect_to_pixels(filled, 0, w["rect"], after.shape)
+            changed = np.abs(after[y0:y1, x0:x1] - before[y0:y1, x0:x1]).max(axis=2) > CHANGE_THRESHOLD
+            ok = report.check(changed.sum() >= MIN_CHANGED_PIXELS, f"{filled.name}: {w['name']} filled in and drawn in {engine}")
+            if not ok:
+                save_diff(work / f"made-invisible-{w['name']}-{engine}.png", after[y0:y1, x0:x1], before[y0:y1, x0:x1])
+
+
 def forms(report: Report) -> None:
     """The sample form (pdf-cli gen-form: every field type, a turned field, a page turned
     90 degrees with an offset CropBox, a field with a widget on each page) filled in as the
     app fills it in. PDFium and pdf.js read every value back; every engine draws every
     filled widget visibly, and the engines agree on what each shows. Then the form is
     cleared, and the engines read the defaults back. Last, the form with scripts is filled
-    in with them on, and its calculated values read back and drawn alike."""
+    in with them on, and its calculated values read back and drawn alike. And every kind
+    of field made as Prepare form makes it (made_fields)."""
     work = OUT / "forms"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
+    made_fields(report, work)
     cli = pdf_cli()
     original = work / "form.pdf"
     run([cli, "gen-form", str(original)])

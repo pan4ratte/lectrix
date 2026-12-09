@@ -79,8 +79,11 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 	const tab = app.active;
 	const hasDoc = tab !== null;
 	/** A document is being read: its pages are not being organized (section 6.7), where the
-	 * viewer and the side panes are not on screen. */
-	const reading = tab !== null && !tab.organize;
+	 * viewer and the side panes are not on screen, nor its form prepared (section 6.15),
+	 * where the side panes are not. */
+	const reading = tab !== null && !tab.organize && !tab.prepare;
+	/** The pages are on screen: they are not being organized. */
+	const viewing = tab !== null && !tab.organize;
 	const copiesPage = tab !== null && pageToCopy(tab) !== null;
 	const hasForm = !!tab?.hasForm && tab.flags.canFillForms;
 	/** The tab shown, which can be several documents side by side (section 6.1). */
@@ -241,13 +244,13 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 			separator,
 			command('zoomIn', 'Zoom in', hasDoc || app.combineActive),
 			command('zoomOut', 'Zoom out', hasDoc || app.combineActive),
-			command('fitWidth', 'Fit width', reading),
-			command('fitPage', 'Fit page', reading),
+			command('fitWidth', 'Fit width', viewing),
+			command('fitPage', 'Fit page', viewing),
 			separator,
 			{
 				kind: 'submenu',
 				label: 'Page display',
-				enabled: reading,
+				enabled: viewing,
 				items: [
 					{
 						kind: 'radio',
@@ -272,8 +275,8 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 				checked: app.settings?.highlightFields !== false,
 				command: 'toggleFieldHighlight'
 			}),
-			command('rotateViewClockwise', 'Rotate view clockwise', reading),
-			command('rotateViewCounterClockwise', 'Rotate view counter-clockwise', reading),
+			command('rotateViewClockwise', 'Rotate view clockwise', viewing),
+			command('rotateViewCounterClockwise', 'Rotate view counter-clockwise', viewing),
 			{
 				kind: 'submenu',
 				label: 'Side by side',
@@ -305,9 +308,9 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 			command('fullScreen', 'Full screen', reading),
 			command('presentation', 'Presentation', reading),
 			separator,
-			command('goToPage', 'Go to page…', reading),
-			command('back', 'Back', reading && !!tab?.history.canGoBack),
-			command('forward', 'Forward', reading && !!tab?.history.canGoForward)
+			command('goToPage', 'Go to page…', viewing),
+			command('back', 'Back', viewing && !!tab?.history.canGoBack),
+			command('forward', 'Forward', viewing && !!tab?.history.canGoForward)
 		]
 	};
 
@@ -316,6 +319,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 		items: [
 			command('organizePages', tab?.organize ? 'Finish organizing pages' : 'Organize pages', hasDoc),
 			command('insertPages', 'Insert pages from file…', hasDoc && !!tab?.flags.canAssemble),
+			command('prepareForm', tab?.prepare ? 'Finish preparing form' : 'Prepare form', hasDoc),
 			separator,
 			command('addBookmark', 'Add bookmark', reading && !!tab?.canEditBookmarks),
 			separator,

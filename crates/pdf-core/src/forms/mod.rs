@@ -10,9 +10,13 @@
 //! Reading is lenient (section 5.2): a widget whose field type can't be told is left out.
 
 pub mod appearance;
+pub mod create;
+pub mod design;
+pub mod edit;
 pub mod fill;
 pub mod read;
 pub mod script;
+mod tree;
 pub mod xfa;
 
 use mupdf::pdf::PdfObject;
@@ -34,10 +38,13 @@ pub(crate) mod ff {
     pub const PUSH_BUTTON: i32 = 1 << 16;
     pub const COMBO: i32 = 1 << 17;
     pub const EDIT: i32 = 1 << 18;
+    pub const SORT: i32 = 1 << 19;
     pub const FILE_SELECT: i32 = 1 << 20;
     pub const MULTI_SELECT: i32 = 1 << 21;
+    pub const DO_NOT_SPELL_CHECK: i32 = 1 << 22;
     pub const DO_NOT_SCROLL: i32 = 1 << 23;
     pub const COMB: i32 = 1 << 24;
+    pub const COMMIT_ON_SEL_CHANGE: i32 = 1 << 26;
 }
 
 /// Most levels followed up `/Parent` or down `/Kids` (a guard against looping files).

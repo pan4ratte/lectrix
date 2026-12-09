@@ -11,7 +11,8 @@
 
 	let { tab }: { tab: DocTab } = $props();
 
-	const docked = $derived(app.settings?.toolbarStyle === 'panel' && app.settings.toolbarDock === 'top');
+	// Prepare form has a bar of its own under this one, without the annotation tools.
+	const docked = $derived(app.settings?.toolbarStyle === 'panel' && app.settings.toolbarDock === 'top' && !tab.prepare);
 </script>
 
 <div

@@ -41,6 +41,25 @@ export function toldXfaRemoved(tab: DocTab) {
 	notifyXfaRemoved();
 }
 
+/** Says that the document's permissions don't allow changing its form's fields (Prepare
+ * form). */
+export function notifyFormChangeRefused() {
+	app.notify({
+		kind: 'info',
+		message: 'This document’s security settings don’t allow changing its form.',
+		suggestion: 'Unlock it to remove its restrictions (File > Unlock…).'
+	});
+}
+
+/** Says that Paste found no fields on the clipboard (section 6.15). */
+export function notifyNoFieldsToPaste() {
+	app.notify({
+		kind: 'info',
+		message: 'There are no form fields on the clipboard.',
+		suggestion: 'Select fields in Prepare form and copy them (Ctrl+C) first.'
+	});
+}
+
 /** Says that filling in took the form's XFA version out. */
 export function notifyXfaRemoved() {
 	app.notify({

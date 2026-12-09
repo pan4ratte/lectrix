@@ -287,7 +287,8 @@ describe('pages turned as they are shown', () => {
 			annotations: [],
 			pageMap,
 			deleted: null,
-			xfaRemoved: false
+			xfaRemoved: false,
+			createdWidgets: []
 		});
 		tab.applyChange(moved([2, 0, 1]));
 		expect(Object.fromEntries(tab.pageTurns)).toEqual({ 0: 180, 1: 90 });
@@ -327,7 +328,8 @@ describe('pages moved, deleted or inserted', () => {
 			annotations: [],
 			pageMap,
 			deleted: null,
-			xfaRemoved: false
+			xfaRemoved: false,
+			createdWidgets: []
 		};
 	}
 
@@ -427,7 +429,8 @@ describe('one document in two views (split view)', () => {
 			annotations,
 			pageMap,
 			deleted: null,
-			xfaRemoved: false
+			xfaRemoved: false,
+			createdWidgets: []
 		});
 		first.applyChange(change(null, [{ page: 0, annotations: [annotation(5), annotation(6)] }]));
 		expect(second.annotationsOn(0).map((a) => a.id)).toEqual([5, 6]);

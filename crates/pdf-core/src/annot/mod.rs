@@ -195,7 +195,7 @@ pub(crate) const MARKUP: &[&str] = &[
     "Redact",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Rgb {
     pub r: f32,
     pub g: f32,

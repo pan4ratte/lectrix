@@ -935,6 +935,8 @@ pub struct DocumentChange {
     /// Filling in a hybrid form took its XFA version out (section 6.15): the user is told
     /// once.
     pub xfa_removed: bool,
+    /// The form widgets the operation made, which Prepare form selects.
+    pub created_widgets: Vec<crate::forms::CreatedWidget>,
 }
 
 /// What deleting pages took out with them, for telling the user.
@@ -1000,6 +1002,14 @@ impl From<core::DocumentChange> for DocumentChange {
             page_map,
             deleted: c.deleted.map(DeleteReport::from),
             xfa_removed: c.xfa_removed,
+            created_widgets: c
+                .created_widgets
+                .into_iter()
+                .map(|(page, id)| crate::forms::CreatedWidget {
+                    page: u32::try_from(page).unwrap_or(u32::MAX),
+                    id,
+                })
+                .collect(),
         }
     }
 }
@@ -1634,6 +1644,10 @@ pub enum OperationInput {
         page: u32,
         id: u32,
     },
+    /// Make, change or delete form fields (Prepare form, ADR 0040).
+    EditForm {
+        edit: crate::forms::FormEditInput,
+    },
 }
 
 impl OperationInput {
@@ -1758,6 +1772,9 @@ impl OperationInput {
             OperationInput::PressButton { page, id } => Op::PressButton {
                 page: page as usize,
                 id,
+            },
+            OperationInput::EditForm { edit } => Op::EditForm {
+                edit: edit.into_core()?,
             },
             OperationInput::UpdateAnnotation { page, id, edit } => Op::UpdateAnnotation {
                 page: page as usize,
@@ -2078,8 +2095,8 @@ pub struct StartupInfo {
 
 /// The side panes (section 8): which are open, how wide they are, which panels each holds
 /// in which order, the panel each shows, and the size of page thumbnails; also how the start
-/// screen shows recent files, and how wide the Combine view's pane and the Compare view's
-/// panel are. Remembered in app
+/// screen shows recent files, and how wide the Combine view's pane, the Compare view's
+/// panel and Prepare form's Fields pane are. Remembered in app
 /// data. Widths are CSS pixels;
 /// the frontend keeps them within its limits, and puts each panel in exactly one pane.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -2107,6 +2124,8 @@ pub struct PaneLayout {
     pub combine_width: u32,
     /// The width of the Compare view's panel (its options and differences), CSS pixels.
     pub compare_width: u32,
+    /// The width of Prepare form's Fields pane (the fields and their properties), CSS pixels.
+    pub form_fields_width: u32,
 }
 
 impl Default for PaneLayout {
@@ -2126,6 +2145,7 @@ impl Default for PaneLayout {
             recent_files_grid: false,
             combine_width: 224,
             compare_width: 320,
+            form_fields_width: 300,
         }
     }
 }
@@ -2695,6 +2715,7 @@ impl From<pdf_core::Error> for AppError {
             // The script's own alert has said why; the field goes back to its value.
             E::ScriptRefused => AppError::new("The form didn’t accept this value.", None)
                 .with_code(ErrorCode::ScriptRefused),
+            E::FieldName(reason) => AppError::new(reason, Some("Give the field another name.")),
             _ => AppError::new(
                 "Something went wrong while working with this document.",
                 Some("Try again. If it keeps happening, the app log has details."),

@@ -184,6 +184,9 @@ pub struct DocumentChange {
     pub deleted: Option<DeleteReport>,
     /// Filling in a hybrid form took its XFA version out (`forms::xfa`).
     pub xfa_removed: bool,
+    /// The form widgets the operation made (page, object number), as Prepare form selects
+    /// them.
+    pub created_widgets: Vec<(usize, u32)>,
 }
 
 /// What [`Session::write_recovery`] did.
@@ -306,6 +309,9 @@ enum Command {
     Fields {
         page: usize,
         reply: Reply<(Vec<FormField>, u64)>,
+    },
+    FormDesign {
+        reply: Reply<(forms::design::FormDesign, u64)>,
     },
     Presentation {
         reply: Reply<(Vec<PagePresentation>, u64)>,
@@ -719,6 +725,12 @@ impl Session {
         self.call(|reply| Command::Fields { page, reply })
     }
 
+    /// Every widget of the form with its properties, as Prepare form shows them
+    /// (`forms::design`), and the revision they were read at.
+    pub fn form_design(&self) -> Result<(forms::design::FormDesign, u64)> {
+        self.call(|reply| Command::FormDesign { reply })
+    }
+
     /// What each page asks of a presentation, its transition and display duration
     /// (`presentation.rs`), and the revision they were read at.
     pub fn page_presentation(&self) -> Result<(Vec<PagePresentation>, u64)> {
@@ -1002,6 +1014,10 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::Fields { page, reply } => {
                 let fields = forms::page_fields(&actor.doc, page);
                 let _ = reply.send(fields.map(|fields| (fields, actor.revision())));
+            }
+            Command::FormDesign { reply } => {
+                let design = forms::design::form_design(&actor.doc);
+                let _ = reply.send(design.map(|d| (d, actor.revision())));
             }
             Command::Presentation { reply } => {
                 let pages = presentation::page_presentation(&actor.doc);
@@ -1352,6 +1368,7 @@ impl Actor {
         change.repairs = applied.repairs;
         change.deleted = applied.deleted;
         change.xfa_removed = applied.xfa_removed;
+        change.created_widgets = applied.created_widgets;
         Ok(change)
     }
 
@@ -1538,6 +1555,7 @@ impl Actor {
             page_map,
             deleted: None,
             xfa_removed: false,
+            created_widgets: Vec::new(),
         })
     }
 

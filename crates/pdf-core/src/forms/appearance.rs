@@ -409,9 +409,34 @@ fn num(v: f64) -> String {
 
 /// The background and border, drawn before the text.
 fn decoration(widget: &PdfObject, frame: &Frame) -> Result<String> {
+    decoration_as(widget, frame, false)
+}
+
+/// A colour a quarter darker, as a pressed button's background.
+fn darker(c: Rgb) -> Rgb {
+    Rgb {
+        r: c.r * 0.75,
+        g: c.g * 0.75,
+        b: c.b * 0.75,
+    }
+}
+
+/// The background and border, as [`decoration`] draws them, or as the button looks while
+/// pressed (`down`): its background darker (grey without one), a bevelled border inset, as
+/// Acrobat draws a button's down appearance.
+fn decoration_as(widget: &PdfObject, frame: &Frame, down: bool) -> Result<String> {
     let mut out = String::new();
     let (w, h, b) = (frame.w, frame.h, frame.border);
-    if let Some(bg) = mk_color(widget, "BG")? {
+    let bg = match (mk_color(widget, "BG")?, down) {
+        (Some(bg), true) => Some(darker(bg)),
+        (None, true) => Some(Rgb {
+            r: 0.75,
+            g: 0.75,
+            b: 0.75,
+        }),
+        (bg, false) => bg,
+    };
+    if let Some(bg) = bg {
         out += &color_op(bg, false);
         let _ = writeln!(out, "0 0 {} {} re f", num(w), num(h));
     }
@@ -421,10 +446,13 @@ fn decoration(widget: &PdfObject, frame: &Frame) -> Result<String> {
     if b <= 0.0 {
         return Ok(out);
     }
-    let style = match widget.get_dict("BS")? {
+    let mut style = match widget.get_dict("BS")? {
         Some(bs) => name_of(&bs, "S")?.unwrap_or_else(|| b"S".to_vec()),
         None => b"S".to_vec(),
     };
+    if down && style == b"B" {
+        style = b"I".to_vec();
+    }
     match style.as_slice() {
         b"U" => {
             out += &color_op(bc, true);
@@ -833,19 +861,35 @@ pub fn write_shown(
                 top,
             }
         }
+        Some(super::FieldKind::Button) => {
+            shown = clean(&super::design::mk_text(widget, "CA")?.unwrap_or_default())
+                .replace('\n', " ");
+            Content::Text {
+                text: &shown,
+                multiline: false,
+                comb: None,
+            }
+        }
         _ => {
             return Err(Error::InvalidArgument(
-                "only text and choice fields have their appearance drawn by Lectrix".into(),
+                "only text, choice and push button fields have their appearance drawn by Lectrix"
+                    .into(),
             ));
         }
     };
+    let button = kind == Some(super::FieldKind::Button);
 
     let (frame, rotate) = widget_frame(widget)?;
     let Frame { w, h, border, .. } = frame;
 
     let da = default_appearance(widget, form.as_ref())?;
     let color = da.color.unwrap_or(Rgb::BLACK);
-    let align = alignment(widget, form.as_ref())?;
+    // A push button's caption is centred.
+    let align = if button {
+        TextAlign::Center
+    } else {
+        alignment(widget, form.as_ref())?
+    };
 
     // Everything shown, in one string, so the fonts are chosen once for all of it.
     let all_text = match &content {
@@ -877,15 +921,15 @@ pub fn write_shown(
         resources.dict_put(format!("F{i}").as_str(), obj)?;
     }
 
-    let mut stream = decoration(widget, &frame)?;
-    stream += "/Tx BMC\nq\n";
+    let mut body = String::new();
+    body += "/Tx BMC\nq\n";
     let inner = (
         border.max(0.0),
         w - 2.0 * border.max(0.0),
         h - 2.0 * border.max(0.0),
     );
     let _ = writeln!(
-        stream,
+        body,
         "{} {} {} {} re W n",
         num(inner.0),
         num(inner.0),
@@ -894,7 +938,7 @@ pub fn write_shown(
     );
     for (y, height) in &highlights {
         let _ = writeln!(
-            stream,
+            body,
             "{} {} {} rg {} {} {} {} re f",
             num(LIST_HIGHLIGHT[0]),
             num(LIST_HIGHLIGHT[1]),
@@ -906,11 +950,31 @@ pub fn write_shown(
         );
     }
     if lines.iter().any(|l| !l.glyphs.is_empty()) {
-        stream += &text_ops(&lines, &shaped.fonts, size, color, &new_ids);
+        body += &text_ops(&lines, &shaped.fonts, size, color, &new_ids);
     }
-    stream += "Q\nEMC\n";
+    body += "Q\nEMC\n";
 
+    let stream = decoration(widget, &frame)? + &body;
+    let mut ap = doc.new_dict()?;
+    if button {
+        // A push button also looks pressed while it is clicked (`/D`).
+        let down = decoration_as(widget, &frame, true)? + &body;
+        let fonts = resources.try_clone()?;
+        let down = form_xobject(doc, &frame, rotate, fonts, &down)?;
+        ap.dict_put("D", down)?;
+    }
     let normal = form_xobject(doc, &frame, rotate, resources, &stream)?;
+    ap.dict_put("N", normal)?;
+    widget.dict_put("AP", ap)?;
+    Ok(())
+}
+
+/// Writes the appearance of a signature field that holds no signature: its background and
+/// border, as Acrobat draws an empty one.
+pub fn write_signature(doc: &mut PdfDocument, widget: &mut PdfObject) -> Result<()> {
+    let (frame, rotate) = widget_frame(widget)?;
+    let stream = decoration(widget, &frame)?;
+    let normal = form_xobject(doc, &frame, rotate, doc.new_dict()?, &stream)?;
     let mut ap = doc.new_dict()?;
     ap.dict_put("N", normal)?;
     widget.dict_put("AP", ap)?;
@@ -1097,21 +1161,63 @@ pub fn write_button(doc: &mut PdfDocument, widget: &mut PdfObject, on: &[u8]) ->
         );
     }
 
+    // While pressed (`/D`), the button's background darker, as Acrobat draws it.
+    let pressed = if round {
+        let mut out = String::new();
+        let r = w.min(h) / 2.0;
+        out += &color_op(
+            mk_color(widget, "BG")?.map_or(
+                Rgb {
+                    r: 0.75,
+                    g: 0.75,
+                    b: 0.75,
+                },
+                darker,
+            ),
+            false,
+        );
+        out += &circle(w / 2.0, h / 2.0, r);
+        out += "f\n";
+        if let Some(bc) = mk_color(widget, "BC")?
+            && border > 0.0
+        {
+            out += &color_op(bc, true);
+            let _ = writeln!(out, "{} w", num(border));
+            out += &circle(w / 2.0, h / 2.0, (r - border / 2.0).max(0.0));
+            out += "S\n";
+        }
+        out
+    } else {
+        decoration_as(widget, &frame, true)?
+    };
+    let mark_part = &on_stream[decoration.len()..];
+    let zadb_fonts = |doc: &PdfDocument| -> Result<PdfObject> {
+        let mut fonts = doc.new_dict()?;
+        if !round {
+            let mut zadb = doc.new_dict()?;
+            zadb.dict_put("Type", PdfObject::new_name("Font")?)?;
+            zadb.dict_put("Subtype", PdfObject::new_name("Type1")?)?;
+            zadb.dict_put("BaseFont", PdfObject::new_name("ZapfDingbats")?)?;
+            fonts.dict_put("ZaDb", zadb)?;
+        }
+        Ok(fonts)
+    };
+    let on_name = String::from_utf8_lossy(on).into_owned();
     let mut ap = doc.new_dict()?;
     let mut normal = doc.new_dict()?;
     let off = form_xobject(doc, &frame, rotate, doc.new_dict()?, &decoration)?;
-    let mut fonts = doc.new_dict()?;
-    if !round {
-        let mut zadb = doc.new_dict()?;
-        zadb.dict_put("Type", PdfObject::new_name("Font")?)?;
-        zadb.dict_put("Subtype", PdfObject::new_name("Type1")?)?;
-        zadb.dict_put("BaseFont", PdfObject::new_name("ZapfDingbats")?)?;
-        fonts.dict_put("ZaDb", zadb)?;
-    }
+    let fonts = zadb_fonts(doc)?;
     let on_obj = form_xobject(doc, &frame, rotate, fonts, &on_stream)?;
-    normal.dict_put(String::from_utf8_lossy(on).as_ref(), on_obj)?;
+    normal.dict_put(on_name.as_str(), on_obj)?;
     normal.dict_put("Off", off)?;
     ap.dict_put("N", normal)?;
+    let mut down = doc.new_dict()?;
+    let off_down = form_xobject(doc, &frame, rotate, doc.new_dict()?, &pressed)?;
+    let fonts = zadb_fonts(doc)?;
+    let on_down = form_xobject(doc, &frame, rotate, fonts, &(pressed.clone() + mark_part))?;
+    down.dict_put(on_name.as_str(), on_down)?;
+    down.dict_put("Off", off_down)?;
+    ap.dict_put("D", down)?;
     widget.dict_put("AP", ap)?;
     Ok(())
 }

@@ -430,6 +430,35 @@ enum FormsAction {
         #[arg(long)]
         scripts: bool,
     },
+    /// Make fields as Prepare form does (one journal step each, then an incremental save).
+    /// Field: KIND:PAGE:X0,Y0,X1,Y1[:NAME[:ITEMS]], PAGE 1-based, the rectangle in view
+    /// space (points from the top left of the page as shown); KIND one of text, date,
+    /// checkbox, radio, combo, list, button, signature. Radio buttons with the same NAME
+    /// make one group. ITEMS: a dropdown's or list's items, separated by `|`; a button's
+    /// caption.
+    Add {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
+    /// Print every widget as Prepare form shows it, as JSON lines: page (1-based), widget
+    /// id, kind, full name, rectangle, and its properties.
+    Design { input: PathBuf },
+    /// Delete fields by name (every widget of each), as Prepare form does.
+    Delete {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
+    /// Rename fields: OLD=NEW. A NEW that names a field of the same kind joins the two.
+    Rename {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
     /// Press push buttons by name, as a click does: a Reset Form action, or with
     /// `--scripts` their JavaScript.
     Press {
@@ -2229,6 +2258,86 @@ fn parse_outline_step(spec: &str) -> Result<OutlineStep> {
 fn forms_command(action: FormsAction) -> Result<()> {
     use pdf_core::forms::{FieldKind, FieldValue, FormField, page_fields};
     match action {
+        FormsAction::Add { input, out, fields } => add_fields(&input, &out, &fields)?,
+        FormsAction::Design { input } => {
+            let doc = open(&input)?;
+            let design = pdf_core::forms::design::form_design(&doc)?;
+            for w in design.widgets {
+                let line = serde_json::json!({
+                    "page": w.page + 1,
+                    "id": w.id,
+                    "kind": format!("{:?}", w.kind).to_lowercase(),
+                    "name": w.name,
+                    "rect": w.rect,
+                    "widgets": w.widgets,
+                    "tooltip": w.props.tooltip,
+                    "required": w.props.required,
+                    "readOnly": w.props.read_only,
+                    "font": w.props.font,
+                    "fontSize": w.props.font_size,
+                    "export": w.props.export_value,
+                    "options": w.props.options.iter().map(|o| &o.label).collect::<Vec<_>>(),
+                    "caption": w.props.caption,
+                    "dateFormat": w.props.date_format,
+                    "action": format!("{:?}", w.props.action),
+                });
+                println!("{line}");
+            }
+            for (page, order) in design.tab_orders {
+                println!(
+                    "{}",
+                    serde_json::json!({"page": page + 1, "tabs": format!("{order:?}")})
+                );
+            }
+        }
+        FormsAction::Delete { input, out, fields } => {
+            let doc = open(&input)?;
+            let design = pdf_core::forms::design::form_design(&doc)?;
+            drop(doc);
+            let mut targets = Vec::new();
+            for name in &fields {
+                let found: Vec<(usize, u32)> = design
+                    .widgets
+                    .iter()
+                    .filter(|w| &w.name == name)
+                    .map(|w| (w.page, w.id))
+                    .collect();
+                if found.is_empty() {
+                    return Err(Error::InvalidArgument(format!("no field {name:?}")));
+                }
+                targets.extend(found);
+            }
+            edit_in_session(
+                &input,
+                &out,
+                vec![Operation::EditForm {
+                    edit: pdf_core::forms::edit::FormEdit::Delete(targets),
+                }],
+            )?;
+        }
+        FormsAction::Rename { input, out, fields } => {
+            let doc = open(&input)?;
+            let design = pdf_core::forms::design::form_design(&doc)?;
+            drop(doc);
+            let mut ops = Vec::new();
+            for spec in &fields {
+                let (old, new) = spec.split_once('=').ok_or_else(|| {
+                    Error::InvalidArgument(format!("field {spec:?}: write OLD=NEW"))
+                })?;
+                let w = design
+                    .widgets
+                    .iter()
+                    .find(|w| w.name == old)
+                    .ok_or_else(|| Error::InvalidArgument(format!("no field {old:?}")))?;
+                ops.push(Operation::EditForm {
+                    edit: pdf_core::forms::edit::FormEdit::SetProperties {
+                        targets: vec![(w.page, w.id)],
+                        edits: vec![pdf_core::forms::edit::FieldEdit::Name(new.to_owned())],
+                    },
+                });
+            }
+            edit_in_session(&input, &out, ops)?;
+        }
         FormsAction::List { input } => {
             let doc = open(&input)?;
             for page in 0..usize::try_from(doc.page_count()?).unwrap_or(0) {
@@ -2349,6 +2458,115 @@ fn forms_command(action: FormsAction) -> Result<()> {
             edit_in_session_with(&input, &out, ops, scripts)?;
         }
     }
+    Ok(())
+}
+
+/// Makes fields from `forms add` specs, one journal step each.
+fn add_fields(input: &Path, out: &Path, specs: &[String]) -> Result<()> {
+    use pdf_core::forms::ChoiceOption;
+    use pdf_core::forms::create::{NewField, NewKind};
+    use pdf_core::forms::edit::{FieldEdit, FormEdit};
+    if same_file(input, out) {
+        return Err(Error::InvalidArgument(
+            "write to a new file; pdf-cli never modifies its input".into(),
+        ));
+    }
+    let (session, _) = Session::open(input, None)?;
+    let result = (|| {
+        // The first button of each radio group made here, which the others join.
+        let mut groups: std::collections::HashMap<String, (usize, u32)> = Default::default();
+        for spec in specs {
+            let parts: Vec<&str> = spec.splitn(5, ':').collect();
+            let [kind, page, rect, rest @ ..] = parts.as_slice() else {
+                return Err(Error::InvalidArgument(format!(
+                    "field {spec:?}: write KIND:PAGE:X0,Y0,X1,Y1[:NAME[:ITEMS]]"
+                )));
+            };
+            let kind = match *kind {
+                "text" => NewKind::Text,
+                "date" => NewKind::Date,
+                "checkbox" => NewKind::Checkbox,
+                "radio" => NewKind::Radio,
+                "combo" => NewKind::Combo,
+                "list" => NewKind::List,
+                "button" => NewKind::Button,
+                "signature" => NewKind::Signature,
+                other => {
+                    return Err(Error::InvalidArgument(format!("no field kind {other:?}")));
+                }
+            };
+            let page: usize = page
+                .parse::<usize>()
+                .ok()
+                .and_then(|p| p.checked_sub(1))
+                .ok_or_else(|| Error::InvalidArgument(format!("field {spec:?}: a page from 1")))?;
+            let numbers: Vec<f64> = rect
+                .split(',')
+                .map(|v| v.trim().parse::<f64>())
+                .collect::<std::result::Result<_, _>>()
+                .map_err(|_| Error::InvalidArgument(format!("field {spec:?}: four numbers")))?;
+            let [x0, y0, x1, y1] = numbers.as_slice() else {
+                return Err(Error::InvalidArgument(format!(
+                    "field {spec:?}: four numbers"
+                )));
+            };
+            let name = rest
+                .first()
+                .filter(|n| !n.is_empty())
+                .map(|n| (*n).to_owned());
+            let join = match (kind, &name) {
+                (NewKind::Radio, Some(n)) => groups.get(n).copied(),
+                _ => None,
+            };
+            let field = NewField {
+                page,
+                kind,
+                rect: [*x0, *y0, *x1, *y1],
+                name: name.clone(),
+                join,
+                props: None,
+            };
+            let op = Operation::EditForm {
+                edit: FormEdit::AddFields(vec![field]),
+            };
+            let label = op.name();
+            let change = session.apply(op)?;
+            let Some(&(page, id)) = change.created_widgets.first() else {
+                return Err(Error::InvalidArgument(format!(
+                    "field {spec:?} was not made"
+                )));
+            };
+            println!("{label}: page {}, id {id}", page + 1);
+            if let (NewKind::Radio, Some(n)) = (kind, &name) {
+                groups.entry(n.clone()).or_insert((page, id));
+            }
+            if let Some(items) = rest.get(1) {
+                let edit = match kind {
+                    NewKind::Combo | NewKind::List => FieldEdit::Options(
+                        items
+                            .split('|')
+                            .map(|i| ChoiceOption {
+                                value: i.to_owned(),
+                                label: i.to_owned(),
+                            })
+                            .collect(),
+                    ),
+                    NewKind::Button => FieldEdit::Caption((*items).to_owned()),
+                    _ => continue,
+                };
+                session.apply(Operation::EditForm {
+                    edit: FormEdit::SetProperties {
+                        targets: vec![(page, id)],
+                        edits: vec![edit],
+                    },
+                })?;
+            }
+        }
+        session.save(SaveKind::Incremental, Some(out.to_path_buf()))
+    })();
+    session.close();
+    result?;
+    println!("wrote {}", out.display());
     Ok(())
 }
 

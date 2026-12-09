@@ -586,6 +586,98 @@ input[type='color'],
 	position: absolute;
 	transform-origin: top left;
 }
+/* Prepare form (section 6.15): a field as a box with its name; picked, in the accent with
+   a tint; hidden, dashed. The name is a tag in the accent at its top left. */
+.design-field {
+	position: absolute;
+	box-shadow: inset 0 0 0 1px var(--lectrix-accent);
+	background: color-mix(in srgb, var(--lectrix-accent) 6%, transparent);
+}
+.design-field-picked {
+	box-shadow: inset 0 0 0 2px var(--lectrix-accent);
+	background: var(--lectrix-row-selected);
+}
+.design-field-hidden {
+	box-shadow: none;
+	outline: 1px dashed var(--lectrix-accent);
+	outline-offset: -1px;
+}
+.design-field-name {
+	position: absolute;
+	top: 0;
+	left: 0;
+	max-width: 100%;
+	overflow: hidden;
+	padding: 0 3px;
+	border-bottom-right-radius: 3px;
+	background: var(--lectrix-accent);
+	color: var(--lectrix-accent-fg);
+	font-size: 10px;
+	line-height: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.design-handle {
+	position: absolute;
+	width: 8px;
+	height: 8px;
+	margin: -4px 0 0 -4px;
+	border: 1.5px solid var(--lectrix-accent);
+	background: var(--lectrix-surface-raised);
+}
+.design-draft {
+	position: absolute;
+	outline: 1.5px dashed var(--lectrix-accent);
+	background: var(--lectrix-row-selected);
+	pointer-events: none;
+}
+.design-marquee {
+	position: absolute;
+	border: 1px solid var(--lectrix-accent);
+	background: var(--lectrix-row-selected);
+	pointer-events: none;
+}
+.design-name-box {
+	position: absolute;
+	z-index: 2;
+	padding: 6px 8px;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-panel);
+	background: var(--lectrix-surface-raised);
+	color: var(--lectrix-fg);
+	box-shadow: 0 4px 12px var(--lectrix-page-shadow);
+	white-space: nowrap;
+}
+/* A row of the Fields pane's list, and of a dropdown's items in its properties. */
+.fields-row {
+	display: flex;
+	min-height: 26px;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 8px;
+	border-radius: 4px;
+	font-size: 13px;
+	cursor: default;
+}
+.fields-row:hover {
+	background: var(--lectrix-hover);
+}
+.fields-row[aria-selected='true'] {
+	background: var(--lectrix-row-selected);
+}
+.fields-list:focus-visible .fields-row[aria-selected='true'],
+.fields-row:focus-visible {
+	outline: 2px solid var(--lectrix-focus);
+	outline-offset: -2px;
+}
+.fields-list:focus-visible {
+	outline: none;
+}
+.fields-drop-line {
+	box-shadow: 0 -2px 0 var(--lectrix-accent);
+}
+
 .form-field-tint {
 	background: var(--lectrix-field-tint);
 }

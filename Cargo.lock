@@ -2245,6 +2245,7 @@ dependencies = [
 name = "lectrix"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "gtk",
  "libc",
  "mupdf",

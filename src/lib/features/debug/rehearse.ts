@@ -9,7 +9,7 @@ import { showUpdated } from '#lib/features/changelog/announce.ts';
 import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/changelog/changelog.ts';
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
-import { notifyFillRefused, notifyXfaRemoved } from '#lib/features/forms/actions.ts';
+import { notifyFillRefused, notifyFormChangeRefused, notifyNoFieldsToPaste, notifyXfaRemoved } from '#lib/features/forms/actions.ts';
 import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
@@ -160,11 +160,13 @@ export function rehearsePagesDeleted() {
 	notifyDeleted({ pages: 3, links: 2, bookmarks: 1, fields: 0 }, () => {});
 }
 
-/** The notifications of form filling (section 6.15): the XFA version taken out, filling
- * refused by the document's permissions, and characters no font can write. */
-export function rehearseForms(what: 'xfaRemoved' | 'refused' | 'unwritable') {
+/** The notifications of forms (section 6.15): the XFA version taken out, filling or
+ * changing fields refused by the document's permissions, and characters no font can write. */
+export function rehearseForms(what: 'xfaRemoved' | 'refused' | 'changeRefused' | 'noFieldsToPaste' | 'unwritable') {
 	if (what === 'xfaRemoved') notifyXfaRemoved();
 	else if (what === 'refused') notifyFillRefused();
+	else if (what === 'changeRefused') notifyFormChangeRefused();
+	else if (what === 'noFieldsToPaste') notifyNoFieldsToPaste();
 	else
 		app.showError({
 			message: 'Lectrix can’t write these characters into the form field: مرحبا',

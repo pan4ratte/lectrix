@@ -1,0 +1,342 @@
+// Prepare form (section 6.15, ADR 0040): what the mode works out on its own, without the
+// document — the field tools, where a field goes, aligning, spacing and sizing several,
+// copies in a grid. Boxes are page points in view space (top-left origin, y down).
+
+import type { DesignWidget, FieldKind, NewFieldKind, TabOrder } from '#lib/ipc/index.ts';
+
+export type Box = [number, number, number, number];
+
+/** What the pointer does on the pages: selects fields, or makes one of a kind. */
+export type PrepareTool = 'select' | NewFieldKind;
+
+/** The kinds of field the bar makes, in its order, with their names. */
+export const FIELD_TOOLS: readonly { kind: NewFieldKind; label: string }[] = [
+	{ kind: 'text', label: 'Text field' },
+	{ kind: 'date', label: 'Date field' },
+	{ kind: 'checkbox', label: 'Checkbox' },
+	{ kind: 'radio', label: 'Radio button' },
+	{ kind: 'combo', label: 'Dropdown' },
+	{ kind: 'list', label: 'List box' },
+	{ kind: 'button', label: 'Button' },
+	{ kind: 'signature', label: 'Signature field' }
+];
+
+/** The size a click makes a field of `kind`, in points (a drag makes it the size dragged). */
+export function defaultSize(kind: NewFieldKind): [number, number] {
+	switch (kind) {
+		case 'checkbox':
+		case 'radio':
+			return [14, 14];
+		case 'date':
+			return [100, 22];
+		case 'list':
+			return [150, 60];
+		case 'button':
+			return [72, 22];
+		case 'signature':
+			return [180, 36];
+		default:
+			return [150, 22];
+	}
+}
+
+/** Smallest a drag makes a field, in points: anything less is a click. */
+export const MIN_DRAG = 4;
+
+/** The box a click at (x, y) makes: the kind's size with its top left corner there, kept on
+ * a page `w` × `h`. */
+export function clickBox(kind: NewFieldKind, x: number, y: number, w: number, h: number): Box {
+	const [fw, fh] = defaultSize(kind);
+	return clamp([x, y, x + fw, y + fh], w, h);
+}
+
+/** The box dragged from (x0, y0) to (x1, y1), on the page. A checkbox or radio button is
+ * square, as Acrobat makes them. */
+export function dragBox(kind: NewFieldKind, x0: number, y0: number, x1: number, y1: number, w: number, h: number): Box {
+	let b: Box = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+	if (kind === 'checkbox' || kind === 'radio') {
+		const side = Math.max(b[2] - b[0], b[3] - b[1]);
+		b = [x1 >= x0 ? x0 : x0 - side, y1 >= y0 ? y0 : y0 - side, 0, 0];
+		b[2] = b[0] + side;
+		b[3] = b[1] + side;
+	}
+	return [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(w, b[2]), Math.min(h, b[3])];
+}
+
+/** `b` moved to lie on a page `w` × `h`, as far as it fits. */
+export function clamp(b: Box, w: number, h: number): Box {
+	const dx = b[0] < 0 ? -b[0] : b[2] > w ? Math.max(w - b[2], -b[0]) : 0;
+	const dy = b[1] < 0 ? -b[1] : b[3] > h ? Math.max(h - b[3], -b[1]) : 0;
+	return [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
+}
+
+export function widgetKey(w: { page: number; id: number }): string {
+	return `${w.page}:${w.id}`;
+}
+
+/** A widget's kind in words ("Text field"; a text field with a date format, "Date field"). */
+export function kindLabel(w: Pick<DesignWidget, 'kind'> & { props: { dateFormat: string | null } }): string {
+	if (w.kind === 'text' && w.props.dateFormat) return 'Date field';
+	return KIND_LABELS[w.kind];
+}
+
+const KIND_LABELS: Record<FieldKind, string> = {
+	text: 'Text field',
+	checkbox: 'Checkbox',
+	radio: 'Radio button',
+	combo: 'Dropdown',
+	list: 'List box',
+	button: 'Button',
+	signature: 'Signature field'
+};
+
+/** The kind to make a copy of a widget as. */
+export function newKindOf(w: Pick<DesignWidget, 'kind'> & { props: { dateFormat: string | null } }): NewFieldKind {
+	if (w.kind === 'text' && w.props.dateFormat) return 'date';
+	return w.kind;
+}
+
+export type AlignEdge = 'left' | 'right' | 'top' | 'bottom' | 'centerX' | 'centerY';
+
+/** Boxes aligned on `anchor`'s edge (or its centre line), as Acrobat aligns fields on the
+ * one picked first. */
+export function alignBoxes(boxes: readonly Box[], edge: AlignEdge, anchor: Box): Box[] {
+	return boxes.map((b) => {
+		const w = b[2] - b[0];
+		const h = b[3] - b[1];
+		switch (edge) {
+			case 'left':
+				return [anchor[0], b[1], anchor[0] + w, b[3]];
+			case 'right':
+				return [anchor[2] - w, b[1], anchor[2], b[3]];
+			case 'top':
+				return [b[0], anchor[1], b[2], anchor[1] + h];
+			case 'bottom':
+				return [b[0], anchor[3] - h, b[2], anchor[3]];
+			case 'centerX': {
+				const c = (anchor[0] + anchor[2]) / 2;
+				return [c - w / 2, b[1], c + w / 2, b[3]];
+			}
+			case 'centerY': {
+				const c = (anchor[1] + anchor[3]) / 2;
+				return [b[0], c - h / 2, b[2], c + h / 2];
+			}
+		}
+	});
+}
+
+/** Boxes spread evenly between the first and the last along `axis` (by their centres, as
+ * Acrobat distributes fields); their order otherwise kept. */
+export function distributeBoxes(boxes: readonly Box[], axis: 'x' | 'y'): Box[] {
+	if (boxes.length < 3) return boxes.map((b) => [...b] as Box);
+	const i0 = axis === 'x' ? 0 : 1;
+	const i1 = axis === 'x' ? 2 : 3;
+	const centre = (b: Box) => (b[i0] + b[i1]) / 2;
+	const order = boxes.map((b, i) => i).sort((a, b) => centre(boxes[a]!) - centre(boxes[b]!));
+	const first = centre(boxes[order[0]!]!);
+	const last = centre(boxes[order[order.length - 1]!]!);
+	const step = (last - first) / (order.length - 1);
+	const out = boxes.map((b) => [...b] as Box);
+	order.forEach((index, n) => {
+		const b = out[index]!;
+		const d = first + step * n - centre(b);
+		b[i0] += d;
+		b[i1] += d;
+	});
+	return out;
+}
+
+/** Boxes given `anchor`'s width, height or both, their top left corners kept. */
+export function matchSizes(boxes: readonly Box[], which: 'width' | 'height' | 'both', anchor: Box): Box[] {
+	const w = anchor[2] - anchor[0];
+	const h = anchor[3] - anchor[1];
+	return boxes.map((b) => [b[0], b[1], which === 'height' ? b[2] : b[0] + w, which === 'width' ? b[3] : b[1] + h]);
+}
+
+/** Boxes moved together so that what they cover is centred on a page `w` × `h`, across,
+ * down or both. */
+export function centerBoxes(boxes: readonly Box[], axis: 'x' | 'y' | 'both', w: number, h: number): Box[] {
+	if (!boxes.length) return [];
+	const x0 = Math.min(...boxes.map((b) => b[0]));
+	const y0 = Math.min(...boxes.map((b) => b[1]));
+	const x1 = Math.max(...boxes.map((b) => b[2]));
+	const y1 = Math.max(...boxes.map((b) => b[3]));
+	const dx = axis === 'y' ? 0 : (w - (x1 - x0)) / 2 - x0;
+	const dy = axis === 'x' ? 0 : (h - (y1 - y0)) / 2 - y0;
+	return boxes.map((b) => [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy]);
+}
+
+/** The boxes of a grid of copies of `b`: `columns` across and `rows` down, `gapX` and
+ * `gapY` points apart, the original at the top left (not among them). */
+export function gridBoxes(b: Box, rows: number, columns: number, gapX: number, gapY: number): { box: Box; row: number; column: number }[] {
+	const w = b[2] - b[0];
+	const h = b[3] - b[1];
+	const out: { box: Box; row: number; column: number }[] = [];
+	for (let row = 0; row < rows; row++) {
+		for (let column = 0; column < columns; column++) {
+			if (row === 0 && column === 0) continue;
+			const x = b[0] + column * (w + gapX);
+			const y = b[1] + row * (h + gapY);
+			out.push({ box: [x, y, x + w, y + h], row, column });
+		}
+	}
+	return out;
+}
+
+/** Whether every box of a grid lies on a page `w` × `h`. */
+export function fitsOnPage(boxes: readonly Box[], w: number, h: number): boolean {
+	return boxes.every((b) => b[0] >= -0.01 && b[1] >= -0.01 && b[2] <= w + 0.01 && b[3] <= h + 0.01);
+}
+
+/** The tab orders in words, for the Fields pane's menu. */
+export const TAB_ORDERS: readonly { value: TabOrder; label: string }[] = [
+	{ value: 'rows', label: 'By rows' },
+	{ value: 'columns', label: 'By columns' },
+	{ value: 'structure', label: 'By document structure' },
+	{ value: 'manual', label: 'By hand' }
+];
+
+/** A list moved one place: `item` swapped with its neighbour before (-1) or after (1). */
+export function moveItem<T>(list: readonly T[], item: T, step: -1 | 1): T[] {
+	const i = list.indexOf(item);
+	const j = i + step;
+	if (i < 0 || j < 0 || j >= list.length) return [...list];
+	const out = [...list];
+	[out[i], out[j]] = [out[j]!, out[i]!];
+	return out;
+}
+
+/** Field names as a tree, by the dots in them: groups first in name order, then fields. */
+export interface NameNode {
+	/** The part of the name at this level. */
+	part: string;
+	/** The full name. */
+	name: string;
+	/** The widgets of the field with this name (none for a group). */
+	widgets: DesignWidget[];
+	children: NameNode[];
+}
+
+export function nameTree(widgets: readonly DesignWidget[]): NameNode[] {
+	const root: NameNode = { part: '', name: '', widgets: [], children: [] };
+	for (const w of widgets) {
+		let node = root;
+		const parts = w.name.split('.');
+		parts.forEach((part, i) => {
+			const name = parts.slice(0, i + 1).join('.');
+			let child = node.children.find((c) => c.part === part);
+			if (!child) {
+				child = { part, name, widgets: [], children: [] };
+				node.children.push(child);
+			}
+			node = child;
+		});
+		node.widgets.push(w);
+	}
+	const sort = (nodes: NameNode[]) => {
+		nodes.sort((a, b) => a.part.localeCompare(b.part, undefined, { numeric: true, sensitivity: 'base' }));
+		for (const n of nodes) sort(n.children);
+	};
+	sort(root.children);
+	return root.children;
+}
+
+/** The date formats a date field offers, as Acrobat's Format tab lists them. */
+export const DATE_FORMATS: readonly string[] = [
+	'm/d',
+	'm/d/yy',
+	'm/d/yyyy',
+	'mm/dd/yy',
+	'mm/dd/yyyy',
+	'mm/yy',
+	'mm/yyyy',
+	'd-mmm',
+	'd-mmm-yy',
+	'd-mmm-yyyy',
+	'dd-mmm-yy',
+	'dd-mmm-yyyy',
+	'yy-mm-dd',
+	'yyyy-mm-dd',
+	'mmm-yy',
+	'mmm-yyyy',
+	'mmm d, yyyy',
+	'mmmm d, yyyy',
+	'mmmm-yy',
+	'mmmm-yyyy',
+	'dd.mm.yyyy',
+	'dd/mm/yyyy'
+];
+
+/** The text a number field holds, as a whole number from `min` up; null if it isn't one. */
+export function wholeNumber(text: string, min: number): number | null {
+	const t = text.trim();
+	if (!/^\d+$/.test(t)) return null;
+	const n = Number(t);
+	return n >= min ? n : null;
+}
+
+/** Fields copied in Prepare form, as they go on the system clipboard (`version` changes
+ * when what a widget carries does, so an older Lectrix's fields aren't misread). */
+export interface CopiedFields {
+	version: typeof COPIED_VERSION;
+	/** The document they were copied from, for a radio button to join its group there. */
+	doc: number;
+	/** The page the first was on, for pasting there a little lower and to the right. */
+	page: number;
+	widgets: DesignWidget[];
+}
+
+export const COPIED_VERSION = 1;
+
+const KINDS: readonly FieldKind[] = ['text', 'checkbox', 'radio', 'combo', 'list', 'button', 'signature'];
+
+/** What `copyFields` puts on the clipboard: the fields as JSON, and their names as the
+ * clipboard's text, for pasting into another app. */
+export function copyFields(doc: number, widgets: readonly DesignWidget[]): { data: string; names: string } {
+	const copied: CopiedFields = { version: COPIED_VERSION, doc, page: widgets[0]?.page ?? 0, widgets: [...widgets] };
+	return { data: JSON.stringify(copied), names: [...new Set(widgets.map((w) => w.name))].join('\n') };
+}
+
+/** The fields in what the clipboard held, or null when it isn't fields this Lectrix can
+ * paste. */
+export function pastedFields(data: string | null): CopiedFields | null {
+	if (!data) return null;
+	let value: unknown;
+	try {
+		value = JSON.parse(data);
+	} catch {
+		return null;
+	}
+	if (!isObject(value) || value.version !== COPIED_VERSION || !isWhole(value.doc) || !isWhole(value.page)) return null;
+	const widgets = value.widgets;
+	if (!Array.isArray(widgets) || !widgets.length || !widgets.every(isWidget)) return null;
+	return { version: COPIED_VERSION, doc: value.doc, page: value.page, widgets };
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+	return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isWhole(v: unknown): v is number {
+	return typeof v === 'number' && Number.isInteger(v) && v >= 0;
+}
+
+function isWidget(v: unknown): v is DesignWidget {
+	if (!isObject(v)) return false;
+	const { page, id, field, name, kind, rect, props } = v;
+	return (
+		isWhole(page) &&
+		isWhole(id) &&
+		isWhole(field) &&
+		typeof name === 'string' &&
+		name.length > 0 &&
+		KINDS.includes(kind as FieldKind) &&
+		Array.isArray(rect) &&
+		rect.length === 4 &&
+		rect.every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+		rect[2] > rect[0] &&
+		rect[3] > rect[1] &&
+		isObject(props) &&
+		(props.dateFormat === null || typeof props.dateFormat === 'string')
+	);
+}

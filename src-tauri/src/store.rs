@@ -1105,6 +1105,7 @@ mod tests {
             recent_files_grid: true,
             combine_width: 300,
             compare_width: 360,
+            form_fields_width: 340,
         };
         store.set_panes(panes.clone());
         assert_eq!(Store::load(Some(file.clone())).panes(), panes);

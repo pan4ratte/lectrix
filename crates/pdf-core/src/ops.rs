@@ -62,6 +62,8 @@ pub(crate) struct Applied {
     pub numbered_dests: NumberedDests,
     /// It took the XFA version out of a hybrid form (`forms::xfa`).
     pub xfa_removed: bool,
+    /// The form widgets it made (page, object number).
+    pub created_widgets: Vec<(usize, u32)>,
 }
 
 /// What an operation can have done to the bookmarks as the panel shows them. The session
@@ -231,6 +233,10 @@ pub enum Operation {
         page: usize,
         id: u32,
     },
+    /// Makes, changes or deletes form fields (Prepare form, ADR 0040).
+    EditForm {
+        edit: forms::edit::FormEdit,
+    },
 }
 
 impl Operation {
@@ -282,6 +288,7 @@ impl Operation {
             Operation::SetFieldValue { .. } => "Fill in field".into(),
             Operation::ResetForm { .. } => "Clear form".into(),
             Operation::PressButton { .. } => "Press button".into(),
+            Operation::EditForm { edit } => edit.name(),
             Operation::SetDescription { .. } => "Change properties".into(),
         }
     }
@@ -335,6 +342,7 @@ impl Operation {
                 | Operation::DeleteAnnotations { .. }
                 | Operation::AddReply { .. }
                 | Operation::RepairAnnotations
+                | Operation::EditForm { .. }
         )
     }
 
@@ -392,7 +400,8 @@ impl Operation {
             | Operation::RepairAnnotations
             | Operation::SetFieldValue { .. }
             | Operation::ResetForm { .. }
-            | Operation::PressButton { .. } => false,
+            | Operation::PressButton { .. }
+            | Operation::EditForm { .. } => false,
         }
     }
 
@@ -422,7 +431,8 @@ impl Operation {
             | Operation::SetDescription { .. }
             | Operation::SetFieldValue { .. }
             | Operation::ResetForm { .. }
-            | Operation::PressButton { .. } => OutlineEffect::None,
+            | Operation::PressButton { .. }
+            | Operation::EditForm { .. } => OutlineEffect::None,
         }
     }
 
@@ -549,6 +559,13 @@ impl Operation {
                 }
                 Ok(())
             }
+            Operation::EditForm { edit } => {
+                edit.validate()?;
+                match edit.pages().into_iter().find(|p| *p >= page_count) {
+                    Some(bad) => Err(Error::PageOutOfRange(bad)),
+                    None => Ok(()),
+                }
+            }
             Operation::RepairAnnotations
             | Operation::SetDescription { .. }
             | Operation::ResetForm { .. } => Ok(()),
@@ -610,6 +627,19 @@ impl Operation {
             let changed = forms::press_button(doc, *page, *id)?;
             return Ok(Applied {
                 xfa_removed: changed && forms::xfa::remove_from_hybrid(doc)?,
+                ..Applied::default()
+            });
+        }
+        if let Operation::EditForm { edit } = self {
+            // A field changed is a change like a fill: the form's calculations run after it
+            // (ADR 0039), and a hybrid form's XFA version goes.
+            let before = forms::script::snapshot(doc)?;
+            let created = edit.apply(doc)?;
+            forms::script::calculate_and_redraw(doc, &before)?;
+            return Ok(Applied {
+                created: created.first().map(|c| c.1),
+                created_widgets: created,
+                xfa_removed: forms::xfa::remove_from_hybrid(doc)?,
                 ..Applied::default()
             });
         }
@@ -711,7 +741,8 @@ impl Operation {
             | Operation::RepairAnnotations
             | Operation::SetFieldValue { .. }
             | Operation::ResetForm { .. }
-            | Operation::PressButton { .. } => Ok(None),
+            | Operation::PressButton { .. }
+            | Operation::EditForm { .. } => Ok(None),
         }
     }
 }

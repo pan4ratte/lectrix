@@ -37,6 +37,7 @@ import {
 	sameAdjustments
 } from '#lib/features/viewer/adjustments.ts';
 import type { ComparePane } from '#lib/features/compare/compare.svelte.ts';
+import type { PrepareState } from '#lib/features/forms/prepare.svelte.ts';
 import type { OrganizeState } from '#lib/features/organize/organize.svelte.ts';
 import { NavHistory, type ViewPosition } from '#lib/features/viewer/history.ts';
 import {
@@ -923,6 +924,9 @@ export class DocTab {
 	/** The pages are being organized (section 6.7): a grid of them is on screen in place of
 	 * the viewer. Null while the document is read. */
 	organize = $state<OrganizeState | null>(null);
+	/** The form's fields are being prepared (section 6.15): shown as boxes to make, move and
+	 * change, not filled in. Null while the document is read. */
+	prepare = $state<PrepareState | null>(null);
 
 	selection = $state<{ anchor: Caret; focus: Caret } | null>(null);
 	/** The text cursor a click with the Select tool or a markup tool put in the text (section

@@ -4,8 +4,8 @@ import type { PanelId } from "./PanelId";
 /**
  * The side panes (section 8): which are open, how wide they are, which panels each holds
  * in which order, the panel each shows, and the size of page thumbnails; also how the start
- * screen shows recent files, and how wide the Combine view's pane and the Compare view's
- * panel are. Remembered in app
+ * screen shows recent files, and how wide the Combine view's pane, the Compare view's
+ * panel and Prepare form's Fields pane are. Remembered in app
  * data. Widths are CSS pixels;
  * the frontend keeps them within its limits, and puts each panel in exactly one pane.
  */
@@ -37,4 +37,8 @@ combineWidth: number,
 /**
  * The width of the Compare view's panel (its options and differences), CSS pixels.
  */
-compareWidth: number, };
+compareWidth: number, 
+/**
+ * The width of Prepare form's Fields pane (the fields and their properties), CSS pixels.
+ */
+formFieldsWidth: number, };

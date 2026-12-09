@@ -37,7 +37,7 @@ impl From<core::FieldKind> for FieldKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum TextAlign {
@@ -47,7 +47,7 @@ pub enum TextAlign {
 }
 
 /// An item of a dropdown or list: the value written when it is chosen, and the text shown.
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ChoiceOption {
@@ -219,4 +219,768 @@ impl From<CoreXfa> for XfaForm {
             CoreXfa::Dynamic => XfaForm::Dynamic,
         }
     }
+}
+
+// ----- Prepare form (ADR 0040) -----
+
+use pdf_core::forms::create as core_create;
+use pdf_core::forms::design as dsg;
+use pdf_core::forms::edit as core_edit;
+
+use crate::annotations::parse_hex;
+use crate::ipc::AppError;
+
+/// Whether a field shows on screen and in print.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Visibility {
+    Visible,
+    Hidden,
+    /// On screen, not printed.
+    NoPrint,
+    /// Printed, not on screen.
+    HiddenPrintable,
+}
+
+impl From<dsg::Visibility> for Visibility {
+    fn from(v: dsg::Visibility) -> Self {
+        match v {
+            dsg::Visibility::Visible => Visibility::Visible,
+            dsg::Visibility::Hidden => Visibility::Hidden,
+            dsg::Visibility::NoPrint => Visibility::NoPrint,
+            dsg::Visibility::HiddenPrintable => Visibility::HiddenPrintable,
+        }
+    }
+}
+
+impl From<Visibility> for dsg::Visibility {
+    fn from(v: Visibility) -> Self {
+        match v {
+            Visibility::Visible => dsg::Visibility::Visible,
+            Visibility::Hidden => dsg::Visibility::Hidden,
+            Visibility::NoPrint => dsg::Visibility::NoPrint,
+            Visibility::HiddenPrintable => dsg::Visibility::HiddenPrintable,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum BorderStyle {
+    Solid,
+    Dashed,
+    Beveled,
+    Inset,
+    Underline,
+}
+
+impl From<dsg::BorderStyle> for BorderStyle {
+    fn from(v: dsg::BorderStyle) -> Self {
+        match v {
+            dsg::BorderStyle::Solid => BorderStyle::Solid,
+            dsg::BorderStyle::Dashed => BorderStyle::Dashed,
+            dsg::BorderStyle::Beveled => BorderStyle::Beveled,
+            dsg::BorderStyle::Inset => BorderStyle::Inset,
+            dsg::BorderStyle::Underline => BorderStyle::Underline,
+        }
+    }
+}
+
+impl From<BorderStyle> for dsg::BorderStyle {
+    fn from(v: BorderStyle) -> Self {
+        match v {
+            BorderStyle::Solid => dsg::BorderStyle::Solid,
+            BorderStyle::Dashed => dsg::BorderStyle::Dashed,
+            BorderStyle::Beveled => dsg::BorderStyle::Beveled,
+            BorderStyle::Inset => dsg::BorderStyle::Inset,
+            BorderStyle::Underline => dsg::BorderStyle::Underline,
+        }
+    }
+}
+
+/// A checkbox's or radio button's mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CheckStyle {
+    Check,
+    Circle,
+    Cross,
+    Diamond,
+    Square,
+    Star,
+}
+
+impl From<dsg::CheckStyle> for CheckStyle {
+    fn from(v: dsg::CheckStyle) -> Self {
+        match v {
+            dsg::CheckStyle::Check => CheckStyle::Check,
+            dsg::CheckStyle::Circle => CheckStyle::Circle,
+            dsg::CheckStyle::Cross => CheckStyle::Cross,
+            dsg::CheckStyle::Diamond => CheckStyle::Diamond,
+            dsg::CheckStyle::Square => CheckStyle::Square,
+            dsg::CheckStyle::Star => CheckStyle::Star,
+        }
+    }
+}
+
+impl From<CheckStyle> for dsg::CheckStyle {
+    fn from(v: CheckStyle) -> Self {
+        match v {
+            CheckStyle::Check => dsg::CheckStyle::Check,
+            CheckStyle::Circle => dsg::CheckStyle::Circle,
+            CheckStyle::Cross => dsg::CheckStyle::Cross,
+            CheckStyle::Diamond => dsg::CheckStyle::Diamond,
+            CheckStyle::Square => dsg::CheckStyle::Square,
+            CheckStyle::Star => dsg::CheckStyle::Star,
+        }
+    }
+}
+
+/// How a push button looks while pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ButtonHighlight {
+    None,
+    Invert,
+    Outline,
+    Push,
+}
+
+impl From<dsg::ButtonHighlight> for ButtonHighlight {
+    fn from(v: dsg::ButtonHighlight) -> Self {
+        match v {
+            dsg::ButtonHighlight::None => ButtonHighlight::None,
+            dsg::ButtonHighlight::Invert => ButtonHighlight::Invert,
+            dsg::ButtonHighlight::Outline => ButtonHighlight::Outline,
+            dsg::ButtonHighlight::Push => ButtonHighlight::Push,
+        }
+    }
+}
+
+impl From<ButtonHighlight> for dsg::ButtonHighlight {
+    fn from(v: ButtonHighlight) -> Self {
+        match v {
+            ButtonHighlight::None => dsg::ButtonHighlight::None,
+            ButtonHighlight::Invert => dsg::ButtonHighlight::Invert,
+            ButtonHighlight::Outline => dsg::ButtonHighlight::Outline,
+            ButtonHighlight::Push => dsg::ButtonHighlight::Push,
+        }
+    }
+}
+
+/// What a field does when clicked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum FieldAction {
+    None,
+    /// Go to a page (0-based).
+    GoToPage {
+        page: u32,
+    },
+    OpenLink {
+        url: String,
+    },
+    /// Clear the fields named, or every field when none is.
+    ResetForm {
+        fields: Vec<String>,
+    },
+    ShowHide {
+        fields: Vec<String>,
+        hide: bool,
+    },
+    JavaScript {
+        code: String,
+    },
+    /// Something Prepare form keeps as it is, in words.
+    Other {
+        description: String,
+    },
+}
+
+impl From<dsg::FieldAction> for FieldAction {
+    fn from(a: dsg::FieldAction) -> Self {
+        match a {
+            dsg::FieldAction::None => FieldAction::None,
+            dsg::FieldAction::GoToPage(p) => FieldAction::GoToPage {
+                page: u32::try_from(p).unwrap_or(0),
+            },
+            dsg::FieldAction::OpenLink(url) => FieldAction::OpenLink { url },
+            dsg::FieldAction::ResetForm(fields) => FieldAction::ResetForm { fields },
+            dsg::FieldAction::ShowHide { fields, hide } => FieldAction::ShowHide { fields, hide },
+            dsg::FieldAction::JavaScript(code) => FieldAction::JavaScript { code },
+            dsg::FieldAction::Other(description) => FieldAction::Other { description },
+        }
+    }
+}
+
+impl From<FieldAction> for dsg::FieldAction {
+    fn from(a: FieldAction) -> Self {
+        match a {
+            FieldAction::None => dsg::FieldAction::None,
+            FieldAction::GoToPage { page } => dsg::FieldAction::GoToPage(page as usize),
+            FieldAction::OpenLink { url } => dsg::FieldAction::OpenLink(url),
+            FieldAction::ResetForm { fields } => dsg::FieldAction::ResetForm(fields),
+            FieldAction::ShowHide { fields, hide } => dsg::FieldAction::ShowHide { fields, hide },
+            FieldAction::JavaScript { code } => dsg::FieldAction::JavaScript(code),
+            FieldAction::Other { description } => dsg::FieldAction::Other(description),
+        }
+    }
+}
+
+/// What Prepare form shows and edits of a field and its widget. Colours as `#rrggbb`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FieldProps {
+    pub tooltip: String,
+    pub visibility: Visibility,
+    pub read_only: bool,
+    pub required: bool,
+    /// 0, 90, 180 or 270.
+    pub orientation: u16,
+    pub border_color: Option<String>,
+    pub border_width: f32,
+    pub border_style: BorderStyle,
+    pub fill_color: Option<String>,
+    /// The font's resource name ("Helv"): one of `FormDesign.fonts`.
+    pub font: String,
+    /// 0 sizes the text to fit.
+    pub font_size: f32,
+    pub text_color: String,
+    pub align: TextAlign,
+    pub default_text: String,
+    pub multiline: bool,
+    pub scrolls: bool,
+    pub password: bool,
+    pub comb: bool,
+    pub spell_check: bool,
+    pub max_len: Option<u32>,
+    pub check_style: CheckStyle,
+    pub export_value: String,
+    pub checked_by_default: bool,
+    pub options: Vec<ChoiceOption>,
+    pub sort: bool,
+    pub editable: bool,
+    pub multi_select: bool,
+    pub commit_on_change: bool,
+    pub default_choice: Vec<String>,
+    pub caption: String,
+    pub highlight: ButtonHighlight,
+    /// A date field's format ("mm/dd/yyyy"); null for any other field.
+    pub date_format: Option<String>,
+    pub action: FieldAction,
+}
+
+fn align_in(a: TextAlign) -> core::TextAlign {
+    match a {
+        TextAlign::Left => core::TextAlign::Left,
+        TextAlign::Center => core::TextAlign::Center,
+        TextAlign::Right => core::TextAlign::Right,
+    }
+}
+
+fn align_out(a: core::TextAlign) -> TextAlign {
+    match a {
+        core::TextAlign::Left => TextAlign::Left,
+        core::TextAlign::Center => TextAlign::Center,
+        core::TextAlign::Right => TextAlign::Right,
+    }
+}
+
+fn options_in(options: Vec<ChoiceOption>) -> Vec<core::ChoiceOption> {
+    options
+        .into_iter()
+        .map(|o| core::ChoiceOption {
+            value: o.value,
+            label: o.label,
+        })
+        .collect()
+}
+
+impl From<dsg::FieldProps> for FieldProps {
+    fn from(p: dsg::FieldProps) -> Self {
+        FieldProps {
+            tooltip: p.tooltip,
+            visibility: p.visibility.into(),
+            read_only: p.read_only,
+            required: p.required,
+            orientation: u16::try_from(p.orientation).unwrap_or(0),
+            border_color: p.border_color.map(hex),
+            border_width: p.border_width,
+            border_style: p.border_style.into(),
+            fill_color: p.fill_color.map(hex),
+            font: p.font,
+            font_size: p.font_size,
+            text_color: hex(p.text_color),
+            align: align_out(p.align),
+            default_text: p.default_text,
+            multiline: p.multiline,
+            scrolls: p.scrolls,
+            password: p.password,
+            comb: p.comb,
+            spell_check: p.spell_check,
+            max_len: p.max_len,
+            check_style: p.check_style.into(),
+            export_value: p.export_value,
+            checked_by_default: p.checked_by_default,
+            options: p
+                .options
+                .into_iter()
+                .map(|o| ChoiceOption {
+                    value: o.value,
+                    label: o.label,
+                })
+                .collect(),
+            sort: p.sort,
+            editable: p.editable,
+            multi_select: p.multi_select,
+            commit_on_change: p.commit_on_change,
+            default_choice: p.default_choice,
+            caption: p.caption,
+            highlight: p.highlight.into(),
+            date_format: p.date_format,
+            action: p.action.into(),
+        }
+    }
+}
+
+impl FieldProps {
+    fn into_core(self) -> Result<dsg::FieldProps, AppError> {
+        Ok(dsg::FieldProps {
+            tooltip: self.tooltip,
+            visibility: self.visibility.into(),
+            read_only: self.read_only,
+            required: self.required,
+            orientation: i32::from(self.orientation),
+            border_color: self.border_color.as_deref().map(parse_hex).transpose()?,
+            border_width: self.border_width,
+            border_style: self.border_style.into(),
+            fill_color: self.fill_color.as_deref().map(parse_hex).transpose()?,
+            font: self.font,
+            font_size: self.font_size,
+            text_color: parse_hex(&self.text_color)?,
+            align: align_in(self.align),
+            default_text: self.default_text,
+            multiline: self.multiline,
+            scrolls: self.scrolls,
+            password: self.password,
+            comb: self.comb,
+            spell_check: self.spell_check,
+            max_len: self.max_len,
+            check_style: self.check_style.into(),
+            export_value: self.export_value,
+            checked_by_default: self.checked_by_default,
+            options: options_in(self.options),
+            sort: self.sort,
+            editable: self.editable,
+            multi_select: self.multi_select,
+            commit_on_change: self.commit_on_change,
+            default_choice: self.default_choice,
+            caption: self.caption,
+            highlight: self.highlight.into(),
+            date_format: self.date_format,
+            action: self.action.into(),
+        })
+    }
+}
+
+/// One widget of a field, as Prepare form shows it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DesignWidget {
+    pub page: u32,
+    pub id: u32,
+    /// The field's id: widgets of one field share it, and its value.
+    pub field: u32,
+    pub name: String,
+    pub kind: FieldKind,
+    /// `[x0, y0, x1, y1]` in page points (view space at zoom 1).
+    pub rect: [f32; 4],
+    /// How many widgets the field has.
+    pub widgets: u32,
+    /// A signature field that holds a signature.
+    pub signed: bool,
+    pub props: FieldProps,
+}
+
+/// How Tab goes through a page's fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TabOrder {
+    Rows,
+    Columns,
+    Structure,
+    Manual,
+}
+
+impl From<dsg::TabOrder> for TabOrder {
+    fn from(v: dsg::TabOrder) -> Self {
+        match v {
+            dsg::TabOrder::Rows => TabOrder::Rows,
+            dsg::TabOrder::Columns => TabOrder::Columns,
+            dsg::TabOrder::Structure => TabOrder::Structure,
+            dsg::TabOrder::Manual => TabOrder::Manual,
+        }
+    }
+}
+
+impl From<TabOrder> for dsg::TabOrder {
+    fn from(v: TabOrder) -> Self {
+        match v {
+            TabOrder::Rows => dsg::TabOrder::Rows,
+            TabOrder::Columns => dsg::TabOrder::Columns,
+            TabOrder::Structure => dsg::TabOrder::Structure,
+            TabOrder::Manual => dsg::TabOrder::Manual,
+        }
+    }
+}
+
+/// A page's tab order.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PageTabOrder {
+    pub page: u32,
+    pub order: TabOrder,
+}
+
+/// A font a field can be given.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormFont {
+    /// Its resource name ("Helv").
+    pub resource: String,
+    /// Its name ("Helvetica-Bold").
+    pub name: String,
+}
+
+/// Everything Prepare form shows of a document's form, read at `revision`.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormDesign {
+    #[ts(type = "number")]
+    pub revision: u64,
+    /// Every widget, page by page, each page's in Tab order.
+    pub widgets: Vec<DesignWidget>,
+    pub tab_orders: Vec<PageTabOrder>,
+    pub fonts: Vec<FormFont>,
+}
+
+impl FormDesign {
+    pub fn new(d: dsg::FormDesign, revision: u64) -> Self {
+        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        FormDesign {
+            revision,
+            widgets: d
+                .widgets
+                .into_iter()
+                .map(|w| DesignWidget {
+                    page: n(w.page),
+                    id: w.id,
+                    field: w.field,
+                    name: w.name,
+                    kind: w.kind.into(),
+                    rect: w.rect,
+                    widgets: n(w.widgets),
+                    signed: w.signed,
+                    props: w.props.into(),
+                })
+                .collect(),
+            tab_orders: d
+                .tab_orders
+                .into_iter()
+                .map(|(page, order)| PageTabOrder {
+                    page: n(page),
+                    order: order.into(),
+                })
+                .collect(),
+            fonts: d
+                .fonts
+                .into_iter()
+                .map(|f| FormFont {
+                    resource: f.resource,
+                    name: f.name,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The kind of field to make.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum NewFieldKind {
+    Text,
+    Date,
+    Checkbox,
+    Radio,
+    Combo,
+    List,
+    Button,
+    Signature,
+}
+
+impl From<NewFieldKind> for core_create::NewKind {
+    fn from(k: NewFieldKind) -> Self {
+        match k {
+            NewFieldKind::Text => core_create::NewKind::Text,
+            NewFieldKind::Date => core_create::NewKind::Date,
+            NewFieldKind::Checkbox => core_create::NewKind::Checkbox,
+            NewFieldKind::Radio => core_create::NewKind::Radio,
+            NewFieldKind::Combo => core_create::NewKind::Combo,
+            NewFieldKind::List => core_create::NewKind::List,
+            NewFieldKind::Button => core_create::NewKind::Button,
+            NewFieldKind::Signature => core_create::NewKind::Signature,
+        }
+    }
+}
+
+/// A widget, by page and id.
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WidgetRef {
+    pub page: u32,
+    pub id: u32,
+}
+
+/// A field to make.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewFieldInput {
+    pub page: u32,
+    pub kind: NewFieldKind,
+    /// `[x0, y0, x1, y1]` in page points (view space at zoom 1).
+    pub rect: [f64; 4],
+    /// Its name; taken already, the next free one. Null: the kind's next ("Text3").
+    pub name: Option<String>,
+    /// A radio button: a button of the group it joins.
+    pub join: Option<WidgetRef>,
+    /// Properties copied from another field.
+    pub props: Option<FieldProps>,
+}
+
+/// One property of a field changed.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+#[ts(export)]
+pub enum FieldEditInput {
+    Name(String),
+    Tooltip(String),
+    Visibility(Visibility),
+    ReadOnly(bool),
+    Required(bool),
+    Orientation(u16),
+    BorderColor(Option<String>),
+    BorderWidth(f32),
+    BorderStyle(BorderStyle),
+    FillColor(Option<String>),
+    Font(String),
+    FontSize(f32),
+    TextColor(String),
+    Align(TextAlign),
+    DefaultText(String),
+    Multiline(bool),
+    Scrolls(bool),
+    Password(bool),
+    Comb(bool),
+    SpellCheck(bool),
+    MaxLen(Option<u32>),
+    CheckStyle(CheckStyle),
+    ExportValue(String),
+    CheckedByDefault(bool),
+    Options(Vec<ChoiceOption>),
+    Sort(bool),
+    Editable(bool),
+    MultiSelect(bool),
+    CommitOnChange(bool),
+    DefaultChoice(Vec<String>),
+    Caption(String),
+    Highlight(ButtonHighlight),
+    DateFormat(String),
+    Action(FieldAction),
+}
+
+impl FieldEditInput {
+    fn into_core(self) -> Result<core_edit::FieldEdit, AppError> {
+        use core_edit::FieldEdit as E;
+        Ok(match self {
+            FieldEditInput::Name(v) => E::Name(v),
+            FieldEditInput::Tooltip(v) => E::Tooltip(v),
+            FieldEditInput::Visibility(v) => E::Visibility(v.into()),
+            FieldEditInput::ReadOnly(v) => E::ReadOnly(v),
+            FieldEditInput::Required(v) => E::Required(v),
+            FieldEditInput::Orientation(v) => E::Orientation(i32::from(v)),
+            FieldEditInput::BorderColor(v) => {
+                E::BorderColor(v.as_deref().map(parse_hex).transpose()?)
+            }
+            FieldEditInput::BorderWidth(v) => E::BorderWidth(v),
+            FieldEditInput::BorderStyle(v) => E::BorderStyle(v.into()),
+            FieldEditInput::FillColor(v) => E::FillColor(v.as_deref().map(parse_hex).transpose()?),
+            FieldEditInput::Font(v) => E::Font(v),
+            FieldEditInput::FontSize(v) => E::FontSize(v),
+            FieldEditInput::TextColor(v) => E::TextColor(parse_hex(&v)?),
+            FieldEditInput::Align(v) => E::Align(align_in(v)),
+            FieldEditInput::DefaultText(v) => E::DefaultText(v),
+            FieldEditInput::Multiline(v) => E::Multiline(v),
+            FieldEditInput::Scrolls(v) => E::Scrolls(v),
+            FieldEditInput::Password(v) => E::Password(v),
+            FieldEditInput::Comb(v) => E::Comb(v),
+            FieldEditInput::SpellCheck(v) => E::SpellCheck(v),
+            FieldEditInput::MaxLen(v) => E::MaxLen(v),
+            FieldEditInput::CheckStyle(v) => E::CheckStyle(v.into()),
+            FieldEditInput::ExportValue(v) => E::ExportValue(v),
+            FieldEditInput::CheckedByDefault(v) => E::CheckedByDefault(v),
+            FieldEditInput::Options(v) => E::Options(options_in(v)),
+            FieldEditInput::Sort(v) => E::Sort(v),
+            FieldEditInput::Editable(v) => E::Editable(v),
+            FieldEditInput::MultiSelect(v) => E::MultiSelect(v),
+            FieldEditInput::CommitOnChange(v) => E::CommitOnChange(v),
+            FieldEditInput::DefaultChoice(v) => E::DefaultChoice(v),
+            FieldEditInput::Caption(v) => E::Caption(v),
+            FieldEditInput::Highlight(v) => E::Highlight(v.into()),
+            FieldEditInput::DateFormat(v) => E::DateFormat(v),
+            FieldEditInput::Action(v) => E::Action(v.into()),
+        })
+    }
+}
+
+/// Why rectangles change, for the undo step's name.
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RectChange {
+    Move,
+    Resize,
+    Align,
+    Center,
+    Distribute,
+    MatchSize,
+}
+
+/// A widget's new rectangle.
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WidgetRect {
+    pub page: u32,
+    pub id: u32,
+    pub rect: [f64; 4],
+}
+
+/// A change Prepare form makes: one undo step.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum FormEditInput {
+    AddFields {
+        fields: Vec<NewFieldInput>,
+    },
+    SetRects {
+        rects: Vec<WidgetRect>,
+        change: RectChange,
+    },
+    SetProperties {
+        targets: Vec<WidgetRef>,
+        edits: Vec<FieldEditInput>,
+    },
+    Delete {
+        widgets: Vec<WidgetRef>,
+    },
+    DuplicateOnPages {
+        page: u32,
+        id: u32,
+        pages: Vec<u32>,
+    },
+    SetTabOrder {
+        order: TabOrder,
+    },
+    SetPageOrder {
+        page: u32,
+        ids: Vec<u32>,
+    },
+}
+
+impl FormEditInput {
+    pub fn into_core(self) -> Result<core_edit::FormEdit, AppError> {
+        use core_edit::FormEdit as E;
+        let refs = |v: Vec<WidgetRef>| v.into_iter().map(|w| (w.page as usize, w.id)).collect();
+        Ok(match self {
+            FormEditInput::AddFields { fields } => E::AddFields(
+                fields
+                    .into_iter()
+                    .map(|f| {
+                        Ok(core_create::NewField {
+                            page: f.page as usize,
+                            kind: f.kind.into(),
+                            rect: f.rect,
+                            name: f.name,
+                            join: f.join.map(|j| (j.page as usize, j.id)),
+                            props: f.props.map(FieldProps::into_core).transpose()?,
+                        })
+                    })
+                    .collect::<Result<_, AppError>>()?,
+            ),
+            FormEditInput::SetRects { rects, change } => E::SetRects {
+                rects: rects
+                    .into_iter()
+                    .map(|r| (r.page as usize, r.id, r.rect))
+                    .collect(),
+                change: match change {
+                    RectChange::Move => core_edit::RectChange::Move,
+                    RectChange::Resize => core_edit::RectChange::Resize,
+                    RectChange::Align => core_edit::RectChange::Align,
+                    RectChange::Center => core_edit::RectChange::Center,
+                    RectChange::Distribute => core_edit::RectChange::Distribute,
+                    RectChange::MatchSize => core_edit::RectChange::MatchSize,
+                },
+            },
+            FormEditInput::SetProperties { targets, edits } => E::SetProperties {
+                targets: refs(targets),
+                edits: edits
+                    .into_iter()
+                    .map(FieldEditInput::into_core)
+                    .collect::<Result<_, _>>()?,
+            },
+            FormEditInput::Delete { widgets } => E::Delete(refs(widgets)),
+            FormEditInput::DuplicateOnPages { page, id, pages } => E::DuplicateOnPages {
+                page: page as usize,
+                id,
+                pages: pages.into_iter().map(|p| p as usize).collect(),
+            },
+            FormEditInput::SetTabOrder { order } => E::SetTabOrder(order.into()),
+            FormEditInput::SetPageOrder { page, ids } => E::SetPageOrder {
+                page: page as usize,
+                ids,
+            },
+        })
+    }
+}
+
+/// A widget an operation made.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreatedWidget {
+    pub page: u32,
+    pub id: u32,
 }

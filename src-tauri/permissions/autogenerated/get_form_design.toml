@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-form-design"
+description = "Enables the get_form_design command without any pre-configured scope."
+commands.allow = ["get_form_design"]
+
+[[permission]]
+identifier = "deny-get-form-design"
+description = "Denies the get_form_design command without any pre-configured scope."
+commands.deny = ["get_form_design"]

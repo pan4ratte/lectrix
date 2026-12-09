@@ -82,6 +82,26 @@ export type { FormRefused } from './generated/FormRefused';
 import type { FormRefused } from './generated/FormRefused';
 export type { FormRefusal } from './generated/FormRefusal';
 export type { XfaForm } from './generated/XfaForm';
+export type { BorderStyle } from './generated/BorderStyle';
+export type { ButtonHighlight } from './generated/ButtonHighlight';
+export type { CheckStyle } from './generated/CheckStyle';
+export type { ChoiceOption } from './generated/ChoiceOption';
+export type { DesignWidget } from './generated/DesignWidget';
+export type { FieldAction } from './generated/FieldAction';
+export type { FieldEditInput } from './generated/FieldEditInput';
+export type { FieldKind } from './generated/FieldKind';
+export type { FieldProps } from './generated/FieldProps';
+export type { FormDesign } from './generated/FormDesign';
+import type { FormDesign } from './generated/FormDesign';
+export type { FormEditInput } from './generated/FormEditInput';
+export type { FormFont } from './generated/FormFont';
+export type { NewFieldInput } from './generated/NewFieldInput';
+export type { NewFieldKind } from './generated/NewFieldKind';
+export type { RectChange } from './generated/RectChange';
+export type { TabOrder } from './generated/TabOrder';
+export type { TextAlign } from './generated/TextAlign';
+export type { Visibility } from './generated/Visibility';
+export type { WidgetRef } from './generated/WidgetRef';
 export type { BookmarkMode } from './generated/BookmarkMode';
 export type { InsertLabelMode } from './generated/InsertLabelMode';
 export type { LabelMode } from './generated/LabelMode';
@@ -399,6 +419,12 @@ export const exportShowInFolder = (token: number) => invoke<void>('export_show_i
 /** Puts a page, or an `area` of it (the Snapshot tool's), on the clipboard as an image. */
 export const copyPageImage = (id: number, page: number, area: ExportArea | null = null) =>
 	invoke<CopiedPage>('copy_page_image', { id, page, area });
+/** Puts Prepare form's fields on the system clipboard: `data` as the frontend describes
+ * them, `names` as the clipboard's text. */
+export const copyFormFields = (data: string, names: string) =>
+	invoke<void>('copy_form_fields', { data, names });
+/** The fields `copyFormFields` put on the clipboard, or null when it holds something else. */
+export const pasteFormFields = () => invoke<string | null>('paste_form_fields');
 /** URL of the image `exportPreview` made. */
 export function exportPreviewUrl(token: number): string {
 	const base = isWindows() ? 'http://lectrix.localhost' : 'lectrix://localhost';
@@ -473,6 +499,9 @@ export const listWindows = () => invoke<WindowEntry[]>('list_windows');
 export const closeOtherWindows = () => invoke<void>('close_other_windows');
 export const getPageText = (id: number, page: number) =>
 	invoke<PageText>('get_page_text', { id, page });
+
+/** Every widget of the form with its properties, as Prepare form shows them (ADR 0040). */
+export const getFormDesign = (id: number) => invoke<FormDesign>('get_form_design', { id });
 
 /** What each page asks of a presentation: its transition and how long it shows. */
 export const getPagePresentation = (id: number) => invoke<PagePresentation[]>('get_page_presentation', { id });

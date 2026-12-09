@@ -10,7 +10,7 @@
 	// to the top of the list, and a right-click offers opening it, pinning it, showing it in
 	// its folder and removing it. After an update, a block beside the app's name links to
 	// What's new. Also shown over open documents, from the title bar's icon and name.
-	import { ArrowUpRight, FolderOpen, GitCompareArrows, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Sparkles, Star, X } from '@lucide/svelte';
+	import { ArrowUpRight, FolderOpen, GitCompareArrows, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
 	import type { Component } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -21,6 +21,7 @@
 	import { openWhatsNew } from '#lib/features/changelog/announce.ts';
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
 	import { compressFile } from '#lib/features/compress/actions.ts';
+	import { prepareFile } from '#lib/features/forms/mode.ts';
 	import { organizeFile } from '#lib/features/organize/actions.ts';
 	import { protectFile } from '#lib/features/protect/actions.ts';
 	import { unlockFile } from '#lib/features/unprotect/actions.ts';
@@ -73,7 +74,8 @@
 		{ id: 'unlock', label: 'Unlock', description: 'Remove a password', icon: LockOpen, command: 'unlockFile', run: () => void unlockFile() },
 		{ id: 'protect', label: 'Protect', description: 'Add a password', icon: Lock, command: 'protectFile', run: () => void protectFile() },
 		{ id: 'compress', label: 'Compress', description: 'Reduce file size', icon: Shrink, command: 'compressFile', run: () => void compressFile() },
-		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: () => app.openCompare() }
+		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: () => app.openCompare() },
+		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: () => void prepareFile() }
 	];
 
 	/** A press's ripple, from where it was pressed in the card or row (CSS pixels of it, as

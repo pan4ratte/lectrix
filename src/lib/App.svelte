@@ -52,6 +52,9 @@
 	import { firstPagePainted, runPerf, watchPerf } from '#lib/features/viewer/perfrun.ts';
 	import { dispatchPinch } from '#lib/features/viewer/pinch.ts';
 	import { insertDropped, leaveOrganize } from '#lib/features/organize/actions.ts';
+	import FieldsPane from '#lib/features/forms/FieldsPane.svelte';
+	import { leavePrepare } from '#lib/features/forms/mode.ts';
+	import PrepareBar from '#lib/features/forms/PrepareBar.svelte';
 	import OrganizeBar from '#lib/features/organize/OrganizeBar.svelte';
 	import OrganizeView from '#lib/features/organize/OrganizeView.svelte';
 	import DropPreview from '#lib/features/split/DropPreview.svelte';
@@ -160,6 +163,15 @@
 			leaveOrganize(tab);
 			return;
 		}
+		if (event.key === 'Escape' && !inInput && tab?.prepare) {
+			if (event.target instanceof Element && event.target.closest('[role=menu], [role=dialog], [role=alertdialog]')) return;
+			// One step back at a time: the field tool, the fields picked, then back to filling in.
+			const prepare = tab.prepare;
+			if (prepare.tool !== 'select') prepare.tool = 'select';
+			else if (prepare.selected.length) prepare.select([]);
+			else leavePrepare(tab);
+			return;
+		}
 		if (event.key === 'Escape' && !inInput && tab) {
 			// An Esc that closes a menu or a dialog does that and nothing more: the page's
 			// context menu leaves the selected text or annotation it was opened on.
@@ -198,6 +210,9 @@
 	/** The pages are being organized (section 6.7): the grid has the whole window under the
 	 * tabs, and the side panes, which are for reading, are not there. */
 	const organizing = () => Boolean(app.active?.organize);
+	/** The side panes, which are for reading, are not there: the pages are being organized,
+	 * or the form prepared (section 6.15), which has a pane of its own. */
+	const panesAway = () => Boolean(app.active?.organize || app.active?.prepare);
 	const sliding = $derived(fullscreen.stage === 'arriving' || fullscreen.stage === 'returning');
 	const away = $derived(sliding && fullscreen.chromeAway);
 	/** The annotation toolbar floats over the pages: Settings say so, or full screen does. */
@@ -274,10 +289,19 @@
 	let pageShownTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
 		const tab = app.active;
-		if (!tab?.doc.scriptsOn) return;
+		// While the form is prepared, its fields are not in use: the page's actions wait.
+		if (!tab?.doc.scriptsOn || tab.prepare) return;
 		const page = tab.currentPage;
 		clearTimeout(pageShownTimer);
 		pageShownTimer = setTimeout(() => pageShown(tab, page), 250);
+	});
+
+	// Prepare form shows the form as it is at each revision (an edit, an undo).
+	$effect(() => {
+		const prepare = app.active?.prepare;
+		if (!prepare) return;
+		void prepare.tab.state.revision;
+		void prepare.refresh();
 	});
 
 	// Files dropped on a grid of pages are for it, not for tabs: Rust opens them accordingly.
@@ -415,7 +439,7 @@
      (paneButton). A pane without panels has none; while a panel is dragged, a place to drop
      it shows there instead. -->
 {#snippet paneEnd(side: PaneSide)}
-	{#if !organizing() && (app.panels[side].length > 0 ? !app.isOpen(side) : draggedPanel() !== null)}
+	{#if !panesAway() && (app.panels[side].length > 0 ? !app.isOpen(side) : draggedPanel() !== null)}
 		<div class="flex border-b border-line bg-chrome px-[4px]">
 			<div class="flex h-[40px] w-[32px] items-center">
 				{#if app.panels[side].length === 0}
@@ -437,7 +461,7 @@
      units (a rem is 14 px here): the pane rows and the view bar are all 40 px tall. Full
      screen, a pane lies over the pages and has its button only while it shows. -->
 {#snippet paneButton(side: PaneSide)}
-	{#if app.active && !organizing() && app.panels[side].length > 0 && (!full || app.isOpen(side))}
+	{#if app.active && !panesAway() && app.panels[side].length > 0 && (!full || app.isOpen(side))}
 		<div
 			class={['absolute top-[4px]', full ? 'z-30' : 'z-20', side === 'left' ? 'left-[4px]' : 'right-[4px]', sliding && 'chrome-slide']}
 			class:chrome-away={away}
@@ -450,7 +474,7 @@
 <!-- The annotation toolbar docked at a side of the pages (Settings), from the view bar down.
      It goes as full screen starts, sliding away with the other bars, and comes back so. -->
 {#snippet toolDock(side: 'left' | 'right')}
-	{#if app.active && toolDockSide === side}
+	{#if app.active && toolDockSide === side && !app.active.prepare}
 		<div
 			class={[
 				'tool-dock',
@@ -490,7 +514,7 @@
 				<SidePane
 					side="left"
 					label="Left pane"
-					open={app.isOpen('left') && !organizing()}
+					open={app.isOpen('left') && !panesAway()}
 					overlay={full}
 					{sliding}
 					{away}
@@ -515,6 +539,9 @@
 										<OrganizeBar tab={app.active} organize={app.active.organize} />
 									{:else}
 										<ViewBar tab={app.active} />
+										{#if app.active.prepare}
+											<PrepareBar tab={app.active} prepare={app.active.prepare} />
+										{/if}
 									{/if}
 								{/key}
 							</div>
@@ -525,11 +552,11 @@
 					<!-- Documents side by side: each pane has its banners and its own grid of
 					     pages to organize; the side panes go only while the one in focus does. -->
 					<div class="flex min-h-0 flex-1">
-						{#if !organizing()}{@render toolDock('left')}{/if}
+						{#if !panesAway()}{@render toolDock('left')}{/if}
 						<div class={['flex min-h-0 min-w-0 flex-1', sliding ? 'viewer-covers' : 'relative']}>
 							<SplitView group={app.activeGroup} {full} {floatingTools} />
 						</div>
-						{#if !organizing()}{@render toolDock('right')}{/if}
+						{#if !panesAway()}{@render toolDock('right')}{/if}
 					</div>
 					{:else}
 					<!-- (Over the pages while the bars slide, as they are.) -->
@@ -551,7 +578,7 @@
 							{@render toolDock('left')}
 							<div class={['flex min-h-0 min-w-0 flex-1 flex-col', sliding ? 'viewer-covers' : 'relative']} {@attach dropTarget}>
 								<Viewer tab={app.active} />
-								{#if floatingTools}
+								{#if floatingTools && !app.active.prepare}
 									<AnnotationToolbar tab={app.active} />
 								{/if}
 								<AnnotationPropertiesDialog tab={app.active} />
@@ -567,11 +594,17 @@
 					<StartScreen />
 				{/if}
 			</main>
+			{#if app.active?.prepare && !full}
+				<!-- Prepare form's fields and their properties (section 6.15), in the right pane's place. -->
+				{#key app.active.key}
+					<FieldsPane tab={app.active} prepare={app.active.prepare} />
+				{/key}
+			{/if}
 			{#if app.active && app.panels.right.length > 0}
 				<SidePane
 					side="right"
 					label="Right pane"
-					open={app.isOpen('right') && !organizing()}
+					open={app.isOpen('right') && !panesAway()}
 					overlay={full}
 					{sliding}
 					{away}

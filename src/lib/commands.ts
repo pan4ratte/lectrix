@@ -10,6 +10,7 @@ import { toggleFullScreen } from '#lib/features/fullscreen/actions.ts';
 import { showLabels } from '#lib/features/labels/actions.ts';
 import { togglePresentation } from '#lib/features/presentation/actions.ts';
 import { clearForm } from '#lib/features/forms/actions.ts';
+import { togglePrepare } from '#lib/features/forms/mode.ts';
 import { toggleFieldHighlight, toggleTheme } from '#lib/features/settings/apply.ts';
 import { insertFromFile, toggleOrganize } from '#lib/features/organize/actions.ts';
 import { openProperties } from '#lib/features/properties/actions.ts';
@@ -34,8 +35,17 @@ function withTab(run: (tab: DocTab) => void | Promise<unknown>) {
 }
 
 /** A command for a document being read: it does nothing while the document's pages are
- * organized (section 6.7), where the viewer and the side panes are not on screen. */
+ * organized (section 6.7), where the viewer and the side panes are not on screen, or while
+ * its form is prepared (section 6.15), where the side panes are not. */
 function reading(run: (tab: DocTab) => void | Promise<unknown>) {
+	return withTab((t) => {
+		if (!t.organize && !t.prepare) return run(t);
+	});
+}
+
+/** A command for the pages on screen: it does nothing while they are organized, where the
+ * viewer is not on screen. */
+function viewing(run: (tab: DocTab) => void | Promise<unknown>) {
 	return withTab((t) => {
 		if (!t.organize) return run(t);
 	});
@@ -98,8 +108,8 @@ function zoom(direction: 1 | -1) {
  * and a document that can be changed: one open for reading only says how to change that. */
 function useTool(tool: Tool) {
 	return withTab((t) => {
-		// The grid of pages being organized has no annotation tools.
-		if (t.organize) return;
+		// The grid of pages being organized has no annotation tools, nor does Prepare form.
+		if (t.organize || t.prepare) return;
 		if (editsDocument(tool) && refuseIfLocked(t)) return;
 		tools.tool = tool;
 	});
@@ -199,7 +209,12 @@ export const commands = {
 		else if (app.active) void app.redo(app.active);
 	},
 	/** With an area framed by the Snapshot tool, copies it as an image (section 6.14). */
-	copy: withTab((t) => (t.snapshot ? copyArea(t) : copyInContext(t))),
+	copy: withTab((t) => {
+		// Prepare form copies the fields selected (section 6.15).
+		if (t.prepare) void t.prepare.copy();
+		else if (t.snapshot) void copyArea(t);
+		else void copyInContext(t);
+	}),
 	/** The current page (in Organize pages, the one selected) on the clipboard as an image
 	 * (section 6.14). */
 	copyPageImage: withTab((t) => copyPage(t)),
@@ -209,20 +224,20 @@ export const commands = {
 
 	zoomIn: () => zoom(1),
 	zoomOut: () => zoom(-1),
-	fitWidth: reading((t) => t.viewer?.fit('fitWidth')),
-	fitPage: reading((t) => t.viewer?.fit('fitPage')),
-	rotateViewClockwise: reading((t) => {
+	fitWidth: viewing((t) => t.viewer?.fit('fitWidth')),
+	fitPage: viewing((t) => t.viewer?.fit('fitPage')),
+	rotateViewClockwise: viewing((t) => {
 		t.rotation = normalizeRotation(t.rotation + 90);
 	}),
-	rotateViewCounterClockwise: reading((t) => {
+	rotateViewCounterClockwise: viewing((t) => {
 		t.rotation = normalizeRotation(t.rotation - 90);
 	}),
 	/** In the two-page modes, gives the first page a row of its own, or not. */
-	toggleCoverPage: reading((t) => layOut(t, t.mode, !t.cover)),
+	toggleCoverPage: viewing((t) => layOut(t, t.mode, !t.cover)),
 	/** The pages alone, on the whole screen (section 6.1), and back. */
 	fullScreen: () => {
 		// Full screen shows the pages alone; the grid of pages being organized is not that.
-		if (!app.active?.organize) void toggleFullScreen();
+		if (!app.active?.organize && !app.active?.prepare) void toggleFullScreen();
 	},
 	/** The pages one at a time, as large as fits the screen (section 6.1), and back. */
 	presentation: () => void togglePresentation(),
@@ -236,11 +251,11 @@ export const commands = {
 		box?.focus();
 		box?.select();
 	},
-	back: reading((t) => {
+	back: viewing((t) => {
 		const target = t.viewer && t.history.goBack(t.viewer.position());
 		if (target) t.viewer?.goTo(target, { recordHistory: false });
 	}),
-	forward: reading((t) => {
+	forward: viewing((t) => {
 		const target = t.viewer && t.history.goForward(t.viewer.position());
 		if (target) t.viewer?.goTo(target, { recordHistory: false });
 	}),
@@ -262,7 +277,10 @@ export const commands = {
 	syncZoom: reading(() => toggleZoomLock()),
 
 	/** The pages as a grid to organize, in place of the viewer (section 6.7), and back. */
-	organizePages: withTab((t) => toggleOrganize(t)),
+	organizePages: withTab((t) => {
+		if (t.prepare) togglePrepare(t);
+		toggleOrganize(t);
+	}),
 	insertPages: withTab((t) => insertFromFile(t)),
 	addBookmark: reading((t) => addBookmark(t)),
 	showPages: reading(() => app.togglePanel('pages')),
@@ -271,6 +289,8 @@ export const commands = {
 	repairAnnotations: withTab((t) => repair(t)),
 	/** Every form field back to its default value (section 6.15). */
 	clearForm: reading((t) => clearForm(t)),
+	/** Form fields shown as boxes to make, move and change (section 6.15), and back. */
+	prepareForm: withTab((t) => togglePrepare(t)),
 	toggleFieldHighlight: () => void toggleFieldHighlight(),
 	documentProperties: withTab((t) => openProperties(t)),
 	toolSelect: useTool('select'),

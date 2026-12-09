@@ -29,6 +29,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 - A form that also has an XFA version, which Acrobat would show instead of your answers, loses that version when you first fill it in, and Lectrix tells you so. Lectrix can't show or fill in dynamic XFA forms; a banner over such a form says so.
 - Forms run their scripts, as in Acrobat: numbers and dates show in the form's format, totals add up as you type, a field refuses a value the form doesn't accept and says why, and buttons do what they're made for. A form's messages appear in a dialog headed **Message from the form**. A form can't send anything: it asks before opening a web page, and printing opens the Print dialog. Turn scripts off in **Settings > Viewing > Forms**.
 - Date fields have a calendar: point at the field, or press **Alt+Down** in it, and pick a day.
+- Make your own forms with **Document > Prepare form**, or the **Prepare form** card on the start screen: add text fields, date fields, checkboxes, radio buttons, dropdowns, list boxes, buttons and signature fields with a click or a drag, name them as you place them, then move, resize, align and space them out, and copy and paste them, into another document or window too. Put a field on several pages at once, or make copies in rows and columns. The **Fields** pane at the right lists the fields in Tab order or by name, sets the Tab order, and shows the properties of the fields you pick: name, tooltip, border, fill, font, options, items, and what a click does. Fields you make or change work in Acrobat, your browser and other PDF apps, and each change can be undone.
+- A form's button shows the new label when one of its scripts changes it.
 
 ### General
 

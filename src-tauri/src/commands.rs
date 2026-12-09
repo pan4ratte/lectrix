@@ -1656,6 +1656,17 @@ pub fn get_page_text(state: State<'_, AppState>, id: u32, page: u32) -> Result<P
     Ok(PageText::new(page as usize, revision, text, links, fields))
 }
 
+/// Every widget of document `id`'s form with its properties, as Prepare form shows them
+/// (ADR 0040).
+#[tauri::command(async)]
+pub fn get_form_design(
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<crate::forms::FormDesign, AppError> {
+    let (design, revision) = state.documents.session(id)?.form_design()?;
+    Ok(crate::forms::FormDesign::new(design, revision))
+}
+
 /// What each page of document `id` asks of a presentation: its transition and how long
 /// it shows (section 6.1).
 #[tauri::command(async)]

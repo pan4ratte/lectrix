@@ -523,6 +523,41 @@ Scripts: make the sample with `pdf-cli gen-form --scripts scripts.pdf`.
       web page), and **Debug > Notifications > Form script asked for what Lectrix refuses**
       the notice.
 
+Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
+
+- [ ] **Document > Prepare form**, and the start screen's **Prepare form** card: the bar
+      shows under the view bar, the Fields pane at the right, the side panes and the
+      annotation tools go. Esc picks Select, then lets go of the fields picked, then leaves.
+- [ ] With each field tool, click once on the page and drag once: a box asks for the name;
+      type one and press Enter. A checkbox or radio button dragged is square. Double-click a
+      tool: it stays picked for several fields.
+- [ ] Make two radio buttons named alike: the Fields pane lists one group of two buttons.
+- [ ] Pick fields by click, Ctrl+click and a frame; move them with the pointer and the arrow
+      keys (Shift: further); resize one by its handles; Align, Size, Delete. Undo and Redo
+      each step.
+- [ ] Ctrl+C, Ctrl+V and Ctrl+X; copy fields, then paste them into another document in a
+      second window, and into Notepad (their names); copy text elsewhere, then Ctrl+V in
+      Prepare form says there are no fields on the clipboard (**Debug > Notifications > No
+      fields to paste**). **Duplicate on other pages** onto pages 2-3 of a longer
+      document (once out of the mode, what is typed in one shows in all); **Create multiple
+      copies** two rows by three columns.
+- [ ] In the Fields pane, sort by name and by Tab order; drag a field up the order, move one
+      with Alt+Shift+Up; set the Tab order by columns. Out of the mode, Tab goes in that order.
+- [ ] Change each property of a text field, a checkbox, a dropdown (add three items, make
+      one the default, move one up) and a button (a label, a Go to a page action): the page
+      shows each change at once.
+- [ ] Rename a field to `Address.City`: the tree shows the group. Rename a text field to a
+      checkbox's name: refused, saying to give it another name.
+- [ ] **Done**, then fill in each field, save, and open the file in Acrobat: Prepare Form
+      there lists every field with the same names, kinds and properties; each fills in, the
+      button goes to its page, and Acrobat closes the file without asking to save. Edge,
+      Firefox and Foxit fill them in too.
+- [ ] Open a form made in Acrobat, move one of its checkboxes and change a text field's font
+      size: saved, Acrobat shows everything else as it was.
+- [ ] A document whose security forbids changes: the bar says so, with Unlock, and a field
+      tool says it can't change the form (**Debug > Notifications > Changing a form not
+      allowed** shows that notice); a PDF/A file asks to enable editing first.
+
 ## Full screen
 
 - [ ] With a document open, press F11: the title bar, the view bar and the side panes slide

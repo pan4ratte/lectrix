@@ -42,6 +42,10 @@ pub enum Error {
     /// why through its own alert, ADR 0039).
     #[error("the form's script refused the value")]
     ScriptRefused,
+    /// A name a field can't be given (Prepare form): the reason, in plain words for the
+    /// user ("Another field of another type is named “Text1”.").
+    #[error("{0}")]
+    FieldName(String),
     #[error("the document is open for reading only")]
     ReadOnly,
     /// The outline is malformed (a cycle, a shared item, an item that is not an indirect

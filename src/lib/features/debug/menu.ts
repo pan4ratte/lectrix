@@ -83,6 +83,8 @@ export function debugMenu(): AppMenu {
 				item('lookup-shortened', 'Text too long to look up whole', rehearseLookupShortened),
 				item('xfa-removed', 'XFA version taken out of a form', () => rehearseForms('xfaRemoved')),
 				item('fill-refused', 'Filling in not allowed', () => rehearseForms('refused')),
+				item('form-change-refused', 'Changing a form not allowed', () => rehearseForms('changeRefused')),
+				item('form-nothing-to-paste', 'No fields to paste', () => rehearseForms('noFieldsToPaste')),
 				item('unwritable', 'Characters a form field can’t take', () => rehearseForms('unwritable')),
 				item('script-refused', 'Form script asked for what Lectrix refuses', () => rehearseScripts('refused'))
 			]),

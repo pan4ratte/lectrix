@@ -18,6 +18,8 @@ export async function organizePages(tab: DocTab) {
 	if (field instanceof HTMLElement && isTextInput(field)) field.blur();
 	// Full screen shows the pages alone; the grid has a bar of its own.
 	if (fullscreen.on) await fullscreen.leave().catch(() => {});
+	// Prepare form is left for it (section 6.15).
+	tab.prepare = null;
 	tools.tool = 'select';
 	tab.draft = null;
 	tab.selection = null;

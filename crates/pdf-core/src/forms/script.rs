@@ -315,7 +315,12 @@ pub(crate) fn redraw_changed(doc: &mut PdfDocument, before: &Snapshot) -> Result
                     _ => set_button_state(&mut field, b"Off", false)?,
                 }
             }
-            // A push button's caption a script changed isn't drawn yet (a known gap).
+            // A push button whose caption a script changed (`buttonSetCaption`).
+            Some(FieldKind::Button) => {
+                for mut widget in widgets_of(&field)? {
+                    super::appearance::write_shown(doc, &mut widget, None)?;
+                }
+            }
             _ => {}
         }
     }
