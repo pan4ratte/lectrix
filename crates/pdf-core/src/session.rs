@@ -731,6 +731,37 @@ impl Session {
         self.call(|reply| Command::FormDesign { reply })
     }
 
+    /// Find fields (section 6.15): the fields proposed for `pages` (a range past the last
+    /// page stops at the last page), none where the form has a field, and the revision
+    /// they were found at. Each page's content is read from a display list not cached, and
+    /// looked at on the caller's thread, not the document's.
+    pub fn find_fields(&self, pages: Range<usize>) -> Result<(Vec<forms::find::Found>, u64)> {
+        let (design, mut revision) = self.form_design()?;
+        let mut out = Vec::new();
+        for page in pages {
+            let (list, rev) = match self.call(|reply| Command::DisplayList {
+                page,
+                hidden: Vec::new(),
+                part: Part::PageOnly,
+                cache: false,
+                reply,
+            }) {
+                Ok(found) => found,
+                Err(Error::PageOutOfRange(_)) => break,
+                Err(e) => return Err(e),
+            };
+            revision = rev;
+            let existing: Vec<[f64; 4]> = design
+                .widgets
+                .iter()
+                .filter(|w| w.page == page)
+                .map(|w| w.rect.map(f64::from))
+                .collect();
+            out.extend(forms::find::find_fields(&list, page, &existing)?);
+        }
+        Ok((out, revision))
+    }
+
     /// What each page asks of a presentation, its transition and display duration
     /// (`presentation.rs`), and the revision they were read at.
     pub fn page_presentation(&self) -> Result<(Vec<PagePresentation>, u64)> {

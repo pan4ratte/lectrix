@@ -47,6 +47,17 @@ Prepare form, 2026-12-10 (ADR 0041).
   Acrobat reads as every field under it, leaves the group out, since MuPDF has no
   `Field.getArray`; Lectrix offers the fields' own names only. There is no picker for
   time fields.
+- **Finding fields, how good it is:** measured only on the sample form Lectrix makes
+  (`pdf-cli forms gen-flat`, every field found and nothing more) and on the local corpus's
+  documents without forms (no field on 26 of 30 files, about 8,000 pages; a few on three:
+  real signature lines on a thesis's title page, a magazine's picture drawn as a pattern,
+  some 30 on an atlas's maps and tables). How many fields it finds on real forms without
+  fields, and how that compares with Acrobat's recognition, waits for such forms with
+  Acrobat's results on them (the user adds them; planned-forms.md, "Tests and corpus").
+  It reads what a page draws: a scanned page gives nothing until OCR; fields marked only
+  by a tint, labels inside the line or a field without a label are not found; a radio
+  group needs a label beside every circle. It takes about 10 to 50 ms a page (release,
+  2026-12-10), so a 1,000-page book takes half a minute, with progress and Stop.
 - **Prepare form, copies:** fields go on the system clipboard in Lectrix's own way (HTML
   with JSON in it), so they paste only into Lectrix; Acrobat gets their names as text. A
   pasted field with "another action" (submit, a named action) gets none: only the actions

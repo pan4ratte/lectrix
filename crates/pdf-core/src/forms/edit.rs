@@ -4,11 +4,12 @@
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 
-use super::create::{self, NewField};
+use super::create::{self, NewField, NewKind};
 use super::design::{
     BorderStyle, ButtonHighlight, CheckStyle, FieldAction, FieldProps, TabOrder, Visibility,
     find_widget,
 };
+use super::find::Found;
 use super::format::{self, FieldCalculation, FieldFormat, FieldValidation};
 use super::tree::{self, Names};
 use super::{
@@ -116,6 +117,9 @@ pub enum RectChange {
 pub enum FormEdit {
     /// Makes fields.
     AddFields(Vec<NewField>),
+    /// Makes the fields Find fields proposed: each with its name, tooltip and options, and
+    /// radio buttons with the same group on a page in one group.
+    AddFound(Vec<Found>),
     /// Gives widgets (page, id) new rectangles, in view space at zoom 1.
     SetRects {
         rects: Vec<(usize, u32, [f64; 4])>,
@@ -158,6 +162,7 @@ impl FormEdit {
         match self {
             FormEdit::AddFields(f) if f.len() == 1 => format!("Add {}", f[0].kind.label()),
             FormEdit::AddFields(f) => fields(f.len(), "Add"),
+            FormEdit::AddFound(_) => "Find fields".into(),
             FormEdit::SetRects { rects, change } => match change {
                 RectChange::Move => fields(rects.len(), "Move"),
                 RectChange::Resize => fields(rects.len(), "Resize"),
@@ -189,6 +194,7 @@ impl FormEdit {
     pub fn pages(&self) -> Vec<usize> {
         match self {
             FormEdit::AddFields(f) => f.iter().map(|f| f.page).collect(),
+            FormEdit::AddFound(f) => f.iter().map(|f| f.page).collect(),
             FormEdit::SetRects { rects, .. } => rects.iter().map(|r| r.0).collect(),
             FormEdit::SetProperties { targets, .. } | FormEdit::Delete(targets) => {
                 targets.iter().map(|t| t.0).collect()
@@ -207,6 +213,7 @@ impl FormEdit {
     pub fn validate(&self) -> Result<()> {
         let empty = match self {
             FormEdit::AddFields(f) => f.is_empty(),
+            FormEdit::AddFound(f) => f.is_empty(),
             FormEdit::SetRects { rects, .. } => rects.is_empty(),
             FormEdit::SetProperties { targets, edits } => targets.is_empty() || edits.is_empty(),
             FormEdit::Delete(w) => w.is_empty(),
@@ -251,6 +258,7 @@ impl FormEdit {
                 }
                 Ok(made)
             }
+            FormEdit::AddFound(found) => add_found(doc, found),
             FormEdit::SetRects { rects, .. } => {
                 for (page, id, rect) in rects {
                     set_rect(doc, *page, *id, *rect)?;
@@ -282,6 +290,55 @@ impl FormEdit {
             }
         }
     }
+}
+
+/// Makes the fields Find fields proposed; returns their widgets (page, id).
+fn add_found(doc: &mut PdfDocument, found: &[Found]) -> Result<Vec<(usize, u32)>> {
+    let mut made = Vec::new();
+    // Each group's first button (page, id), by (page, group).
+    let mut groups: Vec<((usize, u32), (usize, u32))> = Vec::new();
+    for f in found {
+        let join = match (f.kind, f.group) {
+            (NewKind::Radio, Some(g)) => groups
+                .iter()
+                .find(|(key, _)| *key == (f.page, g))
+                .map(|(_, first)| *first),
+            _ => None,
+        };
+        let id = create::create(
+            doc,
+            &NewField {
+                page: f.page,
+                kind: f.kind,
+                rect: f.rect,
+                name: if join.is_some() { None } else { f.name.clone() },
+                join,
+                props: None,
+            },
+        )?;
+        if let (NewKind::Radio, Some(g), None) = (f.kind, f.group, join) {
+            groups.push(((f.page, g), (f.page, id)));
+        }
+        let mut edits = Vec::new();
+        if join.is_none() && !f.tooltip.is_empty() {
+            edits.push(FieldEdit::Tooltip(f.tooltip.clone()));
+        }
+        if let Some(cells) = f.comb {
+            edits.push(FieldEdit::MaxLen(Some(cells)));
+            edits.push(FieldEdit::Comb(true));
+        }
+        if f.multiline {
+            edits.push(FieldEdit::Multiline(true));
+        }
+        if let Some(choice) = &f.choice {
+            edits.push(FieldEdit::ExportValue(choice.clone()));
+        }
+        if !edits.is_empty() {
+            apply_edits(doc, f.page, id, &edits)?;
+        }
+        made.push((f.page, id));
+    }
+    Ok(made)
 }
 
 /// The edits that give a field of `kind` the properties `props` (a copy of a field).

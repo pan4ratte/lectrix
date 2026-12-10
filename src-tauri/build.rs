@@ -71,6 +71,7 @@ const COMMANDS: &[&str] = &[
     "get_page_text",
     "get_page_presentation",
     "get_form_design",
+    "find_form_fields",
     "open_audience_screen",
     "swap_presentation_screens",
     "close_audience_screen",

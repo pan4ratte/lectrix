@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-find-form-fields"
+description = "Enables the find_form_fields command without any pre-configured scope."
+commands.allow = ["find_form_fields"]
+
+[[permission]]
+identifier = "deny-find-form-fields"
+description = "Denies the find_form_fields command without any pre-configured scope."
+commands.deny = ["find_form_fields"]

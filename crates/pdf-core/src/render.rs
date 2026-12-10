@@ -434,6 +434,9 @@ pub enum Part {
     Whole,
     /// The page without its annotations: content and form fields.
     Content,
+    /// The page's own content alone, without annotations or form fields (what Find fields
+    /// reads, section 6.15).
+    PageOnly,
     /// Its highlights alone, which tint what is under them.
     Highlights,
     /// Its annotations other than highlights, alone.
@@ -470,8 +473,12 @@ pub fn display_list_part(
     let content = matches!(part, Part::Whole | Part::Content);
     {
         let device = Device::from_display_list(&mut list)?;
-        if content {
+        if content || part == Part::PageOnly {
             page.run_contents(&device, &Matrix::IDENTITY)?;
+        }
+        if part == Part::PageOnly {
+            drop(device);
+            return Ok(list);
         }
         if part != Part::Content {
             for annot in page.annotations() {
@@ -480,7 +487,7 @@ pub fn display_list_part(
                 let wanted = match part {
                     Part::Highlights => highlight()?,
                     Part::OtherAnnotations => !highlight()?,
-                    Part::Whole | Part::Content | Part::Print { .. } => true,
+                    Part::Whole | Part::Content | Part::PageOnly | Part::Print { .. } => true,
                 };
                 if !wanted {
                     continue;

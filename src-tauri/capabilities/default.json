@@ -84,6 +84,7 @@
     "allow-get-page-text",
     "allow-get-page-presentation",
     "allow-get-form-design",
+    "allow-find-form-fields",
     "allow-open-audience-screen",
     "allow-swap-presentation-screens",
     "allow-close-audience-screen",

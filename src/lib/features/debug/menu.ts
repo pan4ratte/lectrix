@@ -85,6 +85,8 @@ export function debugMenu(): AppMenu {
 				item('fill-refused', 'Filling in not allowed', () => rehearseForms('refused')),
 				item('form-change-refused', 'Changing a form not allowed', () => rehearseForms('changeRefused')),
 				item('form-nothing-to-paste', 'No fields to paste', () => rehearseForms('noFieldsToPaste')),
+				item('form-fields-found', 'Fields found', () => rehearseForms('found')),
+				item('form-no-fields-found', 'No fields found', () => rehearseForms('noneFound')),
 				item('unwritable', 'Characters a form field can’t take', () => rehearseForms('unwritable')),
 				item('script-refused', 'Form script asked for what Lectrix refuses', () => rehearseScripts('refused'))
 			]),

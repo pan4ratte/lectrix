@@ -9,6 +9,7 @@ use mupdf::{Buffer, Font, SimpleFontEncoding};
 
 use crate::docinfo::PdfA;
 use crate::error::Result;
+use crate::forms::create::NewKind;
 use crate::geometry::Rect;
 use crate::objects;
 
@@ -535,6 +536,304 @@ pub fn form_document() -> Result<PdfDocument> {
     form.dict_put("DR", dr)?;
     let form = doc.add_object(&form)?;
     doc.catalog()?.dict_put("AcroForm", form)?;
+    Ok(doc)
+}
+
+/// The fields Find fields should propose for [`flat_form_document`]: page (0-based), kind,
+/// name, and the zone of the page (view space) the field lies in. Page 2 has none.
+pub const FLAT_FORM_FIELDS: &[(usize, NewKind, &str, [f64; 4])] = &[
+    (0, NewKind::Text, "Name", [90.0, 70.0, 305.0, 96.0]),
+    (0, NewKind::Date, "Date", [345.0, 70.0, 455.0, 96.0]),
+    (0, NewKind::Text, "Address", [95.0, 100.0, 275.0, 128.0]),
+    (0, NewKind::Text, "City", [80.0, 130.0, 305.0, 156.0]),
+    (
+        0,
+        NewKind::Text,
+        "Full legal name",
+        [58.0, 190.0, 302.0, 234.0],
+    ),
+    (0, NewKind::Text, "Phone", [298.0, 190.0, 452.0, 234.0]),
+    (
+        0,
+        NewKind::Text,
+        "Postal code",
+        [128.0, 247.0, 216.0, 269.0],
+    ),
+    (0, NewKind::Checkbox, "Employed", [58.0, 290.0, 72.0, 304.0]),
+    (
+        0,
+        NewKind::Checkbox,
+        "Student",
+        [158.0, 290.0, 172.0, 304.0],
+    ),
+    (
+        0,
+        NewKind::Checkbox,
+        "Retired",
+        [255.0, 285.0, 272.0, 305.0],
+    ),
+    (
+        0,
+        NewKind::Radio,
+        "Contact by",
+        [133.0, 322.0, 147.0, 336.0],
+    ),
+    (
+        0,
+        NewKind::Radio,
+        "Contact by",
+        [203.0, 322.0, 217.0, 336.0],
+    ),
+    (
+        0,
+        NewKind::Radio,
+        "Contact by",
+        [273.0, 322.0, 287.0, 336.0],
+    ),
+    (
+        0,
+        NewKind::Text,
+        "DescriptionRow1",
+        [59.0, 391.0, 261.0, 411.0],
+    ),
+    (
+        0,
+        NewKind::Text,
+        "QuantityRow1",
+        [259.0, 391.0, 361.0, 411.0],
+    ),
+    (0, NewKind::Text, "PriceRow1", [359.0, 391.0, 461.0, 411.0]),
+    (
+        0,
+        NewKind::Text,
+        "DescriptionRow2",
+        [59.0, 409.0, 261.0, 429.0],
+    ),
+    (
+        0,
+        NewKind::Text,
+        "QuantityRow2",
+        [259.0, 409.0, 361.0, 429.0],
+    ),
+    (0, NewKind::Text, "PriceRow2", [359.0, 409.0, 461.0, 429.0]),
+    (
+        0,
+        NewKind::Text,
+        "DescriptionRow3",
+        [59.0, 427.0, 261.0, 447.0],
+    ),
+    (
+        0,
+        NewKind::Text,
+        "QuantityRow3",
+        [259.0, 427.0, 361.0, 447.0],
+    ),
+    (0, NewKind::Text, "PriceRow3", [359.0, 427.0, 461.0, 447.0]),
+    (
+        0,
+        NewKind::Signature,
+        "Signature of applicant",
+        [58.0, 468.0, 252.0, 494.0],
+    ),
+    (0, NewKind::Date, "Date", [298.0, 468.0, 452.0, 494.0]),
+    (0, NewKind::Text, "Occupation", [108.0, 522.0, 210.0, 547.0]),
+    (0, NewKind::Text, "Comments", [58.0, 620.0, 452.0, 694.0]),
+];
+
+/// A flat form, with no fields, for Find fields (section 6.15). Page 1 asks for a field in
+/// each way a form does: labels before lines (`Name`, `Date`), a run of underscores, a label
+/// on its line, boxes with their labels in them, a row of boxes for a comb, squares and a
+/// box glyph for checkboxes, circles for radio buttons, a table with a heading row, lines
+/// with captions under them, a dot leader and a box for comments, under a heading with a
+/// rule ([`FLAT_FORM_FIELDS`]). Page 2 asks for none: a heading with a rule, a table ruled
+/// above and below its heading row and under its last, a table of contents' leader and
+/// prose.
+pub fn flat_form_document() -> Result<PdfDocument> {
+    let mut doc = PdfDocument::new();
+    let font = |doc: &mut PdfDocument, base: &str, encoding: bool| -> Result<PdfObject> {
+        let enc = if encoding {
+            " /Encoding /WinAnsiEncoding"
+        } else {
+            ""
+        };
+        let f = doc.new_object_from_str(&format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /{base}{enc} >>"
+        ))?;
+        Ok(doc.add_object(&f)?)
+    };
+    let helv = font(&mut doc, "Helvetica", true)?;
+    let bold = font(&mut doc, "Helvetica-Bold", true)?;
+    let zadb = font(&mut doc, "ZapfDingbats", false)?;
+
+    let text = |font: &str, size: f64, x: f64, y: f64, s: &str| {
+        format!("BT /{font} {size} Tf {x} {y} Td ({s}) Tj ET\n")
+    };
+    let line = |x0: f64, y0: f64, x1: f64, y1: f64| format!("{x0} {y0} m {x1} {y1} l S\n");
+    let circle = |cx: f64, cy: f64, r: f64| {
+        let k = 0.5523 * r;
+        format!(
+            "{} {cy} m {} {} {} {} {cx} {} c {} {} {} {} {} {cy} c {} {} {} {} {cx} {} c {} {} {} {} {} {cy} c h S\n",
+            cx + r,
+            cx + r,
+            cy + k,
+            cx + k,
+            cy + r,
+            cy + r,
+            cx - k,
+            cy + r,
+            cx - r,
+            cy + k,
+            cx - r,
+            cx - r,
+            cy - k,
+            cx - k,
+            cy - r,
+            cy - r,
+            cx + k,
+            cy - r,
+            cx + r,
+            cy - k,
+            cx + r,
+        )
+    };
+
+    let mut one = String::from("0 G 0.75 w\n");
+    one += &text("F2", 16.0, 50.0, 750.0, "Application form");
+    one += "1 w\n";
+    one += &line(50.0, 740.0, 562.0, 740.0);
+    one += "0.75 w\n";
+    one += &text("F1", 10.0, 60.0, 700.0, "Name:");
+    one += &line(95.0, 698.0, 300.0, 698.0);
+    one += &text("F1", 10.0, 320.0, 700.0, "Date:");
+    one += &line(350.0, 698.0, 450.0, 698.0);
+    one += &text(
+        "F1",
+        10.0,
+        60.0,
+        670.0,
+        "Address: ______________________________",
+    );
+    one += &text("F1", 10.0, 62.0, 640.0, "City");
+    one += &line(60.0, 638.0, 300.0, 638.0);
+    one += "60 560 240 40 re S 300 560 150 40 re S\n";
+    one += &text(
+        "F1",
+        7.0,
+        63.0,
+        590.0,
+        "1 Full legal name \\(as on your passport\\)",
+    );
+    one += &text("F1", 7.0, 303.0, 590.0, "Phone");
+    one += &text("F1", 10.0, 60.0, 530.0, "Postal code");
+    for i in 0..6 {
+        one += &format!("{} 525 14 18 re S\n", 130 + 14 * i);
+    }
+    one += "60 490 10 10 re S 160 490 10 10 re S\n";
+    one += &text("F1", 10.0, 75.0, 491.0, "Employed");
+    one += &text("F1", 10.0, 175.0, 491.0, "Student");
+    one += &text("F3", 10.0, 260.0, 491.0, "o");
+    one += &text("F1", 10.0, 275.0, 491.0, "Retired");
+    one += &text("F1", 10.0, 60.0, 460.0, "Contact by:");
+    for (x, label) in [(140.0, "Email"), (210.0, "Phone"), (280.0, "Post")] {
+        one += &circle(x, 463.0, 5.0);
+        one += &text("F1", 10.0, x + 10.0, 460.0, label);
+    }
+    for y in [420.0, 400.0, 382.0, 364.0, 346.0] {
+        one += &line(60.0, y, 460.0, y);
+    }
+    for x in [60.0, 260.0, 360.0, 460.0] {
+        one += &line(x, 346.0, x, 420.0);
+    }
+    one += &text("F2", 10.0, 63.0, 406.0, "Description");
+    one += &text("F2", 10.0, 263.0, 406.0, "Quantity");
+    one += &text("F2", 10.0, 363.0, 406.0, "Price");
+    one += &line(60.0, 300.0, 250.0, 300.0);
+    one += &line(300.0, 300.0, 450.0, 300.0);
+    one += &text("F1", 8.0, 60.0, 290.0, "Signature of applicant");
+    one += &text("F1", 8.0, 300.0, 290.0, "Date");
+    one += &text(
+        "F1",
+        10.0,
+        60.0,
+        250.0,
+        "Occupation ..............................",
+    );
+    one += &text(
+        "F1",
+        10.0,
+        60.0,
+        200.0,
+        "I declare that the information I have given is true and complete.",
+    );
+    one += &text(
+        "F1",
+        10.0,
+        60.0,
+        186.0,
+        "Send the form to the office named on its first page.",
+    );
+    one += "60 100 390 70 re S\n";
+    one += &text("F1", 8.0, 63.0, 160.0, "Comments");
+
+    let mut two = String::from("0 G\n");
+    two += &text("F2", 14.0, 50.0, 750.0, "Price list");
+    two += "1 w\n";
+    two += &line(50.0, 740.0, 562.0, 740.0);
+    two += "0.5 w\n";
+    two += &line(60.0, 650.0, 400.0, 650.0);
+    two += &text("F2", 10.0, 60.0, 636.0, "Item");
+    two += &text("F2", 10.0, 200.0, 636.0, "Quantity");
+    two += &text("F2", 10.0, 320.0, 636.0, "Price");
+    two += &line(60.0, 630.0, 400.0, 630.0);
+    for (i, (item, qty, price)) in [
+        ("Apples", "3", "1.20"),
+        ("Pears", "5", "2.10"),
+        ("Plums", "12", "3.40"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 615.0 - 15.0 * i as f64;
+        two += &text("F1", 10.0, 60.0, y, item);
+        two += &text("F1", 10.0, 200.0, y, qty);
+        two += &text("F1", 10.0, 320.0, y, price);
+    }
+    two += &line(60.0, 576.0, 400.0, 576.0);
+    two += &text(
+        "F1",
+        10.0,
+        60.0,
+        520.0,
+        "Introduction ........................................ 3",
+    );
+    two += &text(
+        "F1",
+        10.0,
+        60.0,
+        490.0,
+        "Prices hold until the end of the month and include taxes.",
+    );
+
+    for content in [one, two] {
+        let stream =
+            doc.add_stream(&Buffer::from_copied_bytes(content.as_bytes())?, None, false)?;
+        let mut fonts = doc.new_dict()?;
+        fonts.dict_put("F1", helv.clone())?;
+        fonts.dict_put("F2", bold.clone())?;
+        fonts.dict_put("F3", zadb.clone())?;
+        let mut resources = doc.new_dict()?;
+        resources.dict_put("Font", fonts)?;
+        let mut page = doc.new_dict()?;
+        page.dict_put("Type", PdfObject::new_name("Page")?)?;
+        page.dict_put(
+            "MediaBox",
+            objects::rect_array(&doc, Rect::new(0.0, 0.0, 612.0, 792.0))?,
+        )?;
+        page.dict_put("Resources", resources)?;
+        page.dict_put("Contents", stream)?;
+        let page = doc.add_object(&page)?;
+        doc.insert_page(doc.page_count()?, &page)?;
+    }
     Ok(doc)
 }
 

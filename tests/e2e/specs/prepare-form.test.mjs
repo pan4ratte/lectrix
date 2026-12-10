@@ -4,11 +4,15 @@
 // in its properties, one deleted and the deletion undone, one duplicated on every page;
 // Done, and the fields fill in; the saved file has them as made. A number format and a
 // product picked in the properties (ADR 0041): the product follows what is filled in.
+// A form without fields (ADR 0042): Prepare form finds its fields by itself, Undo takes
+// them away, Find fields finds them again.
 
 import assert from 'node:assert/strict';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { launch, statusText, waitForDocument } from '../lib/app.mjs';
+import { launch, OUT, statusText, waitForDocument } from '../lib/app.mjs';
 import { cli, sample } from '../lib/pdfcli.mjs';
 
 /** Picks `label` from the properties' dropdown named `name`. */
@@ -226,4 +230,55 @@ test('a number format and a product are set in the properties, and work when fil
 		.map((line) => JSON.parse(line))
 		.find((l) => 'calculationOrder' in l);
 	assert.deepEqual(order?.calculationOrder, ['Total']);
+});
+
+test('Prepare form finds the fields of a form without them, and Undo takes them away', async () => {
+	mkdirSync(OUT, { recursive: true });
+	const path = join(OUT, 'prepare-flat.pdf');
+	rmSync(path, { force: true });
+	cli('forms', 'gen-flat', path);
+	const { browser, stop } = await launch([path]);
+	const count = () => browser.execute(() => document.querySelectorAll('[data-fields-list] [role=option]').length);
+	const notices = () =>
+		browser.execute(() => [...document.querySelectorAll('[role="status"]')].map((n) => n.textContent.trim()).join('\n'));
+	try {
+		await waitForDocument(browser);
+		await (await browser.$('button=Document')).click();
+		await (await browser.$('div*=Prepare form')).click();
+		await (await browser.$('[data-prepare-bar]')).waitForDisplayed({ timeoutMsg: 'the Prepare form bar did not show' });
+
+		// Opened without fields, Prepare form looks for them by itself and adds them.
+		await browser.waitUntil(async () => (await count()) === 26, {
+			timeout: 15000,
+			timeoutMsg: 'Prepare form did not find the sample form’s 26 fields'
+		});
+		await browser.waitUntil(async () => /Lectrix found 26 fields and added them to the form/.test(await notices()), {
+			timeoutMsg: 'no notice said what was found'
+		});
+		const names = await listed(browser);
+		for (const name of ['Name', 'Date', 'Date2', 'Postal code', 'Employed', 'Contact by', 'DescriptionRow1', 'Comments'])
+			assert.ok(names.includes(name), `${name} was not found (found ${JSON.stringify(names)})`);
+
+		// One undo takes them all away; Find fields finds them again.
+		await browser.keys(['Control', 'z']);
+		await browser.waitUntil(async () => (await count()) === 0, { timeoutMsg: 'Undo did not take the found fields away' });
+		await (await browser.$('[data-prepare-find]')).click();
+		await browser.waitUntil(async () => (await count()) === 26, {
+			timeout: 15000,
+			timeoutMsg: 'Find fields did not find the fields again'
+		});
+
+		await browser.keys(['Control', 's']);
+		await browser.waitUntil(async () => /All changes saved/.test(await statusText(browser)), {
+			timeoutMsg: 'the document was not saved'
+		});
+	} finally {
+		await stop();
+	}
+
+	const widgets = design(path);
+	assert.equal(widgets.length, 26, 'the saved file has the 26 fields');
+	const radios = widgets.filter((w) => w.kind === 'radio' && w.name === 'Contact by');
+	assert.deepEqual(radios.map((w) => w.export), ['Email', 'Phone', 'Post'], 'one radio group, valued by its labels');
+	assert.equal(widgets.find((w) => w.name === 'Full legal name')?.tooltip, '1 Full legal name (as on your passport)');
 });

@@ -99,6 +99,9 @@ export type { FieldKind } from './generated/FieldKind';
 export type { FieldProps } from './generated/FieldProps';
 export type { FormDesign } from './generated/FormDesign';
 import type { FormDesign } from './generated/FormDesign';
+export type { FoundField } from './generated/FoundField';
+export type { FoundFields } from './generated/FoundFields';
+import type { FoundFields } from './generated/FoundFields';
 export type { FormEditInput } from './generated/FormEditInput';
 export type { FormFont } from './generated/FormFont';
 export type { NewFieldInput } from './generated/NewFieldInput';
@@ -508,6 +511,10 @@ export const getPageText = (id: number, page: number) =>
 
 /** Every widget of the form with its properties, as Prepare form shows them (ADR 0040). */
 export const getFormDesign = (id: number) => invoke<FormDesign>('get_form_design', { id });
+/** Find fields (section 6.15): the fields proposed for pages `start .. start + count` (at
+ * most 16), none where the form has one. */
+export const findFormFields = (id: number, start: number, count: number) =>
+	invoke<FoundFields>('find_form_fields', { id, start, count });
 
 /** What each page asks of a presentation: its transition and how long it shows. */
 export const getPagePresentation = (id: number) => invoke<PagePresentation[]>('get_page_presentation', { id });

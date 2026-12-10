@@ -1667,6 +1667,28 @@ pub fn get_form_design(
     Ok(crate::forms::FormDesign::new(design, revision))
 }
 
+/// The most pages one call of `find_form_fields` looks at.
+const MAX_FIND_CHUNK: u32 = 16;
+
+/// Find fields (section 6.15): the fields proposed for pages `start .. start + count` of
+/// document `id` (at most 16 per call, so the frontend shows progress and can stop), none
+/// where its form has a field.
+#[tauri::command(async)]
+pub fn find_form_fields(
+    state: State<'_, AppState>,
+    id: u32,
+    start: u32,
+    count: u32,
+) -> Result<crate::forms::FoundFields, AppError> {
+    let start = start as usize;
+    let end = start + count.min(MAX_FIND_CHUNK) as usize;
+    let (found, revision) = state.documents.session(id)?.find_fields(start..end)?;
+    Ok(crate::forms::FoundFields {
+        revision,
+        fields: found.into_iter().map(Into::into).collect(),
+    })
+}
+
 /// What each page of document `id` asks of a presentation: its transition and how long
 /// it shows (section 6.1).
 #[tauri::command(async)]

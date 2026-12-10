@@ -60,6 +60,28 @@ export function notifyNoFieldsToPaste() {
 	});
 }
 
+/** Says what Find fields found: how many fields on how many pages, to check, with Undo
+ * taking them all away. */
+export function notifyFieldsFound(fields: number, pages: number, undo: () => void) {
+	const many = fields === 1 ? '1 field' : `${fields.toLocaleString()} fields`;
+	const where = pages === 1 ? '' : ` on ${pages.toLocaleString()} pages`;
+	app.notify({
+		kind: 'info',
+		message: `Lectrix found ${many}${where} and added ${fields === 1 ? 'it' : 'them'} to the form.`,
+		suggestion: 'Check their names and places; Undo takes them all away.',
+		action: { label: 'Undo', run: undo }
+	});
+}
+
+/** Says that Find fields found none. */
+export function notifyNoFieldsFound() {
+	app.notify({
+		kind: 'info',
+		message: 'Lectrix found no fields to add.',
+		suggestion: 'Fields are found from lines, boxes and their labels; a scanned page has none until its text is recognized. Add fields with the tools in the bar.'
+	});
+}
+
 /** Says that filling in took the form's XFA version out. */
 export function notifyXfaRemoved() {
 	app.notify({

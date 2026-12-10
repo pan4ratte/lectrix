@@ -258,8 +258,9 @@
 		return () => cancelAnimationFrame(frame);
 	}
 
-	async function commitName(w: DesignWidget) {
-		if (prepare.naming !== widgetKey(w)) return;
+	/** `w` is null when the box loses the focus as it closes (Enter, then the page focused). */
+	async function commitName(w: DesignWidget | null) {
+		if (!w || prepare.naming !== widgetKey(w)) return;
 		prepare.naming = null;
 		const name = nameText.trim();
 		if (name && name !== w.name) await prepare.setProps([{ kind: 'name', value: name }], [w]);

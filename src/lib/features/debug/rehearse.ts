@@ -9,7 +9,14 @@ import { showUpdated } from '#lib/features/changelog/announce.ts';
 import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/changelog/changelog.ts';
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
-import { notifyFillRefused, notifyFormChangeRefused, notifyNoFieldsToPaste, notifyXfaRemoved } from '#lib/features/forms/actions.ts';
+import {
+	notifyFieldsFound,
+	notifyFillRefused,
+	notifyFormChangeRefused,
+	notifyNoFieldsFound,
+	notifyNoFieldsToPaste,
+	notifyXfaRemoved
+} from '#lib/features/forms/actions.ts';
 import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
@@ -161,9 +168,14 @@ export function rehearsePagesDeleted() {
 }
 
 /** The notifications of forms (section 6.15): the XFA version taken out, filling or
- * changing fields refused by the document's permissions, and characters no font can write. */
-export function rehearseForms(what: 'xfaRemoved' | 'refused' | 'changeRefused' | 'noFieldsToPaste' | 'unwritable') {
+ * changing fields refused by the document's permissions, fields found or none, and
+ * characters no font can write. Found fields' Undo does nothing here. */
+export function rehearseForms(
+	what: 'xfaRemoved' | 'refused' | 'changeRefused' | 'noFieldsToPaste' | 'found' | 'noneFound' | 'unwritable'
+) {
 	if (what === 'xfaRemoved') notifyXfaRemoved();
+	else if (what === 'found') notifyFieldsFound(26, 2, () => {});
+	else if (what === 'noneFound') notifyNoFieldsFound();
 	else if (what === 'refused') notifyFillRefused();
 	else if (what === 'changeRefused') notifyFormChangeRefused();
 	else if (what === 'noFieldsToPaste') notifyNoFieldsToPaste();

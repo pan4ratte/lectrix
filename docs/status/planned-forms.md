@@ -5,11 +5,11 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 Planned 2026-12-03. Filling in forms and creating and editing their fields, to Acrobat's
 bar where an open-source approach can reach it, in seven jobs. **Jobs 1 (filling in,
 2026-12-03, af04177), 2 (JavaScript, 2026-12-04, e4c71e7), 3 (Prepare form, 2026-12-09,
-b40f208) and 4 (Format, Validate and Calculate, 2026-12-10) are built; job 5 (finding
-fields automatically) is next.** What is built is
+b40f208), 4 (Format, Validate and Calculate, 2026-12-10, ca7a3b0) and 5 (finding fields
+automatically, 2026-12-10) are built; job 6 (form data and the flattened copy) is next.** What is built is
 described by AGENTS.md section 5.5 (the form rules), [docs/spec/forms.md](../spec/forms.md)
 (section 6.15), ADR 0038 (who draws appearances), ADR 0039 (scripts), ADR 0040 (Prepare
-form), ADR 0041 (formats and calculations) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
+form), ADR 0041 (formats and calculations), ADR 0042 (finding fields) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
 [forms.md](forms.md).
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -120,6 +120,22 @@ action in a form made in Lectrix is kept for the apps its readers use), and dyna
   calculate`, the calculations part of the interop `forms` suite, the second test in
   `tests/e2e/specs/prepare-form.test.mjs`.
 
+## What job 5 left to build on
+
+- **pdf-core:** `forms/find.rs` (`find_fields` over a display list of a page's own content,
+  `Part::PageOnly` in `render.rs`; `Found`; the lines, cells, circles and box glyphs a page
+  draws and its phrases, which a later job, Fill & Sign or OCR, can reuse to place text on
+  a form without fields); `clean_name` (a label made a field name); `FormEdit::AddFound`;
+  `Session::find_fields`; `testgen::flat_form_document` with `FLAT_FORM_FIELDS`.
+- **IPC and app:** `find_form_fields` (pages in chunks), `FoundField`, `FoundFields`,
+  `FormEditInput::AddFound`.
+- **Frontend:** `PrepareMode.find` and `finding` (the run by itself on a form without
+  fields, progress, Stop), the bar's **Find fields**, `notifyFieldsFound`,
+  `notifyNoFieldsFound`.
+- **Tests:** `crates/pdf-core/tests/form_find.rs` (all and only the sample's fields, one
+  undo step, found again nowhere), `pdf-cli forms find` and `forms gen-flat`, the third
+  test in `tests/e2e/specs/prepare-form.test.mjs`.
+
 ## Form rules for the jobs to come
 
 The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "Forms"
@@ -181,13 +197,24 @@ The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "
    `script::text_format` (`call_args`), which reads `AFNumber_…` and `AFDate_…` now; the
    date picker and number key filter then follow formats made here with no more work.
 
-5. **Finding fields automatically** (next; Acrobat's form field recognition): fields proposed
-   from a page's vector content and text (underscore runs and lines with a label before
-   them, boxes, comb cells, small squares as checkboxes), named from the nearest label,
-   shown for review, made in one undo step. Scans wait for OCR. Heuristic: measured on the
-   corpus's flat forms against Acrobat's result on the same files.
+5. **Built 2026-12-10. Finding fields automatically** (Acrobat's form field recognition):
+   text, date and signature fields on labelled lines, boxes and blank table cells, combs,
+   checkboxes on squares and box characters, radio groups on circles, named after their
+   labels, made in one undo step. ADR 0042. The user decided (2026-12-10) that it runs by
+   itself when Prepare form starts on a document without fields, as in Acrobat, and again
+   from the bar's **Find fields**; that Lectrix measures it on sample forms it makes
+   (`pdf-cli forms gen-flat`: all 26 fields, nothing more), and that the user adds real
+   forms without fields, with Acrobat's results on them, later. The local corpus's
+   documents without forms (about 8,000 pages) give no field on most files and a few on
+   three (a title page's signature lines, a magazine picture, an atlas's maps). Scans wait
+   for OCR. The plan as it was: fields proposed from a page's vector content and text
+   (underscore runs and lines with a label before them, boxes, comb cells, small squares as
+   checkboxes), named from the nearest label, shown for review, made in one undo step.
+   Heuristic: measured on the corpus's flat forms against Acrobat's result on the same
+   files.
 
-6. **Form data and the flattened copy.**
+6. **Form data and the flattened copy** (next).
+
    - File > Export > Form data (FDF, XFDF) and File > Import form data…, as Acrobat's.
      Whether MuPDF reads or writes FDF is to be checked in its headers; XFDF needs an XML
      parser (`quick-xml`, MIT, the candidate: a dependency to name to the user). Imported

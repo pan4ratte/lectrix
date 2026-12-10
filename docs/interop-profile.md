@@ -83,7 +83,7 @@ reports as fixable is what repair fixes, so a second repair finds nothing to do
 ## Forms
 
 AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039, Prepare form ADR 0040,
-formats and calculations ADR 0041; the feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
+formats and calculations ADR 0041, finding fields ADR 0042; the feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
 
 1. **Filling changes only the value:** a text field's `/V` (a PDF text string; line breaks
    written as `\r`, as Acrobat writes them, in multiline fields, spaces in others), a
@@ -169,13 +169,18 @@ formats and calculations ADR 0041; the feature is section 6.15, the jobs still t
     format. When scripts run, Lectrix's corrections of MuPDF's `AF…` functions make them
     behave as Acrobat's (all separator styles, red negatives, decimal commas, masks), unless
     the document defines the function itself.
+13. **Fields found** (Find fields) are made by the same code as fields made by hand (rule
+    10), as one journal step, then given what was found as rule 11 changes it: `/TU` the
+    label, `/MaxLen` with the comb flag, the multiline flag, a radio button's state named
+    after its label. Nothing on the page is changed, and fields already there are left as
+    they are.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
 `xfa.rs`, `script.rs`; Tab order in `read.rs`; Prepare form in `create.rs`, `edit.rs`,
-`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`),
+`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`; finding fields in `find.rs`),
 `ffi/scripts.c` and `fonts/sfnt.rs` (the TrueType subsetter);
 tested in `crates/pdf-core/tests/forms.rs`, `form_scripts.rs`, `form_design.rs` and
-`form_formats.rs`
+`form_formats.rs` and `form_find.rs`
 (`qpdf --check` on every output; a fill writes only the keys above; formatted and
 calculated values drawn by Lectrix) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
 through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field

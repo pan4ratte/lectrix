@@ -226,6 +226,7 @@ impl From<CoreXfa> for XfaForm {
 use pdf_core::forms::create as core_create;
 use pdf_core::forms::design as dsg;
 use pdf_core::forms::edit as core_edit;
+use pdf_core::forms::find as core_find;
 use pdf_core::forms::format as fmt;
 
 use crate::annotations::parse_hex;
@@ -1042,6 +1043,85 @@ impl From<NewFieldKind> for core_create::NewKind {
     }
 }
 
+impl From<core_create::NewKind> for NewFieldKind {
+    fn from(k: core_create::NewKind) -> Self {
+        match k {
+            core_create::NewKind::Text => NewFieldKind::Text,
+            core_create::NewKind::Date => NewFieldKind::Date,
+            core_create::NewKind::Checkbox => NewFieldKind::Checkbox,
+            core_create::NewKind::Radio => NewFieldKind::Radio,
+            core_create::NewKind::Combo => NewFieldKind::Combo,
+            core_create::NewKind::List => NewFieldKind::List,
+            core_create::NewKind::Button => NewFieldKind::Button,
+            core_create::NewKind::Signature => NewFieldKind::Signature,
+        }
+    }
+}
+
+/// A field Find fields proposes, sent back as it came to be made (`addFound`).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FoundField {
+    pub page: u32,
+    pub kind: NewFieldKind,
+    /// `[x0, y0, x1, y1]` in page points (view space at zoom 1).
+    pub rect: [f64; 4],
+    /// From its label; null: the kind's next name.
+    pub name: Option<String>,
+    /// Its label as the page has it; empty: none.
+    pub tooltip: String,
+    /// A comb field's number of boxes.
+    pub comb: Option<u32>,
+    pub multiline: bool,
+    /// Radio buttons with the same number on a page make one group.
+    pub group: Option<u32>,
+    /// A radio button's value when on.
+    pub choice: Option<String>,
+}
+
+impl From<core_find::Found> for FoundField {
+    fn from(f: core_find::Found) -> Self {
+        FoundField {
+            page: u32::try_from(f.page).unwrap_or(u32::MAX),
+            kind: f.kind.into(),
+            rect: f.rect,
+            name: f.name,
+            tooltip: f.tooltip,
+            comb: f.comb,
+            multiline: f.multiline,
+            group: f.group,
+            choice: f.choice,
+        }
+    }
+}
+
+impl From<FoundField> for core_find::Found {
+    fn from(f: FoundField) -> Self {
+        core_find::Found {
+            page: f.page as usize,
+            kind: f.kind.into(),
+            rect: f.rect,
+            name: f.name,
+            tooltip: f.tooltip,
+            comb: f.comb,
+            multiline: f.multiline,
+            group: f.group,
+            choice: f.choice,
+        }
+    }
+}
+
+/// The fields Find fields proposes for some pages, at `revision`.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FoundFields {
+    #[ts(type = "number")]
+    pub revision: u64,
+    pub fields: Vec<FoundField>,
+}
+
 /// A widget, by page and id.
 #[derive(Debug, Clone, Copy, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1192,6 +1272,10 @@ pub enum FormEditInput {
     AddFields {
         fields: Vec<NewFieldInput>,
     },
+    /// The fields Find fields proposed, made in one undo step.
+    AddFound {
+        fields: Vec<FoundField>,
+    },
     SetRects {
         rects: Vec<WidgetRect>,
         change: RectChange,
@@ -1241,6 +1325,9 @@ impl FormEditInput {
                     })
                     .collect::<Result<_, AppError>>()?,
             ),
+            FormEditInput::AddFound { fields } => {
+                E::AddFound(fields.into_iter().map(Into::into).collect())
+            }
             FormEditInput::SetRects { rects, change } => E::SetRects {
                 rects: rects
                     .into_iter()

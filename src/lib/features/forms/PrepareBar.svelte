@@ -22,6 +22,7 @@
 		MousePointer2,
 		RectangleHorizontal,
 		Scaling,
+		ScanSearch,
 		Signature,
 		SquareCheck,
 		SquareChevronDown,
@@ -136,6 +137,25 @@
 			</button>
 		{/each}
 	</span>
+	{@render rule()}
+	{#if prepare.finding}
+		<span class="flex items-center gap-1 px-1 tabular-nums" role="status" data-prepare-finding>
+			Finding fields… {prepare.finding.done.toLocaleString()} of {prepare.finding.total.toLocaleString()} pages
+		</span>
+		<button type="button" class="button h-[28px]" onclick={() => prepare.stopFinding()}>Stop</button>
+	{:else}
+		<button
+			type="button"
+			class="bar-button"
+			aria-label="Find fields"
+			data-tip="Find the fields the pages’ lines, boxes and labels ask for, and add them"
+			aria-disabled={!prepare.editable}
+			onclick={() => void prepare.find()}
+			data-prepare-find
+		>
+			<ScanSearch size={16} aria-hidden="true" />Find fields
+		</button>
+	{/if}
 	{@render rule()}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger class="bar-button" disabled={!usable} aria-label="Align fields" data-tip="Align the fields picked on the first picked">

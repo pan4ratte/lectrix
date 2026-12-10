@@ -445,6 +445,19 @@ enum FormsAction {
     /// Print every widget as Prepare form shows it, as JSON lines: page (1-based), widget
     /// id, kind, full name, rectangle, and its properties.
     Design { input: PathBuf },
+    /// Find fields as Prepare form does: print the fields proposed as JSON lines (page
+    /// 1-based, kind, name, rectangle in view space, tooltip, comb, multiline, group,
+    /// choice) and a count per page, with the time taken; with OUT, make them in one
+    /// journal step and save incrementally.
+    Find {
+        input: PathBuf,
+        out: Option<PathBuf>,
+        /// Pages to look at (1-based), e.g. `1-3,7`; all by default.
+        #[arg(long)]
+        pages: Option<String>,
+    },
+    /// Generate the sample flat form for Find fields (`testgen::flat_form_document`).
+    GenFlat { out: PathBuf },
     /// Delete fields by name (every widget of each), as Prepare form does.
     Delete {
         input: PathBuf,
@@ -2287,6 +2300,16 @@ fn forms_command(action: FormsAction) -> Result<()> {
     use pdf_core::forms::{FieldKind, FieldValue, FormField, page_fields};
     match action {
         FormsAction::Add { input, out, fields } => add_fields(&input, &out, &fields)?,
+        FormsAction::Find { input, out, pages } => {
+            find_fields(&input, out.as_deref(), pages.as_deref())?
+        }
+        FormsAction::GenFlat { out } => {
+            save::save_atomic(&testgen::flat_form_document()?, SaveKind::Full, None, &out)?;
+            println!("wrote {}", out.display());
+            for (page, kind, name, _) in testgen::FLAT_FORM_FIELDS {
+                println!("  page {}: {kind:?} {name}", page + 1);
+            }
+        }
         FormsAction::Design { input } => {
             let doc = open(&input)?;
             let design = pdf_core::forms::design::form_design(&doc)?;
@@ -2756,6 +2779,70 @@ fn add_fields(input: &Path, out: &Path, specs: &[String]) -> Result<()> {
     result?;
     println!("wrote {}", out.display());
     Ok(())
+}
+
+fn find_fields(input: &Path, out: Option<&Path>, pages: Option<&str>) -> Result<()> {
+    use pdf_core::forms::edit::FormEdit;
+    if out.is_some_and(|o| same_file(input, o)) {
+        return Err(Error::InvalidArgument(
+            "write to a new file; pdf-cli never modifies its input".into(),
+        ));
+    }
+    let count = usize::try_from(open(input)?.page_count()?).unwrap_or(0);
+    let (session, _) = Session::open(input, None)?;
+    let result = (|| {
+        let wanted: Vec<usize> = match pages {
+            Some(spec) => parse_page_list(spec, count)?,
+            None => (0..count).collect(),
+        };
+        let started = std::time::Instant::now();
+        let mut found = Vec::new();
+        for page in wanted {
+            found.extend(session.find_fields(page..page + 1)?.0);
+        }
+        let took = started.elapsed();
+        for f in &found {
+            let line = serde_json::json!({
+                "page": f.page + 1,
+                "kind": format!("{:?}", f.kind).to_lowercase(),
+                "name": f.name,
+                "rect": f.rect.map(|v| (v * 10.0).round() / 10.0),
+                "tooltip": f.tooltip,
+                "comb": f.comb,
+                "multiline": f.multiline,
+                "group": f.group,
+                "choice": f.choice,
+            });
+            println!("{line}");
+        }
+        let mut per_page: std::collections::BTreeMap<usize, usize> = Default::default();
+        for f in &found {
+            *per_page.entry(f.page + 1).or_default() += 1;
+        }
+        println!(
+            "found {} fields ({}) in {} ms",
+            found.len(),
+            per_page
+                .iter()
+                .map(|(p, n)| format!("page {p}: {n}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            took.as_millis()
+        );
+        if let Some(out) = out {
+            if found.is_empty() {
+                return Err(Error::InvalidArgument("no fields found to make".into()));
+            }
+            session.apply(Operation::EditForm {
+                edit: FormEdit::AddFound(found),
+            })?;
+            session.save(SaveKind::Incremental, Some(out.to_path_buf()))?;
+            println!("wrote {}", out.display());
+        }
+        Ok(())
+    })();
+    session.close();
+    result
 }
 
 /// The page and object number of the push button named `name`.

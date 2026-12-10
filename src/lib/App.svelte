@@ -165,9 +165,11 @@
 		}
 		if (event.key === 'Escape' && !inInput && tab?.prepare) {
 			if (event.target instanceof Element && event.target.closest('[role=menu], [role=dialog], [role=alertdialog]')) return;
-			// One step back at a time: the field tool, the fields picked, then back to filling in.
+			// One step back at a time: Find fields at work, the field tool, the fields picked,
+			// then back to filling in.
 			const prepare = tab.prepare;
-			if (prepare.tool !== 'select') prepare.tool = 'select';
+			if (prepare.finding) prepare.stopFinding();
+			else if (prepare.tool !== 'select') prepare.tool = 'select';
 			else if (prepare.selected.length) prepare.select([]);
 			else leavePrepare(tab);
 			return;

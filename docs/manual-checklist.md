@@ -567,6 +567,15 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       there lists every field with the same names, kinds and properties; each fills in, the
       button goes to its page, and Acrobat closes the file without asking to save. Edge,
       Firefox and Foxit fill them in too.
+- [ ] Find fields: `pdf-cli forms gen-flat flat.pdf`, then **Prepare form** on it: the bar
+      shows "Finding fields…" and a notice says 26 fields were added; each sits on
+      its line, box or cell, named after its label (the table’s cells DescriptionRow1…, the
+      radio group Contact by with Email, Phone and Post), and page 2 has none. Undo takes
+      them all away; **Find fields** finds them again; Stop (or Esc) while it looks adds
+      nothing. On a document of prose, **Find fields** says it found none (**Debug >
+      Notifications > Fields found** and **No fields found** show both notices). Save and
+      open in Acrobat: the found fields fill in there. Then, on a real form without fields
+      (a printed form saved as PDF from Word), compare with Acrobat's **Prepare Form**.
 - [ ] Open a form made in Acrobat, move one of its checkboxes and change a text field's font
       size: saved, Acrobat shows everything else as it was.
 - [ ] A document whose security forbids changes: the bar says so, with Unlock, and a field

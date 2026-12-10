@@ -14,6 +14,7 @@ pub mod create;
 pub mod design;
 pub mod edit;
 pub mod fill;
+pub mod find;
 pub mod format;
 pub mod read;
 pub mod script;

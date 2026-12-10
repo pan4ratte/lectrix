@@ -7,6 +7,7 @@
 
 import {
 	copyFormFields,
+	findFormFields,
 	getFormDesign,
 	pasteFormFields,
 	toAppError,
@@ -14,6 +15,7 @@ import {
 	type FieldEditInput,
 	type FormDesign,
 	type FormEditInput,
+	type FoundField,
 	type NewFieldInput,
 	type RectChange,
 	type TabOrder
@@ -21,11 +23,20 @@ import {
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-import { notifyFormChangeRefused, notifyNoFieldsToPaste, toldXfaRemoved } from './actions.ts';
+import { notifyFieldsFound, notifyFormChangeRefused, notifyNoFieldsFound, notifyNoFieldsToPaste, toldXfaRemoved } from './actions.ts';
 import { clamp, copyFields, gridBoxes, newKindOf, pastedFields, widgetKey, type Box, type PrepareTool } from './prepare.ts';
 
 /** How far a pasted field lies from where it was copied on the same page, in points. */
 const PASTE_OFFSET = 12;
+/** Pages Find fields looks at per call, so that its progress shows and it can stop. */
+const FIND_CHUNK = 4;
+
+/** Find fields at work: pages looked at of all, and whether it was asked to stop. */
+export interface Finding {
+	done: number;
+	total: number;
+	stopped: boolean;
+}
 
 export class PrepareState {
 	readonly tab: DocTab;
@@ -49,6 +60,10 @@ export class PrepareState {
 	dialog = $state<'duplicate' | 'copies' | null>(null);
 	/** Counts the requests to put the focus in the field's properties (a double-click). */
 	propertiesFocus = $state(0);
+	/** Find fields at work, or null. */
+	finding = $state.raw<Finding | null>(null);
+	/** Find fields ran by itself for a form without fields; it does once a mode. */
+	private foundOnOpen = false;
 
 	widgets = $derived(this.design?.widgets ?? []);
 	byKey = $derived(new Map(this.widgets.map((w) => [widgetKey(w), w])));
@@ -91,6 +106,11 @@ export class PrepareState {
 				// of the revision the document has now, not when its number is the highest.)
 				if (this.tab.prepare !== this || design.revision !== this.tab.state.revision) return;
 				this.design = design;
+				// A document without fields: its fields are looked for at once, as Acrobat does.
+				if (!this.foundOnOpen) {
+					this.foundOnOpen = true;
+					if (!design.widgets.length && this.editable && !this.tab.readOnly) void this.find(true);
+				}
 				const keys = new Set(design.widgets.map(widgetKey));
 				if (this.selected.some((k) => !keys.has(k))) this.selected = this.selected.filter((k) => keys.has(k));
 				if (this.naming && !keys.has(this.naming)) this.naming = null;
@@ -182,6 +202,47 @@ export class PrepareState {
 			if (name && made.length === 1) this.naming = made[0]!;
 		}
 		return made;
+	}
+
+	/** Find fields: looks at every page for the fields its lines, boxes and labels ask for,
+	 * and makes them as one undo step. `auto`, when it runs by itself as the mode starts:
+	 * finding none then says nothing, and a change made meanwhile drops what it found. */
+	async find(auto = false): Promise<void> {
+		if (this.finding || (!auto && this.refuse())) return;
+		const total = this.tab.pageCount;
+		const revision = this.tab.state.revision;
+		let run: Finding = { done: 0, total, stopped: false };
+		this.finding = run;
+		const found: FoundField[] = [];
+		try {
+			for (let start = 0; start < total; start += FIND_CHUNK) {
+				const chunk = await findFormFields(this.tab.id, start, FIND_CHUNK);
+				if (this.finding !== run || this.tab.prepare !== this) return;
+				found.push(...chunk.fields);
+				run = { ...run, done: Math.min(total, start + FIND_CHUNK) };
+				this.finding = run;
+			}
+		} catch (e) {
+			app.showError(toAppError(e));
+			return;
+		} finally {
+			if (this.finding === run) this.finding = null;
+		}
+		if (this.tab.prepare !== this || (auto && this.tab.state.revision !== revision)) return;
+		if (!found.length) {
+			if (!auto) notifyNoFieldsFound();
+			return;
+		}
+		const made = await this.edit({ kind: 'addFound', fields: found });
+		if (made?.length) {
+			const pages = new Set(found.map((f) => f.page)).size;
+			notifyFieldsFound(made.length, pages, () => void app.undo(this.tab));
+		}
+	}
+
+	/** Stops Find fields: what it found so far is dropped. */
+	stopFinding() {
+		this.finding = null;
 	}
 
 	/** Moves or resizes widgets: shown there at once, written as one undo step. */

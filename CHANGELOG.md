@@ -34,6 +34,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 - In **Prepare form**, give text fields and dropdowns a format, a check and a calculation, as in Acrobat's Format, Validate and Calculate tabs: numbers with decimals, separators and a currency, percentages, dates, times, zip codes, phone numbers and masks; a range a value must be in; and the sum, product, average, minimum or maximum of other fields, or a formula of fields, as Acrobat writes it. An example shows how a value will look. The **Fields** pane lists the fields in calculation order too, and you can drag them to change it. Acrobat shows the same settings in its own dialog.
 - A field with a mask fills in its dashes and brackets for you: **123abc** typed into a **999-AAA** field becomes **123-abc**. Numbers with a decimal comma are accepted in fields whose format writes one, and add up correctly.
 - Forms that ask for negative numbers in red, or for the **1'234.56** style of separators, show them that way.
+- **Prepare form** finds the fields a form made without them asks for, as Acrobat does: it reads the pages' lines, boxes, tables and labels, and adds text fields, date fields, checkboxes, radio buttons, signature fields and fields with a box per letter, named after their labels. It looks when you open a document with no fields in **Prepare form**, and again whenever you pick **Find fields**; one Undo takes away all it added. Scanned pages aren't read yet.
 
 ### General
 

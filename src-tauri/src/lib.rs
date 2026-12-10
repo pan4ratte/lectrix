@@ -591,6 +591,7 @@ pub fn run() {
             commands::get_page_text,
             commands::get_page_presentation,
             commands::get_form_design,
+            commands::find_form_fields,
             audience::open_audience_screen,
             audience::swap_presentation_screens,
             audience::close_audience_screen,
