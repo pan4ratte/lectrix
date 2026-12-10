@@ -3,7 +3,8 @@
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the gaps of filling in forms (section 6.15) in full. Keep both current. The jobs still to come are in [planned-forms.md](planned-forms.md).
 
 Job 1, filling in, was built 2026-12-03 (ADR 0038); job 2, scripts, 2026-12-04 (ADR 0039);
-job 3, Prepare form, 2026-12-09 (ADR 0040).
+job 3, Prepare form, 2026-12-09 (ADR 0040); job 4, formats, checks and calculations in
+Prepare form, 2026-12-10 (ADR 0041).
 
 - **Scripts that need shaping can't be filled in:** Arabic, Hebrew, Indic and South-East
   Asian text is refused with a plain message ("Lectrix can't write these characters into
@@ -33,17 +34,25 @@ job 3, Prepare form, 2026-12-09 (ADR 0040).
 - **The date picker** writes only formats of a day, a month and a year; a field with a time
   in its format is typed in.
 - **Prepare form, what it doesn't do yet:** buttons have a label only (no icons, no icon
-  layouts, no rollover look); formats, validation and calculations can't be made (job 4;
-  those a field has are kept, and a date field's format can be picked); a field can't be
+  layouts, no rollover look); a field can't be
   dragged to another page (cut and paste it there); aligning, centring and sizing work on
   the fields picked page by page; a page turned on screen turns the boxes' names and the
   name box with it; fields are moved without snapping to a grid or to other fields, and the
   pages don't scroll while a field is dragged to their edge.
+- **Formats and calculations, what isn't there yet:** a special format or mask is checked
+  when the value is sent, not key by key (only the number check runs while typing, above);
+  picking Custom script starts from an empty box, not from the calls the field had; the
+  calculation order isn't worked out from what each field depends on (as in Acrobat, the
+  user orders it); a sum of a group's name (`items`, for `items.0`, `items.1`…), which
+  Acrobat reads as every field under it, leaves the group out, since MuPDF has no
+  `Field.getArray`; Lectrix offers the fields' own names only. There is no picker for
+  time fields.
 - **Prepare form, copies:** fields go on the system clipboard in Lectrix's own way (HTML
   with JSON in it), so they paste only into Lectrix; Acrobat gets their names as text. A
   pasted field with "another action" (submit, a named action) gets none: only the actions
   Lectrix writes are copied.
-- **Not checked by a person yet:** fields made in Prepare form in Acrobat's Prepare Form,
+- **Not checked by a person yet:** fields made in Prepare form in Acrobat's Prepare Form
+  (formats, checks and calculations in its Format, Validate and Calculate tabs too),
   Foxit, Edge and Firefox (the manual checklist, "Forms"); filled forms in Acrobat, Foxit, Edge and Firefox (the
   manual checklist, "Forms"), real forms (W-9, 1040, a Russian form) and a hybrid XFA form
   from the wild; the harness checks MuPDF, PDFium and pdf.js on the sample form.

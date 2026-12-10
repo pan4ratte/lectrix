@@ -4,11 +4,12 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 Planned 2026-12-03. Filling in forms and creating and editing their fields, to Acrobat's
 bar where an open-source approach can reach it, in seven jobs. **Jobs 1 (filling in,
-2026-12-03, af04177), 2 (JavaScript, 2026-12-04, e4c71e7) and 3 (Prepare form,
-2026-12-09) are built; job 4 (Format, Validate and Calculate) is next.** What is built is
+2026-12-03, af04177), 2 (JavaScript, 2026-12-04, e4c71e7), 3 (Prepare form, 2026-12-09,
+b40f208) and 4 (Format, Validate and Calculate, 2026-12-10) are built; job 5 (finding
+fields automatically) is next.** What is built is
 described by AGENTS.md section 5.5 (the form rules), [docs/spec/forms.md](../spec/forms.md)
 (section 6.15), ADR 0038 (who draws appearances), ADR 0039 (scripts), ADR 0040 (Prepare
-form) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
+form), ADR 0041 (formats and calculations) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
 [forms.md](forms.md).
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -99,15 +100,30 @@ action in a form made in Lectrix is kept for the apps its readers use), and dyna
   rename`, the made-fields part of the interop `forms` suite,
   `src/lib/features/forms/prepare.test.ts`, `tests/e2e/specs/prepare-form.test.mjs`.
 
+## What job 4 left to build on
+
+- **pdf-core:** `forms/format.rs` (`FieldFormat`, `FieldValidation`, `FieldCalculation`,
+  read strictly from a field's `/AA` and written as Acrobat's calls; `/CO` kept by
+  `write_calculation`, `set_calculation_order`; `rename_in_calculations`; simplified field
+  notation parsed and translated; a small JavaScript call reader, `single_call`, for any
+  later job that reads Acrobat's calls), `forms/aform.js` (the corrections of MuPDF's `AF…`
+  functions, run by `script::prelude` when scripts are turned on); `FieldEdit::Format`,
+  `Validation`, `Calculation`, `FormEdit::SetCalculationOrder`; a keystroke script's
+  committed value kept (`ffi/scripts` `commit_keystroke`).
+- **IPC and app:** `FieldProps.format`, `validation`, `calculation`;
+  `FormDesign.calculation_order`; `FieldEditInput` `format`, `validation`, `calculation`;
+  `FormEditInput::SetCalculationOrder`.
+- **Frontend:** `prepare.ts` (the lists of separators, currencies, time formats, specials,
+  `formatNumber`, `printDate`, `formatExample`), the Format, Validate and Calculate
+  sections of `FieldProperties`, the calculation-order view of `FieldsPane`.
+- **Tests:** `crates/pdf-core/tests/form_formats.rs`, `pdf-cli forms format/validate/
+  calculate`, the calculations part of the interop `forms` suite, the second test in
+  `tests/e2e/specs/prepare-form.test.mjs`.
+
 ## Form rules for the jobs to come
 
-The rules of jobs 1 to 3 are in AGENTS.md section 5.5 and the interop profile, "Forms"
-(rules 10 and 11 for fields Lectrix makes and changes). Job 4 adds this one, to go there
-when built:
-
-- Format, keystroke, validate and calculate scripts are written as the `AF…` calls
-  Acrobat writes (`AFNumber_Format`, `AFDate_FormatEx`, `AFRange_Validate`,
-  `AFSimple_Calculate`…), and `/AcroForm /CO` holds the calculation order.
+The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "Forms"
+(rules 10 to 12 for fields Lectrix makes and changes).
 
 ## Jobs
 
@@ -154,7 +170,9 @@ when built:
    docked under it (the user chose a docked panel over Acrobat's dialog); push buttons and
    empty signature fields drawn by Lectrix, closing job 2's caption gap. ADR 0040.
 
-4. **Format, Validate and Calculate tabs** (next) and the calculation order (needs job 2):
+4. **Built 2026-12-10. Format, Validate and Calculate,** as sections of the docked
+   properties, and the calculation order as a third view of the Fields pane; MuPDF's `AF…`
+   functions corrected to behave as Acrobat's. ADR 0041. The plan as it was:
    number, percentage, date, time, special (zip code, phone, social security number) and
    custom formats; range and custom validation; sum, product, average, minimum, maximum of
    chosen fields, simplified field notation and custom scripts; the calculation order in
@@ -163,7 +181,7 @@ when built:
    `script::text_format` (`call_args`), which reads `AFNumber_…` and `AFDate_…` now; the
    date picker and number key filter then follow formats made here with no more work.
 
-5. **Finding fields automatically** (Acrobat's form field recognition): fields proposed
+5. **Finding fields automatically** (next; Acrobat's form field recognition): fields proposed
    from a page's vector content and text (underscore runs and lines with a label before
    them, boxes, comb cells, small squares as checkboxes), named from the nearest label,
    shown for review, made in one undo step. Scans wait for OCR. Heuristic: measured on the

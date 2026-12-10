@@ -2,7 +2,7 @@
 // document — the field tools, where a field goes, aligning, spacing and sizing several,
 // copies in a grid. Boxes are page points in view space (top-left origin, y down).
 
-import type { DesignWidget, FieldKind, NewFieldKind, TabOrder } from '#lib/ipc/index.ts';
+import type { CalcOp, CurrencyPlace, DesignWidget, FieldFormat, FieldKind, NewFieldKind, SpecialKind, TabOrder } from '#lib/ipc/index.ts';
 
 export type Box = [number, number, number, number];
 
@@ -74,9 +74,12 @@ export function widgetKey(w: { page: number; id: number }): string {
 	return `${w.page}:${w.id}`;
 }
 
+/** What `kindLabel` and `newKindOf` read of a widget. */
+type KindOf = Pick<DesignWidget, 'kind'> & { props: { format: Pick<FieldFormat, 'kind'> } };
+
 /** A widget's kind in words ("Text field"; a text field with a date format, "Date field"). */
-export function kindLabel(w: Pick<DesignWidget, 'kind'> & { props: { dateFormat: string | null } }): string {
-	if (w.kind === 'text' && w.props.dateFormat) return 'Date field';
+export function kindLabel(w: KindOf): string {
+	if (w.kind === 'text' && w.props.format.kind === 'date') return 'Date field';
 	return KIND_LABELS[w.kind];
 }
 
@@ -91,8 +94,8 @@ const KIND_LABELS: Record<FieldKind, string> = {
 };
 
 /** The kind to make a copy of a widget as. */
-export function newKindOf(w: Pick<DesignWidget, 'kind'> & { props: { dateFormat: string | null } }): NewFieldKind {
-	if (w.kind === 'text' && w.props.dateFormat) return 'date';
+export function newKindOf(w: KindOf): NewFieldKind {
+	if (w.kind === 'text' && w.props.format.kind === 'date') return 'date';
 	return w.kind;
 }
 
@@ -286,7 +289,7 @@ export interface CopiedFields {
 	widgets: DesignWidget[];
 }
 
-export const COPIED_VERSION = 1;
+export const COPIED_VERSION = 2;
 
 const KINDS: readonly FieldKind[] = ['text', 'checkbox', 'radio', 'combo', 'list', 'button', 'signature'];
 
@@ -337,6 +340,220 @@ function isWidget(v: unknown): v is DesignWidget {
 		rect[2] > rect[0] &&
 		rect[3] > rect[1] &&
 		isObject(props) &&
-		(props.dateFormat === null || typeof props.dateFormat === 'string')
+		isObject(props.format) &&
+		typeof props.format.kind === 'string' &&
+		isObject(props.validation) &&
+		isObject(props.calculation)
 	);
+}
+
+// ----- Format, Validate and Calculate (ADR 0041) -----
+
+/** Acrobat's time formats, in its Format tab's order. */
+export const TIME_FORMATS: readonly string[] = ['HH:MM', 'h:MM tt', 'HH:MM:ss', 'h:MM:ss tt'];
+
+/** Acrobat's separator styles, by number. */
+export const SEPARATORS: readonly { value: number; label: string }[] = [
+	{ value: 0, label: '1,234.56' },
+	{ value: 1, label: '1234.56' },
+	{ value: 2, label: '1.234,56' },
+	{ value: 3, label: '1234,56' },
+	{ value: 4, label: "1'234.56" }
+];
+
+/** Acrobat's currency menu: the symbols it writes, in its order. */
+export const CURRENCIES: readonly { value: string; label: string }[] = [
+	{ value: '', label: 'None' },
+	{ value: '$', label: 'Dollar ($)' },
+	{ value: '€', label: 'Euro (€)' },
+	{ value: 'CHF', label: 'Swiss franc (CHF)' },
+	{ value: 'kr', label: 'Krona (kr)' },
+	{ value: 'TL', label: 'Lira (TL)' },
+	{ value: '£', label: 'Pound (£)' },
+	{ value: 'R', label: 'Rand (R)' },
+	{ value: '¥', label: 'Yen (¥)' },
+	{ value: 'zł', label: 'Złoty (zł)' },
+	{ value: 'R$', label: 'Real (R$)' },
+	{ value: 'NT$', label: 'New Taiwan dollar (NT$)' },
+	{ value: '₩', label: 'Won (₩)' },
+	{ value: 'Kč', label: 'Koruna (Kč)' },
+	{ value: 'Ft', label: 'Forint (Ft)' },
+	{ value: 'Lt', label: 'Litas (Lt)' },
+	{ value: 'Ls', label: 'Lats (Ls)' },
+	{ value: 'лв', label: 'Lev (лв)' },
+	{ value: 'lei', label: 'Leu (lei)' },
+	{ value: '₴', label: 'Hryvnia (₴)' },
+	{ value: 'руб', label: 'Ruble (руб)' },
+	{ value: 'р.', label: 'Ruble (р.)' },
+	{ value: 'kn', label: 'Kuna (kn)' }
+];
+
+export const CURRENCY_PLACES: readonly { value: CurrencyPlace; label: string }[] = [
+	{ value: 'before', label: 'Before, no space' },
+	{ value: 'beforeSpace', label: 'Before, with a space' },
+	{ value: 'after', label: 'After, no space' },
+	{ value: 'afterSpace', label: 'After, with a space' }
+];
+
+export const SPECIALS: readonly { value: SpecialKind; label: string }[] = [
+	{ value: 'zipCode', label: 'ZIP code' },
+	{ value: 'zipCode4', label: 'ZIP code + 4' },
+	{ value: 'phone', label: 'Phone number' },
+	{ value: 'ssn', label: 'Social security number' },
+	{ value: 'mask', label: 'Mask' }
+];
+
+export const CALC_OPS: readonly { value: CalcOp; label: string }[] = [
+	{ value: 'sum', label: 'Sum (+)' },
+	{ value: 'product', label: 'Product (×)' },
+	{ value: 'average', label: 'Average' },
+	{ value: 'min', label: 'Minimum' },
+	{ value: 'max', label: 'Maximum' }
+];
+
+/** A format of `kind` as it starts when picked (Acrobat's defaults). */
+export function newFormat(kind: FieldFormat['kind']): FieldFormat {
+	switch (kind) {
+		case 'number':
+			return { kind, decimals: 2, separator: 0, parentheses: false, red: false, currency: '', currencyPlace: 'before' };
+		case 'percent':
+			return { kind, decimals: 2, separator: 0 };
+		case 'date':
+			return { kind, format: DATE_FORMATS[4]! };
+		case 'time':
+			return { kind, format: TIME_FORMATS[0]! };
+		case 'special':
+			return { kind, special: 'zipCode', mask: '' };
+		case 'custom':
+			return { kind, format: '', keystroke: '' };
+		default:
+			return { kind: 'none' };
+	}
+}
+
+/** A number as Acrobat's printf writes it with a separator style: `decimals` after the
+ * mark, the sign kept. */
+export function printNumber(value: number, decimals: number, separator: number): string {
+	const seps: [string, string][] = [
+		[',', '.'],
+		['', '.'],
+		['.', ','],
+		['', ','],
+		["'", '.']
+	];
+	const [group, mark] = seps[separator] ?? seps[0]!;
+	const text = Math.abs(value).toFixed(decimals);
+	const [whole, frac] = text.split('.') as [string, string | undefined];
+	let out = '';
+	for (let i = 0; i < whole.length; i++) {
+		if (i > 0 && (whole.length - i) % 3 === 0) out += group;
+		out += whole[i];
+	}
+	if (frac !== undefined) out += mark + frac;
+	return (value < 0 && Number(text) !== 0 ? '-' : '') + out;
+}
+
+/** `value` as a number format shows it (Acrobat's `AFNumber_Format`), and whether in red. */
+export function formatNumber(value: number, f: Extract<FieldFormat, { kind: 'number' }>): { text: string; red: boolean } {
+	const negative = value < 0;
+	const symbol = f.currency.trim();
+	const before = !symbol || f.currencyPlace === 'before' || f.currencyPlace === 'beforeSpace';
+	const currency = !symbol ? '' : f.currencyPlace === 'beforeSpace' ? `${symbol} ` : f.currencyPlace === 'afterSpace' ? ` ${symbol}` : symbol;
+	let text = printNumber(value, f.decimals, f.separator);
+	if ((f.parentheses || f.red || before) && text.startsWith('-')) text = text.slice(1);
+	let out = negative && before && !f.parentheses && !f.red ? '-' : '';
+	if (negative && f.parentheses) out += '(';
+	out += before ? currency + text : text + currency;
+	if (negative && f.parentheses) out += ')';
+	return { text: out, red: negative && f.red };
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** `date` as a date or time format writes it (Acrobat's `util.printd`): mmmm, mmm, mm, m,
+ * dddd, ddd, dd, d, yyyy, yy, HH, H, hh, h, MM, M, ss, s, tt, t; a backslash keeps the
+ * character after it. */
+export function printDate(format: string, date: Date): string {
+	const two = (n: number) => String(n).padStart(2, '0');
+	const hours12 = ((date.getHours() + 11) % 12) + 1;
+	const tokens: Record<string, () => string> = {
+		mmmm: () => MONTH_NAMES[date.getMonth()]!,
+		mmm: () => MONTH_NAMES[date.getMonth()]!.slice(0, 3),
+		mm: () => two(date.getMonth() + 1),
+		m: () => String(date.getMonth() + 1),
+		dddd: () => DAY_NAMES[date.getDay()]!,
+		ddd: () => DAY_NAMES[date.getDay()]!.slice(0, 3),
+		dd: () => two(date.getDate()),
+		d: () => String(date.getDate()),
+		yyyy: () => String(date.getFullYear()),
+		yy: () => two(date.getFullYear() % 100),
+		HH: () => two(date.getHours()),
+		H: () => String(date.getHours()),
+		hh: () => two(hours12),
+		h: () => String(hours12),
+		MM: () => two(date.getMinutes()),
+		M: () => String(date.getMinutes()),
+		ss: () => two(date.getSeconds()),
+		s: () => String(date.getSeconds()),
+		tt: () => (date.getHours() < 12 ? 'am' : 'pm'),
+		t: () => (date.getHours() < 12 ? 'a' : 'p')
+	};
+	const names = Object.keys(tokens).sort((a, b) => b.length - a.length);
+	let out = '';
+	for (let i = 0; i < format.length; ) {
+		if (format[i] === '\\' && i + 1 < format.length) {
+			out += format[i + 1];
+			i += 2;
+			continue;
+		}
+		const name = names.find((n) => format.startsWith(n, i));
+		if (name) {
+			out += tokens[name]!();
+			i += name.length;
+		} else {
+			out += format[i];
+			i++;
+		}
+	}
+	return out;
+}
+
+/** An example of what a format shows, for the properties ("-1,234.56"), or null. */
+export function formatExample(f: FieldFormat, now: Date): { text: string; red: boolean } | null {
+	switch (f.kind) {
+		case 'number':
+			return formatNumber(-1234.5, f);
+		case 'percent':
+			return { text: printNumber(12.5, f.decimals, f.separator) + '%', red: false };
+		case 'date':
+		case 'time':
+			return f.format.trim() ? { text: printDate(f.format, now), red: false } : null;
+		case 'special': {
+			const examples: Record<SpecialKind, string> = {
+				zipCode: '12345',
+				zipCode4: '12345-6789',
+				phone: '(555) 123-4567',
+				ssn: '123-45-6789',
+				mask: ''
+			};
+			return f.special === 'mask' ? null : { text: examples[f.special], red: false };
+		}
+		default:
+			return null;
+	}
+}
+
+/** A number typed in a properties box, or null when the box is empty; NaN when it isn't a
+ * number. A decimal comma is taken as a point. */
+export function typedNumber(text: string): number | null {
+	const t = text.trim().replace(',', '.');
+	if (!t) return null;
+	return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
+}
+
+/** A field name as simplified field notation writes it: a backslash before a space, a
+ * sign, a bracket or a backslash in it ("Unit\ Price"). */
+export function notationName(name: string): string {
+	return name.replace(/[\s+\-*/()\\]/g, (c) => '\\' + c);
 }

@@ -1,11 +1,11 @@
 <script lang="ts">
 	// The properties of the fields picked in Prepare form (section 6.15), under the Fields
 	// pane's list: General (name, tooltip, visibility, orientation, read only, required),
-	// Appearance (border, fill, font, text colour), the options of the kind of field, and what
-	// a click on it does. They show the first field picked; a change applies to every field
-	// picked at once, as one undo step: text when its box is left (or with Enter), the rest
-	// as it is picked. The name is shown for one field alone, the options for fields of one
-	// kind.
+	// Appearance (border, fill, font, text colour), the options of the kind of field, its
+	// format, check and calculation (text fields and dropdowns, ADR 0041), and what a click on
+	// it does. They show the first field picked; a change applies to every field picked at
+	// once, as one undo step: text when its box is left (or with Enter), the rest as it is
+	// picked. The name is shown for one field alone, the options for fields of one kind.
 	import { untrack } from 'svelte';
 
 	import Dropdown from '#lib/components/Dropdown.svelte';
@@ -13,18 +13,39 @@
 	import type {
 		BorderStyle,
 		ButtonHighlight,
+		CalcOp,
 		CheckStyle,
 		ChoiceOption,
 		DesignWidget,
 		FieldAction,
+		FieldCalculation,
 		FieldEditInput,
+		FieldFormat,
+		FieldValidation,
 		TextAlign,
 		Visibility
 	} from '#lib/ipc/index.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 	import type { PrepareState } from './prepare.svelte.ts';
-	import { DATE_FORMATS, kindLabel, moveItem, newKindOf, wholeNumber, widgetKey } from './prepare.ts';
+	import {
+		CALC_OPS,
+		CURRENCIES,
+		CURRENCY_PLACES,
+		DATE_FORMATS,
+		SEPARATORS,
+		SPECIALS,
+		TIME_FORMATS,
+		formatExample,
+		kindLabel,
+		moveItem,
+		newFormat,
+		newKindOf,
+		notationName,
+		typedNumber,
+		wholeNumber,
+		widgetKey
+	} from './prepare.ts';
 
 	let { tab, prepare }: { tab: DocTab; prepare: PrepareState } = $props();
 
@@ -87,9 +108,100 @@
 		if (p && !list.some((f) => f.value === p.font)) list.push({ value: p.font, label: p.font });
 		return list;
 	});
-	const dateFormats = $derived(
-		[...new Set([...DATE_FORMATS, p?.dateFormat ?? DATE_FORMATS[4]!])].map((value) => ({ value, label: value }))
-	);
+	// ----- format, check, calculation -----
+
+	/** The kinds of field that have a format, a check and a calculation, as in Acrobat. */
+	const formatted = $derived(kind === 'text' || kind === 'date' || kind === 'combo');
+	const FORMAT_KINDS: { value: FieldFormat['kind']; label: string }[] = [
+		{ value: 'none', label: 'None' },
+		{ value: 'number', label: 'Number' },
+		{ value: 'percent', label: 'Percentage' },
+		{ value: 'date', label: 'Date' },
+		{ value: 'time', label: 'Time' },
+		{ value: 'special', label: 'Special' },
+		{ value: 'custom', label: 'Custom script' }
+	];
+	const DECIMALS = Array.from({ length: 11 }, (_, value) => ({ value, label: String(value) }));
+	/** The value of the Format list's item that has a format typed in (no format is empty). */
+	const CUSTOM = '';
+	const VALIDATIONS: { value: FieldValidation['kind']; label: string }[] = [
+		{ value: 'none', label: 'Not checked' },
+		{ value: 'range', label: 'In a range' },
+		{ value: 'custom', label: 'Custom script' }
+	];
+	type CalcChoice = CalcOp | Exclude<FieldCalculation['kind'], 'simple'>;
+	const CALCULATIONS: { value: CalcChoice; label: string }[] = [
+		{ value: 'none', label: 'Not calculated' },
+		...CALC_OPS,
+		{ value: 'notation', label: 'A formula of fields' },
+		{ value: 'custom', label: 'Custom script' }
+	];
+	/** The date or time format is typed in rather than picked (it is none of the list's, or
+	 * Custom was picked). */
+	let typingFormat = $state(false);
+	const example = $derived(p ? formatExample(p.format, new Date(2026, 10, 5, 14, 30, 15)) : null);
+	/** The names a calculation can be made of: every field's but the fields picked. */
+	const calcNames = $derived.by(() => {
+		const own = new Set(widgets.map((g) => g.name));
+		return fieldNames.filter((n) => !own.has(n));
+	});
+	/** A field's place in the calculation order, 1-based, or 0. */
+	const calcPlace = $derived(w ? prepare.calcOrder.findIndex((g) => g.field === w.field) + 1 : 0);
+
+	// A custom script, or a formula, picked shows its box before anything is written (an
+	// empty one would be no script at all); the field keeps what it had until it is typed in.
+	let pendingFormat = $state(false);
+	let pendingValidation = $state(false);
+	let pendingCalc = $state<'notation' | 'custom' | null>(null);
+
+	function setFormat(format: FieldFormat) {
+		set({ kind: 'format', value: format });
+	}
+
+	function pickFormat(kind: FieldFormat['kind']) {
+		typingFormat = false;
+		pendingFormat = kind === 'custom';
+		if (!pendingFormat) setFormat(newFormat(kind));
+	}
+
+	function pickValidation(kind: FieldValidation['kind']) {
+		pendingValidation = kind === 'custom';
+		if (kind === 'none') set({ kind: 'validation', value: { kind: 'none' } });
+		else if (kind === 'range') set({ kind: 'validation', value: { kind: 'range', min: null, max: null } });
+	}
+
+	function calcChoice(c: FieldCalculation): CalcChoice {
+		return c.kind === 'simple' ? c.op : c.kind;
+	}
+
+	function pickCalculation(choice: CalcChoice, now: FieldCalculation) {
+		pendingCalc = null;
+		if (choice === 'none') {
+			set({ kind: 'calculation', value: { kind: 'none' } });
+		} else if (choice === 'notation') {
+			// A sum or the like becomes the same formula; else the formula is typed first.
+			if (now.kind === 'simple' && now.fields.length && now.op !== 'min' && now.op !== 'max' && now.op !== 'average') {
+				const sign = now.op === 'product' ? ' * ' : ' + ';
+				set({ kind: 'calculation', value: { kind: 'notation', notation: now.fields.map(notationName).join(sign) } });
+			} else {
+				pendingCalc = 'notation';
+			}
+		} else if (choice === 'custom') {
+			pendingCalc = 'custom';
+		} else {
+			set({ kind: 'calculation', value: { kind: 'simple', op: choice, fields: now.kind === 'simple' ? now.fields : [] } });
+		}
+	}
+
+	/** A bound of a range typed in its box: sent, or the box put back if it isn't a number. */
+	function setBound(box: HTMLInputElement, v: Extract<FieldValidation, { kind: 'range' }>, which: 'min' | 'max') {
+		const n = typedNumber(box.value);
+		if (Number.isNaN(n)) {
+			box.value = v[which] === null ? '' : String(v[which]);
+			return;
+		}
+		set({ kind: 'validation', value: { ...v, [which]: n } });
+	}
 
 	type ActionKind = FieldAction['kind'];
 	const ACTIONS: { value: ActionKind; label: string }[] = [
@@ -151,6 +263,10 @@
 			item = 0;
 			newLabel = '';
 			newValue = '';
+			typingFormat = false;
+			pendingFormat = false;
+			pendingValidation = false;
+			pendingCalc = null;
 		});
 	});
 
@@ -236,10 +352,25 @@
 	</div>
 {/snippet}
 
-{#snippet names(list: readonly string[], onchange: (list: string[]) => void, allLabel: string)}
+{#snippet code(label: string, value: string, onchange: (code: string) => void)}
+	<label class="flex flex-col gap-1 text-sm">
+		<span>{label}</span>
+		{#key value}
+			<textarea
+				class="field min-h-[72px] p-2 font-mono text-xs"
+				{value}
+				spellcheck="false"
+				disabled={!editable}
+				onchange={(e) => onchange(e.currentTarget.value)}
+			></textarea>
+		{/key}
+	</label>
+{/snippet}
+
+{#snippet names(list: readonly string[], onchange: (list: string[]) => void, allLabel: string, choices: readonly string[] = fieldNames)}
 	<div class="flex max-h-[140px] flex-col gap-1 overflow-x-hidden overflow-y-auto rounded-control border border-line p-2" role="group" aria-label="Fields">
 		<span class="text-xs text-fg-muted">{list.length === 0 ? allLabel : `${list.length} picked`}</span>
-		{#each fieldNames as name (name)}
+		{#each choices as name (name)}
 			<label class="flex items-center gap-2 text-sm">
 				<input type="checkbox" checked={list.includes(name)} disabled={!editable} onchange={(e) => onchange(toggleName(list, name, e.currentTarget.checked))} />
 				<span class="truncate">{name}</span>
@@ -341,12 +472,6 @@
 
 		{#if kind === 'text' || kind === 'date'}
 			{@render heading('Options')}
-			{#if kind === 'date'}
-				<div class="prop-row">
-					<span class="prop-label">Format</span>
-					<Dropdown class="h-7 flex-1" label="Date format" value={p.dateFormat ?? DATE_FORMATS[4]!} options={dateFormats} disabled={!editable} onchange={(v) => set({ kind: 'dateFormat', value: v })} />
-				</div>
-			{/if}
 			<div class="prop-row">
 				<span class="prop-label">Align</span>
 				<Dropdown class="h-7 flex-1" label="Alignment" value={p.align} options={ALIGNS} disabled={!editable} onchange={(v) => set({ kind: 'align', value: v })} />
@@ -506,6 +631,183 @@
 				<span class="prop-label">Pressed</span>
 				<Dropdown class="h-7 flex-1" label="Look while pressed" value={p.highlight} options={HIGHLIGHTS} disabled={!editable} onchange={(v) => set({ kind: 'highlight', value: v })} />
 			</div>
+		{/if}
+
+		{#if formatted}
+			{@const format = p.format}
+			{@const formatKind = pendingFormat ? 'custom' : format.kind}
+			{@render heading('Format')}
+			<Dropdown class="h-7" label="Format" value={formatKind} options={FORMAT_KINDS} disabled={!editable} onchange={pickFormat} />
+			{#if format.kind === 'number' || format.kind === 'percent'}
+				{#if !pendingFormat}
+					<div class="prop-row">
+						<span class="prop-label">Decimals</span>
+						<Dropdown class="h-7 flex-1" label="Decimal places" value={format.decimals} options={DECIMALS} disabled={!editable} onchange={(v) => setFormat({ ...format, decimals: v })} />
+					</div>
+					<div class="prop-row">
+						<span class="prop-label">Separators</span>
+						<Dropdown class="h-7 flex-1" label="Separators" value={format.separator} options={SEPARATORS} disabled={!editable} onchange={(v) => setFormat({ ...format, separator: v })} />
+					</div>
+				{/if}
+			{/if}
+			{#if pendingFormat || format.kind === 'custom'}
+				{@const scripts = format.kind === 'custom' ? format : { format: '', keystroke: '' }}
+				{@render code('Format script', scripts.format, (v) => setFormat({ kind: 'custom', format: v, keystroke: scripts.keystroke }))}
+				{@render code('Keystroke script', scripts.keystroke, (v) => setFormat({ kind: 'custom', format: scripts.format, keystroke: v }))}
+			{:else if format.kind === 'number'}
+				{@const currencies = CURRENCIES.some((c) => c.value === format.currency) ? CURRENCIES : [...CURRENCIES, { value: format.currency, label: format.currency }]}
+				<div class="prop-row">
+					<span class="prop-label">Currency</span>
+					<Dropdown class="h-7 flex-1" label="Currency" value={format.currency} options={currencies} disabled={!editable} onchange={(v) => setFormat({ ...format, currency: v })} />
+				</div>
+				{#if format.currency}
+					<div class="prop-row">
+						<span class="prop-label">Symbol</span>
+						<Dropdown class="h-7 flex-1" label="Where the currency symbol goes" value={format.currencyPlace} options={CURRENCY_PLACES} disabled={!editable} onchange={(v) => setFormat({ ...format, currencyPlace: v })} />
+					</div>
+				{/if}
+				<div class="flex flex-wrap gap-x-4 gap-y-1">
+					{@render check('Negative in brackets', format.parentheses, (on) => setFormat({ ...format, parentheses: on }))}
+					{@render check('Negative in red', format.red, (on) => setFormat({ ...format, red: on }))}
+				</div>
+			{:else if format.kind === 'date' || format.kind === 'time'}
+				{@const list = format.kind === 'date' ? DATE_FORMATS : TIME_FORMATS}
+				{@const typed = typingFormat || !list.includes(format.format)}
+				<div class="prop-row">
+					<span class="prop-label">{format.kind === 'date' ? 'Date' : 'Time'}</span>
+					<Dropdown
+						class="h-7 flex-1"
+						label={format.kind === 'date' ? 'Date format' : 'Time format'}
+						value={typed ? CUSTOM : format.format}
+						options={[...list.map((value) => ({ value, label: value })), { value: CUSTOM, label: 'Custom' }]}
+						disabled={!editable}
+						onchange={(v) => {
+							typingFormat = v === CUSTOM;
+							if (v !== CUSTOM) setFormat({ ...format, format: v });
+						}}
+					/>
+				</div>
+				{#if typed}
+					<label class="prop-row">
+						<span class="prop-label">Custom</span>
+						{#key format.format}
+							<input
+								class="field h-7 min-w-0 flex-1 font-mono"
+								value={format.format}
+								aria-label={format.kind === 'date' ? 'Custom date format' : 'Custom time format'}
+								disabled={!editable}
+								spellcheck="false"
+								onchange={(e) => {
+									const v = e.currentTarget.value.trim();
+									if (v) setFormat({ ...format, format: v });
+									else e.currentTarget.value = format.format;
+								}}
+								onkeydown={enterSends}
+							/>
+						{/key}
+					</label>
+					<p class="text-xs text-fg-muted">
+						{format.kind === 'date'
+							? 'd or dd for the day, m, mm, mmm or mmmm for the month, yy or yyyy for the year; HH:MM adds the time.'
+							: 'h or hh for 12 hours, H or HH for 24, MM for minutes, ss for seconds, tt for am or pm.'}
+					</p>
+				{/if}
+			{:else if format.kind === 'special'}
+				<div class="prop-row">
+					<span class="prop-label">Type</span>
+					<Dropdown class="h-7 flex-1" label="Special format" value={format.special} options={SPECIALS} disabled={!editable} onchange={(v) => setFormat({ ...format, special: v })} />
+				</div>
+				{#if format.special === 'mask'}
+					<label class="prop-row">
+						<span class="prop-label">Mask</span>
+						{#key format.mask}
+							<input
+								class="field h-7 min-w-0 flex-1 font-mono"
+								value={format.mask}
+								placeholder="999-AAA"
+								aria-label="Mask"
+								disabled={!editable}
+								spellcheck="false"
+								onchange={(e) => setFormat({ ...format, mask: e.currentTarget.value })}
+								onkeydown={enterSends}
+							/>
+						{/key}
+					</label>
+					<p class="text-xs text-fg-muted">9 a digit, A a letter, O a letter or a digit, X any character; anything else is put in as it stands.</p>
+				{/if}
+			{/if}
+			{#if example && !pendingFormat}
+				<p class="text-xs text-fg-muted">Example: <span class={example.red ? 'text-danger' : 'text-fg'}>{example.text}</span></p>
+			{/if}
+
+			{@const validation = p.validation}
+			{@const validationKind = pendingValidation ? 'custom' : validation.kind}
+			{@render heading('Validate')}
+			<Dropdown class="h-7" label="Check the value" value={validationKind} options={VALIDATIONS} disabled={!editable} onchange={pickValidation} />
+			{#if validationKind === 'custom'}
+				{@render code('Validation script', validation.kind === 'custom' ? validation.code : '', (v) => set({ kind: 'validation', value: { kind: 'custom', code: v } }))}
+			{:else if validation.kind === 'range'}
+				<div class="prop-row">
+					<span class="prop-label">From</span>
+					{#key validation.min}
+						<input
+							class="field h-7 w-20 tabular-nums"
+							value={validation.min ?? ''}
+							inputmode="decimal"
+							placeholder="Any"
+							aria-label="Smallest value"
+							disabled={!editable}
+							onchange={(e) => setBound(e.currentTarget, validation, 'min')}
+							onkeydown={enterSends}
+						/>
+					{/key}
+					<span class="text-sm">to</span>
+					{#key validation.max}
+						<input
+							class="field h-7 w-20 tabular-nums"
+							value={validation.max ?? ''}
+							inputmode="decimal"
+							placeholder="Any"
+							aria-label="Largest value"
+							disabled={!editable}
+							onchange={(e) => setBound(e.currentTarget, validation, 'max')}
+							onkeydown={enterSends}
+						/>
+					{/key}
+				</div>
+			{/if}
+
+			{@const calc = p.calculation}
+			{@const choice = pendingCalc ?? calcChoice(calc)}
+			{@render heading('Calculate')}
+			<Dropdown class="h-7" label="Calculate the value" value={choice} options={CALCULATIONS} disabled={!editable} onchange={(v) => pickCalculation(v, calc)} />
+			{#if choice === 'notation'}
+				{#key calc}
+					<input
+						class="field h-7 font-mono text-xs"
+						value={calc.kind === 'notation' ? calc.notation : ''}
+						placeholder="Price * Quantity"
+						aria-label="Formula"
+						disabled={!editable}
+						spellcheck="false"
+						onchange={(e) => {
+							const v = e.currentTarget.value.trim();
+							if (v) set({ kind: 'calculation', value: { kind: 'notation', notation: v } });
+						}}
+						onkeydown={enterSends}
+					/>
+				{/key}
+				<p class="text-xs text-fg-muted">Field names with + − * / and brackets between them, as in Acrobat. A backslash goes before a space or a sign in a name: Unit\ Price.</p>
+			{:else if choice === 'custom'}
+				{@render code('Calculation script', calc.kind === 'custom' ? calc.code : '', (v) => set({ kind: 'calculation', value: { kind: 'custom', code: v } }))}
+			{:else if calc.kind === 'simple'}
+				{@render names(calc.fields, (fields) => set({ kind: 'calculation', value: { ...calc, fields } }), 'No field picked', [...new Set([...calcNames, ...calc.fields])])}
+			{/if}
+			{#if calcPlace > 0}
+				<button type="button" class="button h-[26px] self-start" onclick={() => (prepare.sort = 'calc')}>
+					Calculation order: {calcPlace} of {prepare.calcOrder.length}
+				</button>
+			{/if}
 		{/if}
 
 		{#if kind !== null && kind !== 'signature'}

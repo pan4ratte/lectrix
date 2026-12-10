@@ -1247,6 +1247,63 @@ def made_fields(report: Report, work: Path) -> None:
                 save_diff(work / f"made-invisible-{w['name']}-{engine}.png", after[y0:y1, x0:x1], before[y0:y1, x0:x1])
 
 
+# Formats, a check and calculations made as Prepare form makes them (ADR 0041), then the
+# form filled in with its scripts on: what Lectrix calculated must read back everywhere.
+CALC_FIELDS = [
+    "text:1:72,120,272,142:Price",
+    "text:1:72,160,272,182:Qty",
+    "text:1:72,200,272,222:Total",
+    "text:1:72,240,272,262:Sum",
+    "text:1:72,280,272,302:Code",
+]
+CALC_VALUES = [("Price", "1234.5"), ("Qty", "3"), ("Code", "123abc")]
+CALC_EXPECTED = [("Price", "1234.5"), ("Qty", "3"), ("Total", "3703.5"), ("Sum", "1237.5"), ("Code", "123-abc")]
+
+
+def made_calculations(report: Report, work: Path) -> None:
+    """Formats (a number with the separator style 1'234.56 and a currency, a mask), a range
+    and calculations (simplified field notation, a sum) made as Prepare form makes them,
+    then filled in with the form's scripts on: qpdf finds nothing wrong, PDFium and pdf.js
+    read the values Lectrix calculated and put in back, and every engine draws the
+    formatted and calculated fields."""
+    cli = pdf_cli()
+    blank = work / "calc-blank.pdf"
+    run([cli, "gen-text", str(blank), "--page", "Formats and calculations made by Lectrix"])
+    steps = [
+        ("add", [f"--field={f}" for f in CALC_FIELDS]),
+        ("format", ["--field=Price=number:2:4:0:€:after-space", "--field=Total=number:2:0:3:$:before", "--field=Code=mask:999-AAA"]),
+        ("validate", ["--field=Qty=1..100"]),
+        ("calculate", ["--field=Total=notation:Price * Qty", "--field=Sum=sum:Price,Qty"]),
+    ]
+    current = blank
+    for i, (command, args) in enumerate(steps):
+        nxt = work / f"calc-{i}-{command}.pdf"
+        run([cli, "forms", command, str(current), str(nxt), *args])
+        current = nxt
+    made = current
+    qpdf_check(made, report)
+    filled = work / "calc-filled.pdf"
+    run([cli, "forms", "set", str(made), str(filled), "--scripts", *[f"--field={n}={v}" for n, v in CALC_VALUES]])
+    qpdf_check(filled, report)
+
+    for engine, info in (("pdfium", info_pdfium(filled)), ("pdfjs", info_pdfjs(filled))):
+        for name, expected in CALC_EXPECTED:
+            widgets = [f for f in info["fields"] if f["name"] == name]
+            got = widgets[0]["value"] if widgets else None
+            report.check(got == expected, f"{filled.name}: {engine} reads {name} as {expected!r} (got {got!r})")
+
+    widgets = info_pdfium(filled)["fields"]
+    for engine, fn in ENGINES.items():
+        before = load(fn(made, 1, True, work / f"calc-{engine}-before.png"))
+        after = load(fn(filled, 1, True, work / f"calc-{engine}-after.png"))
+        for w in widgets:
+            x0, y0, x1, y1 = rect_to_pixels(filled, 0, w["rect"], after.shape)
+            changed = np.abs(after[y0:y1, x0:x1] - before[y0:y1, x0:x1]).max(axis=2) > CHANGE_THRESHOLD
+            ok = report.check(changed.sum() >= MIN_CHANGED_PIXELS, f"{filled.name}: {w['name']} drawn in {engine}")
+            if not ok:
+                save_diff(work / f"calc-invisible-{w['name']}-{engine}.png", after[y0:y1, x0:x1], before[y0:y1, x0:x1])
+
+
 def forms(report: Report) -> None:
     """The sample form (pdf-cli gen-form: every field type, a turned field, a page turned
     90 degrees with an offset CropBox, a field with a widget on each page) filled in as the
@@ -1254,11 +1311,13 @@ def forms(report: Report) -> None:
     filled widget visibly, and the engines agree on what each shows. Then the form is
     cleared, and the engines read the defaults back. Last, the form with scripts is filled
     in with them on, and its calculated values read back and drawn alike. And every kind
-    of field made as Prepare form makes it (made_fields)."""
+    of field made as Prepare form makes it (made_fields), and formats and calculations made
+    as Prepare form makes them (made_calculations)."""
     work = OUT / "forms"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     made_fields(report, work)
+    made_calculations(report, work)
     cli = pdf_cli()
     original = work / "form.pdf"
     run([cli, "gen-form", str(original)])

@@ -90,8 +90,8 @@ for scans comes next. In full: [planned-tools.md](status/planned-tools.md).
 
 Filling in forms and creating and editing their fields, with JavaScript, hybrid XFA, form
 data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. Jobs
-1 (filling in), 2 (JavaScript) and 3 (Prepare form) are built; job 4 (formats, validation
-and calculations made in Lectrix) comes next. In full:
+1 (filling in), 2 (JavaScript), 3 (Prepare form) and 4 (formats, validation and
+calculations) are built; job 5 (finding fields automatically) comes next. In full:
 [planned-forms.md](status/planned-forms.md).
 
 ## Forms
@@ -102,7 +102,8 @@ In full: [forms.md](status/forms.md).
 - **Fallback fonts on Linux and macOS** come from a list of well-known files.
 - **The field editor** types in Helvetica; a list box's clickable rows can be a border's width off.
 - **Scripts:** focus, blur and document save, print and close actions don't run; MuPDF has part of Acrobat's JavaScript API.
-- **Prepare form:** no button icons; no formats or calculations made yet (job 4); fields don't move across pages; copied fields paste only into Lectrix.
+- **Prepare form:** no button icons; fields don't move across pages; copied fields paste only into Lectrix.
+- **Formats and calculations:** masks are checked when sent, not per key; a sum of a group's name leaves the group out; no time picker.
 - **Not yet checked by a person** in Acrobat (its Prepare Form too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
 
 ## Planned translation

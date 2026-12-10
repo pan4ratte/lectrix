@@ -54,6 +54,7 @@ unsafe extern "C" {
         ctx: *mut fz_context,
         doc: *mut pdf_document,
         on: c_int,
+        prelude: *const c_char,
         log: *mut *mut c_char,
         err: *mut LectrixError,
     ) -> c_int;
@@ -63,6 +64,7 @@ unsafe extern "C" {
         field: *mut pdf_obj,
         value: *const c_char,
         accepted: *mut c_int,
+        changed: *mut *mut c_char,
         log: *mut *mut c_char,
         err: *mut LectrixError,
     ) -> c_int;
@@ -283,40 +285,56 @@ fn c_string(s: &str) -> CString {
     CString::new(s.replace('\0', "")).unwrap_or_default()
 }
 
-/// Turns the document's scripts on, running its document-level scripts, or off.
-pub fn set_scripts(doc: &mut PdfDocument, on: bool) -> Result<()> {
+/// Turns the document's scripts on, running its document-level scripts and then
+/// `prelude` (Lectrix's own script, when they weren't on), or off.
+pub fn set_scripts(doc: &mut PdfDocument, on: bool, prelude: Option<&str>) -> Result<()> {
+    let prelude = prelude.map(c_string);
+    let prelude_ptr = prelude.as_ref().map_or(ptr::null(), |p| p.as_ptr());
     logged(
         doc,
         // SAFETY: `ctx` is this thread's context and `pdf` the live document, borrowed
-        // mutably; `log` and `err` are live slots.
-        |ctx, pdf, log, err| unsafe { lectrix_pdf_set_js(ctx, pdf, c_int::from(on), log, err) },
+        // mutably; `prelude` is NULL or a NUL-terminated string alive for the call; `log`
+        // and `err` are live slots.
+        |ctx, pdf, log, err| unsafe {
+            lectrix_pdf_set_js(ctx, pdf, c_int::from(on), prelude_ptr, log, err)
+        },
         || (),
     )
 }
 
-/// Whether `field`'s keystroke script accepts `value` as it is committed.
-pub fn commit_keystroke(doc: &mut PdfDocument, field: &PdfObject, value: &str) -> Result<bool> {
-    let value = c_string(value);
+/// `field`'s keystroke script on `value` as it is committed: `None` if it refuses it, else
+/// the value to keep (the script may change it, as a mask puts in its dashes).
+pub fn commit_keystroke(
+    doc: &mut PdfDocument,
+    field: &PdfObject,
+    value: &str,
+) -> Result<Option<String>> {
+    let c_value = c_string(value);
     let mut accepted: c_int = 1;
-    let accepted_ptr: *mut c_int = &mut accepted;
-    logged(
+    let mut changed: *mut c_char = ptr::null_mut();
+    let (accepted_ptr, changed_ptr): (*mut c_int, *mut *mut c_char) = (&mut accepted, &mut changed);
+    let ctx = Context::get().as_raw_ptr();
+    let result = logged(
         doc,
-        // SAFETY: as in `set_scripts`; `field` is a live object of the document and
-        // `value` a NUL-terminated string, both alive for the call.
+        // SAFETY: as in `set_scripts`; `field` is a live object of the document, `value` a
+        // NUL-terminated string, both alive for the call, and `changed` a live slot.
         |ctx, pdf, log, err| unsafe {
             lectrix_pdf_field_commit_keystroke(
                 ctx,
                 pdf,
                 field.as_raw_ptr(),
-                value.as_ptr(),
+                c_value.as_ptr(),
                 accepted_ptr,
+                changed_ptr,
                 log,
                 err,
             )
         },
         || (),
-    )?;
-    Ok(accepted != 0)
+    );
+    let changed = take(ctx, changed);
+    result?;
+    Ok((accepted != 0).then(|| changed.unwrap_or_else(|| value.to_owned())))
 }
 
 /// `field`'s validate script on `value`: `None` if it refuses it, else the value to keep

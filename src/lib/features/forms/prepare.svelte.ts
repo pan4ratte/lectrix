@@ -42,8 +42,9 @@ export class PrepareState {
 	naming = $state<string | null>(null);
 	/** Fields being moved or resized, where they are until Rust has them. */
 	preview = $state.raw<Map<string, Box> | null>(null);
-	/** The Fields pane lists the fields by name, or page by page in Tab order. */
-	sort = $state<'name' | 'tab'>('tab');
+	/** The Fields pane lists the fields by name, page by page in Tab order, or those that
+	 * calculate in the calculation order. */
+	sort = $state<'name' | 'tab' | 'calc'>('tab');
 	/** A dialog of the mode that is open. */
 	dialog = $state<'duplicate' | 'copies' | null>(null);
 	/** Counts the requests to put the focus in the field's properties (a double-click). */
@@ -55,6 +56,12 @@ export class PrepareState {
 	selection = $derived(this.selected.map((key) => this.byKey.get(key)).filter((w): w is DesignWidget => w !== undefined));
 	/** The fields of the selected widgets (a field with several widgets once). */
 	selectedFields = $derived(new Set(this.selection.map((w) => w.field)));
+	/** The fields that calculate, in the form's calculation order: each by its first widget. */
+	calcOrder = $derived.by(() => {
+		const first = new Map<number, DesignWidget>();
+		for (const w of this.widgets) if (!first.has(w.field)) first.set(w.field, w);
+		return (this.design?.calculationOrder ?? []).map((f) => first.get(f)).filter((w): w is DesignWidget => w !== undefined);
+	});
 
 	/** Edits run one after another, each on the design as it is when it runs. */
 	private queue: Promise<unknown> = Promise.resolve();
@@ -349,6 +356,23 @@ export class PrepareState {
 		if (i < 0 || j < 0 || j >= ids.length) return;
 		[ids[i], ids[j]] = [ids[j]!, ids[i]!];
 		await this.edit({ kind: 'setPageOrder', page: w.page, ids });
+	}
+
+	/** Moves a field one place earlier (-1) or later (1) in the calculation order. */
+	async reorderCalc(w: DesignWidget, step: -1 | 1): Promise<void> {
+		const fields = this.calcOrder.map((g) => g.field);
+		const i = fields.indexOf(w.field);
+		const j = i + step;
+		if (i < 0 || j < 0 || j >= fields.length) return;
+		[fields[i], fields[j]] = [fields[j]!, fields[i]!];
+		await this.edit({ kind: 'setCalculationOrder', fields });
+	}
+
+	/** Puts a field at place `to` in the calculation order. */
+	async moveInCalcOrder(w: DesignWidget, to: number): Promise<void> {
+		const fields = this.calcOrder.map((g) => g.field).filter((f) => f !== w.field);
+		fields.splice(Math.max(0, Math.min(to, fields.length)), 0, w.field);
+		await this.edit({ kind: 'setCalculationOrder', fields });
 	}
 
 	/** Puts a widget at place `to` in its page's Tab order. */

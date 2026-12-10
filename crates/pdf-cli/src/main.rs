@@ -459,6 +459,34 @@ enum FormsAction {
         #[arg(long = "field", required = true)]
         fields: Vec<String>,
     },
+    /// Give text fields formats, as Prepare form does: NAME=SPEC, SPEC one of `none`,
+    /// `number:DECIMALS[:SEPARATOR[:NEGATIVE[:CURRENCY[:PLACE]]]]` (SEPARATOR 0-4 and
+    /// NEGATIVE 0-3 as Acrobat's styles, PLACE `before`, `before-space`, `after` or
+    /// `after-space`), `percent:DECIMALS[:SEPARATOR]`, `date:FORMAT`, `time:FORMAT`, `zip`,
+    /// `zip4`, `phone`, `ssn` or `mask:MASK`.
+    Format {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
+    /// Give fields a range their values must be in: NAME=MIN..MAX (either may be left
+    /// out), or NAME=none.
+    Validate {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
+    /// Give fields calculations, as Prepare form does: NAME=OP:A,B,… (OP `sum`, `product`,
+    /// `average`, `min` or `max`), NAME=notation:EXPRESSION (Acrobat's simplified field
+    /// notation), or NAME=none. Each joins the end of the calculation order.
+    Calculate {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "field", required = true)]
+        fields: Vec<String>,
+    },
     /// Press push buttons by name, as a click does: a Reset Form action, or with
     /// `--scripts` their JavaScript.
     Press {
@@ -2262,7 +2290,7 @@ fn forms_command(action: FormsAction) -> Result<()> {
         FormsAction::Design { input } => {
             let doc = open(&input)?;
             let design = pdf_core::forms::design::form_design(&doc)?;
-            for w in design.widgets {
+            for w in &design.widgets {
                 let line = serde_json::json!({
                     "page": w.page + 1,
                     "id": w.id,
@@ -2278,11 +2306,25 @@ fn forms_command(action: FormsAction) -> Result<()> {
                     "export": w.props.export_value,
                     "options": w.props.options.iter().map(|o| &o.label).collect::<Vec<_>>(),
                     "caption": w.props.caption,
-                    "dateFormat": w.props.date_format,
+                    "format": format!("{:?}", w.props.format),
+                    "validation": format!("{:?}", w.props.validation),
+                    "calculation": format!("{:?}", w.props.calculation),
                     "action": format!("{:?}", w.props.action),
                 });
                 println!("{line}");
             }
+            let names: Vec<&str> = design
+                .calculation_order
+                .iter()
+                .filter_map(|f| {
+                    design
+                        .widgets
+                        .iter()
+                        .find(|w| w.field == *f)
+                        .map(|w| w.name.as_str())
+                })
+                .collect();
+            println!("{}", serde_json::json!({ "calculationOrder": names }));
             for (page, order) in design.tab_orders {
                 println!(
                     "{}",
@@ -2337,6 +2379,69 @@ fn forms_command(action: FormsAction) -> Result<()> {
                 });
             }
             edit_in_session(&input, &out, ops)?;
+        }
+        FormsAction::Format { input, out, fields } => {
+            set_field_props(&input, &out, &fields, |spec| {
+                Ok(pdf_core::forms::edit::FieldEdit::Format(format_spec(spec)?))
+            })?;
+        }
+        FormsAction::Validate { input, out, fields } => {
+            set_field_props(&input, &out, &fields, |spec| {
+                use pdf_core::forms::format::FieldValidation;
+                let validation = if spec == "none" {
+                    FieldValidation::None
+                } else {
+                    let (min, max) = spec.split_once("..").ok_or_else(|| {
+                        Error::InvalidArgument(format!("{spec:?}: write MIN..MAX or none"))
+                    })?;
+                    let bound = |v: &str| -> Result<Option<f64>> {
+                        if v.trim().is_empty() {
+                            return Ok(None);
+                        }
+                        v.trim()
+                            .parse()
+                            .map(Some)
+                            .map_err(|_| Error::InvalidArgument(format!("{v:?} is not a number")))
+                    };
+                    FieldValidation::Range {
+                        min: bound(min)?,
+                        max: bound(max)?,
+                    }
+                };
+                Ok(pdf_core::forms::edit::FieldEdit::Validation(validation))
+            })?;
+        }
+        FormsAction::Calculate { input, out, fields } => {
+            set_field_props(&input, &out, &fields, |spec| {
+                use pdf_core::forms::format::{CalcOp, FieldCalculation};
+                let calculation = match spec.split_once(':') {
+                    None if spec == "none" => FieldCalculation::None,
+                    Some(("notation", expression)) => {
+                        FieldCalculation::Notation(expression.to_owned())
+                    }
+                    Some((op, list)) => FieldCalculation::Simple {
+                        op: match op {
+                            "sum" => CalcOp::Sum,
+                            "product" => CalcOp::Product,
+                            "average" => CalcOp::Average,
+                            "min" => CalcOp::Min,
+                            "max" => CalcOp::Max,
+                            _ => {
+                                return Err(Error::InvalidArgument(format!(
+                                    "no calculation {op:?}"
+                                )));
+                            }
+                        },
+                        fields: list.split(',').map(|n| n.trim().to_owned()).collect(),
+                    },
+                    None => {
+                        return Err(Error::InvalidArgument(format!(
+                            "{spec:?}: write OP:A,B, notation:EXPRESSION or none"
+                        )));
+                    }
+                };
+                Ok(pdf_core::forms::edit::FieldEdit::Calculation(calculation))
+            })?;
         }
         FormsAction::List { input } => {
             let doc = open(&input)?;
@@ -2462,6 +2567,89 @@ fn forms_command(action: FormsAction) -> Result<()> {
 }
 
 /// Makes fields from `forms add` specs, one journal step each.
+/// Changes one property of fields named in `specs` (NAME=SPEC), as Prepare form does: one
+/// journal step each, then a save to `out`.
+fn set_field_props(
+    input: &Path,
+    out: &Path,
+    specs: &[String],
+    edit: impl Fn(&str) -> Result<pdf_core::forms::edit::FieldEdit>,
+) -> Result<()> {
+    let doc = open(input)?;
+    let design = pdf_core::forms::design::form_design(&doc)?;
+    drop(doc);
+    let mut ops = Vec::new();
+    for spec in specs {
+        let (name, value) = spec
+            .split_once('=')
+            .ok_or_else(|| Error::InvalidArgument(format!("field {spec:?}: write NAME=SPEC")))?;
+        let w = design
+            .widgets
+            .iter()
+            .find(|w| w.name == name)
+            .ok_or_else(|| Error::InvalidArgument(format!("no field {name:?}")))?;
+        ops.push(Operation::EditForm {
+            edit: pdf_core::forms::edit::FormEdit::SetProperties {
+                targets: vec![(w.page, w.id)],
+                edits: vec![edit(value)?],
+            },
+        });
+    }
+    edit_in_session(input, out, ops)
+}
+
+/// A format as `pdf-cli forms format` writes it.
+fn format_spec(spec: &str) -> Result<pdf_core::forms::format::FieldFormat> {
+    use pdf_core::forms::format::{CurrencyPlace, FieldFormat, NumberFormat, SpecialFormat};
+    let bad =
+        || Error::InvalidArgument(format!("format {spec:?}: see pdf-cli forms format --help"));
+    let parts: Vec<&str> = spec.split(':').collect();
+    let small = |i: usize, default: u8| -> Result<u8> {
+        match parts.get(i) {
+            Some(p) if !p.is_empty() => p.parse().map_err(|_| bad()),
+            _ => Ok(default),
+        }
+    };
+    let rest = |i: usize| {
+        spec.splitn(i + 1, ':')
+            .nth(i)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Ok(match parts[0] {
+        "none" => FieldFormat::None,
+        "number" => {
+            let negative = small(3, 0)?;
+            FieldFormat::Number(NumberFormat {
+                decimals: small(1, 2)?,
+                separator: small(2, 0)?,
+                parentheses: negative >= 2,
+                red: negative % 2 == 1,
+                currency: parts.get(4).copied().unwrap_or_default().to_owned(),
+                currency_place: match parts.get(5).copied().unwrap_or("before") {
+                    "before" => CurrencyPlace::Before,
+                    "before-space" => CurrencyPlace::BeforeSpace,
+                    "after" => CurrencyPlace::After,
+                    "after-space" => CurrencyPlace::AfterSpace,
+                    _ => return Err(bad()),
+                },
+            })
+        }
+        "percent" => FieldFormat::Percent {
+            decimals: small(1, 2)?,
+            separator: small(2, 0)?,
+        },
+        "date" => FieldFormat::Date(rest(1)),
+        "time" => FieldFormat::Time(rest(1)),
+        "zip" => FieldFormat::Special(SpecialFormat::ZipCode),
+        "zip4" => FieldFormat::Special(SpecialFormat::ZipCode4),
+        "phone" => FieldFormat::Special(SpecialFormat::Phone),
+        "ssn" => FieldFormat::Special(SpecialFormat::Ssn),
+        "mask" => FieldFormat::Special(SpecialFormat::Mask(rest(1))),
+        _ => return Err(bad()),
+    })
+}
+
 fn add_fields(input: &Path, out: &Path, specs: &[String]) -> Result<()> {
     use pdf_core::forms::ChoiceOption;
     use pdf_core::forms::create::{NewField, NewKind};

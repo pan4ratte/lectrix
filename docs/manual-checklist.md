@@ -548,6 +548,21 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       shows each change at once.
 - [ ] Rename a field to `Address.City`: the tree shows the group. Rename a text field to a
       checkbox's name: refused, saying to give it another name.
+- [ ] Formats, checks and calculations: three text fields Price, Qty and Total, and a
+      fourth, Code. Give Price a number format in euros after the number, with a space,
+      decimal commas, negative in red; Qty a range from 1 to 10; Total the product of Price
+      and Qty; Code a mask `999-AAA`; a fifth field a date `dd.mm.yyyy`, a sixth a percentage,
+      a seventh the formula `Total * 2`. Each example under Format shows the format. The
+      Fields pane's calculation order lists Total, then the seventh; drag to swap them. Rename
+      Qty: Total's list shows the new name.
+- [ ] **Done**, then fill in: Price `1234,5` shows `1.234,50 €`, Qty `11` is refused with
+      the form's message, Qty `3` makes Total `3703.5`, `-1` in Price shows red, `123abc` in
+      Code becomes `123-abc`, the date field has its calendar. Save, open in Acrobat: its
+      Properties show each field's Format, Validate and Calculate tabs as set in Lectrix
+      (the formula as simplified field notation), **Edit Fields > Set Field Calculation
+      Order** shows the same order, and filling in there works the same. Edge and Firefox
+      show the calculated values; a form made in Acrobat with each format shows its settings
+      in Lectrix's properties.
 - [ ] **Done**, then fill in each field, save, and open the file in Acrobat: Prepare Form
       there lists every field with the same names, kinds and properties; each fills in, the
       button goes to its page, and Acrobat closes the file without asking to save. Edge,

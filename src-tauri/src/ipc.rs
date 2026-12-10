@@ -2716,6 +2716,8 @@ impl From<pdf_core::Error> for AppError {
             E::ScriptRefused => AppError::new("The form didn’t accept this value.", None)
                 .with_code(ErrorCode::ScriptRefused),
             E::FieldName(reason) => AppError::new(reason, Some("Give the field another name.")),
+            // The reason says what to change.
+            E::Calculation(reason) => AppError::new(reason, None),
             _ => AppError::new(
                 "Something went wrong while working with this document.",
                 Some("Try again. If it keeps happening, the app log has details."),

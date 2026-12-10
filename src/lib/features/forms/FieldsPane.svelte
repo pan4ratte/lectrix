@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The Fields pane of Prepare form (section 6.15), at the right of the pages, resizable: the
 	// form's fields, page by page in Tab order (dragged, or moved with Alt+Shift+Up and Down,
-	// to change it) or by name as a tree of their dotted names; how Tab goes through them;
-	// and under the list the properties of the fields picked. It also takes the mode's keys:
+	// to change it), by name as a tree of their dotted names, or those that calculate in the
+	// calculation order (changed the same way); how Tab goes through them; and under the list
+	// the properties of the fields picked. It also takes the mode's keys:
 	// Delete, the arrows (Shift: 10 points), Ctrl+A, Ctrl+X and Ctrl+V; Ctrl+C is the Copy
 	// command's.
 	import Dropdown from '#lib/components/Dropdown.svelte';
@@ -26,8 +27,11 @@
 
 	const SORTS = [
 		{ value: 'tab' as const, label: 'In Tab order' },
-		{ value: 'name' as const, label: 'By name' }
+		{ value: 'name' as const, label: 'By name' },
+		{ value: 'calc' as const, label: 'Calculation order' }
 	];
+	/** The list's rows can be dragged to another place (Tab order, calculation order). */
+	const ordered = $derived(prepare.sort !== 'name' && prepare.editable);
 
 	/** The rows of the list, in order: a page's heading, a group of names, or a widget. */
 	type Row =
@@ -37,7 +41,9 @@
 
 	const rows = $derived.by((): Row[] => {
 		const out: Row[] = [];
-		if (prepare.sort === 'tab') {
+		if (prepare.sort === 'calc') {
+			prepare.calcOrder.forEach((w, i) => out.push({ kind: 'widget', key: widgetKey(w), w, depth: 0, place: i + 1 }));
+		} else if (prepare.sort === 'tab') {
 			let page = -1;
 			let place = 0;
 			for (const w of prepare.widgets) {
@@ -82,7 +88,9 @@
 		const at = first ? widgetRows.findIndex((r) => r.w === first) : -1;
 		if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey && event.shiftKey) {
 			event.preventDefault();
-			if (first && prepare.sort === 'tab' && prepare.editable) void prepare.reorder(first, event.key === 'ArrowUp' ? -1 : 1);
+			const step = event.key === 'ArrowUp' ? -1 : 1;
+			if (first && prepare.sort === 'tab' && prepare.editable) void prepare.reorder(first, step);
+			else if (first && prepare.sort === 'calc' && prepare.editable) void prepare.reorderCalc(first, step);
 			return;
 		}
 		if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Home' || event.key === 'End') {
@@ -103,13 +111,14 @@
 		}
 	}
 
-	// ----- dragging a row to another place in its page's Tab order -----
+	// ----- dragging a row to another place in its page's Tab order, or in the calculation
+	// order -----
 
 	let dragged = $state<DesignWidget | null>(null);
 	let dropBefore = $state<string | null>(null);
 
 	function onDragStart(event: DragEvent, w: DesignWidget) {
-		if (prepare.sort !== 'tab' || !prepare.editable) {
+		if (!ordered) {
 			event.preventDefault();
 			return;
 		}
@@ -119,13 +128,14 @@
 	}
 
 	function onDragOver(event: DragEvent, w: DesignWidget) {
-		if (!dragged || dragged.page !== w.page) return;
+		const calc = prepare.sort === 'calc';
+		if (!dragged || (!calc && dragged.page !== w.page)) return;
 		event.preventDefault();
 		const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
 		const after = event.clientY > r.top + r.height / 2;
-		const onPage = prepare.onPage(w.page);
-		const i = onPage.indexOf(w) + (after ? 1 : 0);
-		dropBefore = onPage[i] ? widgetKey(onPage[i]) : `end${w.page}`;
+		const list = calc ? prepare.calcOrder : prepare.onPage(w.page);
+		const i = list.indexOf(w) + (after ? 1 : 0);
+		dropBefore = list[i] ? widgetKey(list[i]) : calc ? 'end' : `end${w.page}`;
 	}
 
 	function onDrop(event: DragEvent) {
@@ -135,9 +145,10 @@
 		dragged = null;
 		dropBefore = null;
 		if (!w || before === null) return;
-		const onPage = prepare.onPage(w.page).filter((g) => g !== w);
-		const to = before.startsWith('end') ? onPage.length : onPage.findIndex((g) => widgetKey(g) === before);
-		if (to >= 0) void prepare.moveInOrder(w, to);
+		const calc = prepare.sort === 'calc';
+		const list = (calc ? prepare.calcOrder : prepare.onPage(w.page)).filter((g) => g !== w);
+		const to = before.startsWith('end') ? list.length : list.findIndex((g) => widgetKey(g) === before);
+		if (to >= 0) void (calc ? prepare.moveInCalcOrder(w, to) : prepare.moveInOrder(w, to));
 	}
 
 	// ----- the mode's keys -----
@@ -224,7 +235,7 @@
 						role="option"
 						tabindex="-1"
 						aria-selected={prepare.isSelected(w)}
-						draggable={prepare.sort === 'tab' && prepare.editable}
+						draggable={ordered}
 						data-row={row.key}
 						onclick={(event) => clickRow(event, w)}
 						ondblclick={() => prepare.focusProperties()}
@@ -244,20 +255,32 @@
 					</div>
 				{/if}
 			{:else}
-				<p class="px-2 py-1 text-sm text-fg-muted">No fields yet. Pick a field tool in the bar, then click on a page.</p>
+				<p class="px-2 py-1 text-sm text-fg-muted">
+					{#if prepare.sort === 'calc'}
+						No field calculates its value. Give a text field a calculation in its properties.
+					{:else}
+						No fields yet. Pick a field tool in the bar, then click on a page.
+					{/if}
+				</p>
 			{/each}
 		</div>
-		<div class="flex items-center gap-2 border-t border-line px-3 py-2">
-			<span class="text-sm">Tab order</span>
-			<Dropdown
-				class="h-7 flex-1 text-sm"
-				label="Tab order"
-				value={prepare.tabOrder}
-				options={TAB_ORDERS}
-				disabled={!prepare.editable || prepare.widgets.length === 0}
-				onchange={(v: TabOrder) => void prepare.setTabOrder(v)}
-			/>
-		</div>
+		{#if prepare.sort === 'calc'}
+			<p class="border-t border-line px-3 py-2 text-xs text-fg-muted">
+				After every change, the fields calculate in this order. Drag a field, or press Alt+Shift+Up or Down, to move it.
+			</p>
+		{:else}
+			<div class="flex items-center gap-2 border-t border-line px-3 py-2">
+				<span class="text-sm">Tab order</span>
+				<Dropdown
+					class="h-7 flex-1 text-sm"
+					label="Tab order"
+					value={prepare.tabOrder}
+					options={TAB_ORDERS}
+					disabled={!prepare.editable || prepare.widgets.length === 0}
+					onchange={(v: TabOrder) => void prepare.setTabOrder(v)}
+				/>
+			</div>
+		{/if}
 	</div>
 	<div class="min-h-0 flex-[3] overflow-x-hidden overflow-y-auto border-t border-line">
 		<FieldProperties {tab} {prepare} />

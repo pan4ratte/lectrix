@@ -187,8 +187,12 @@ static void gather_end(fz_context *ctx, gathered *g, char **log)
 	g->out = NULL;
 }
 
-/* Turns the document's scripts on (running its document-level scripts) or off. */
-int lectrix_pdf_set_js(fz_context *ctx, pdf_document *doc, int on, char **log, lectrix_error *err)
+/*
+ * Turns the document's scripts on (running its document-level scripts, then `prelude`, if
+ * not NULL: Lectrix's own script, run once as scripts come on) or off.
+ */
+int lectrix_pdf_set_js(fz_context *ctx, pdf_document *doc, int on, const char *prelude,
+	char **log, lectrix_error *err)
 {
 	gathered g = { NULL, NULL };
 	int rc = 0;
@@ -196,7 +200,12 @@ int lectrix_pdf_set_js(fz_context *ctx, pdf_document *doc, int on, char **log, l
 	{
 		gather_start(ctx, &g);
 		if (on)
+		{
+			int was_on = doc->js != NULL;
 			pdf_enable_js(ctx, doc);
+			if (!was_on && prelude && doc->js)
+				pdf_js_execute(doc->js, "Lectrix", prelude, NULL);
+		}
 		else
 			pdf_disable_js(ctx, doc);
 	}
@@ -208,10 +217,12 @@ int lectrix_pdf_set_js(fz_context *ctx, pdf_document *doc, int on, char **log, l
 
 /*
  * The field's keystroke script, as it runs when a value is committed (willCommit): sets
- * `accepted` to 0 if the script refuses `value`. A field without one accepts it.
+ * `accepted` to 0 if the script refuses `value`, else `changed` to the value the script
+ * made of it (freed with lectrix_free_string; NULL if none). A field without one accepts
+ * it.
  */
 int lectrix_pdf_field_commit_keystroke(fz_context *ctx, pdf_document *doc, pdf_obj *field,
-	const char *value, int *accepted, char **log, lectrix_error *err)
+	const char *value, int *accepted, char **changed, char **log, lectrix_error *err)
 {
 	gathered g = { NULL, NULL };
 	pdf_keystroke_event evt;
@@ -223,10 +234,16 @@ int lectrix_pdf_field_commit_keystroke(fz_context *ctx, pdf_document *doc, pdf_o
 	evt.selEnd = 0;
 	evt.willCommit = 1;
 	*accepted = 1;
+	*changed = NULL;
 	fz_try(ctx)
 	{
 		gather_start(ctx, &g);
 		*accepted = pdf_field_event_keystroke(ctx, doc, field, &evt);
+		if (*accepted)
+		{
+			*changed = evt.newValue;
+			evt.newValue = NULL;
+		}
 	}
 	fz_always(ctx)
 	{

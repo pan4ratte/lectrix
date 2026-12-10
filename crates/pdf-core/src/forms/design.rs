@@ -4,6 +4,7 @@
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 
+use super::format::{self, FieldCalculation, FieldFormat, FieldValidation};
 use super::read::read_options;
 use super::{
     ChoiceOption, FieldKind, TextAlign, acro_form, alignment, default_appearance, ff, field_of,
@@ -228,8 +229,10 @@ pub struct FieldProps {
     /// A push button's caption (`/MK /CA`).
     pub caption: String,
     pub highlight: ButtonHighlight,
-    /// A date field's format (`AFDate_FormatEx`), "mm/dd/yyyy".
-    pub date_format: Option<String>,
+    // ----- Format, Validate, Calculate (text fields and dropdowns) -----
+    pub format: FieldFormat,
+    pub validation: FieldValidation,
+    pub calculation: FieldCalculation,
     // ----- Actions -----
     pub action: FieldAction,
 }
@@ -308,6 +311,8 @@ pub struct FormDesign {
     pub tab_orders: Vec<(usize, TabOrder)>,
     /// The fonts fields can be given: the standard ones, then the form's own.
     pub fonts: Vec<FormFont>,
+    /// The form's calculation order (`/AcroForm /CO`): fields by object number.
+    pub calculation_order: Vec<u32>,
 }
 
 /// The form as Prepare form shows it.
@@ -315,6 +320,7 @@ pub fn form_design(doc: &PdfDocument) -> Result<FormDesign> {
     let form = acro_form(doc)?;
     let mut out = FormDesign {
         fonts: form_fonts(form.as_ref())?,
+        calculation_order: format::calculation_order(doc)?,
         ..FormDesign::default()
     };
     let mut widget_counts: std::collections::HashMap<u32, usize> = Default::default();
@@ -531,10 +537,9 @@ fn read_props(
         Some(n) if n > 0 => u32::try_from(n).ok(),
         _ => None,
     };
-    let date_format = if kind == FieldKind::Text {
-        super::script::text_format(widget)?.1
-    } else {
-        None
+    let (format, validation, calculation) = match kind {
+        FieldKind::Text | FieldKind::Combo => format::read(widget)?,
+        _ => Default::default(),
     };
     let check_style = match mk_text(widget, "CA")? {
         Some(t) => CheckStyle::of(t.bytes().next().unwrap_or(b'4')),
@@ -586,7 +591,9 @@ fn read_props(
             Some(h) => ButtonHighlight::of(&h),
             None => ButtonHighlight::Invert,
         },
-        date_format,
+        format,
+        validation,
+        calculation,
         action: read_action(doc, widget)?,
     })
 }

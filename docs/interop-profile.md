@@ -82,8 +82,8 @@ reports as fixable is what repair fixes, so a second repair finds nothing to do
 
 ## Forms
 
-AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039, Prepare form ADR 0040; the
-feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
+AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039, Prepare form ADR 0040,
+formats and calculations ADR 0041; the feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
 
 1. **Filling changes only the value:** a text field's `/V` (a PDF text string; line breaks
    written as `\r`, as Acrobat writes them, in multiline fields, spaces in others), a
@@ -154,17 +154,35 @@ feature is section 6.15, the jobs still to come are in `docs/status/planned-form
     order by hand. Deleting removes the widget from `/Annots` and the field tree. Making
     and changing fields needs permission bit 6 (annotate); each change is one journal step
     and runs the form's calculations, as a fill does.
+12. **Formats, checks and calculations** (Prepare form) are written as the `AF…` calls
+    Acrobat writes, with its arguments and spacing, in the field's `/AA` (not a widget's):
+    `/F` and `/K` `AFNumber_Format`/`AFNumber_Keystroke` (currency symbols as `\uXXXX`
+    escapes), `AFPercent_…`, `AFDate_FormatEx`/`AFDate_KeystrokeEx`,
+    `AFTime_FormatEx`/`AFTime_Keystroke`, `AFSpecial_Format`/`AFSpecial_Keystroke`, a mask
+    as `/K AFSpecial_KeystrokeEx` alone; `/V` `AFRange_Validate`; `/C`
+    `AFSimple_Calculate("SUM", new Array ("a", "b"))`, or simplified field notation as
+    Acrobat's `/** BVCALC … EVCALC **/` comment before the script it stands for. Custom
+    scripts are written as typed. `/AcroForm /CO` holds every field with a calculation, in
+    the user's order: a field given one is added at the end, one losing it or deleted is
+    taken out. A rename renames the field in the calculations that name it. A field whose
+    scripts are other than these calls keeps them as they are until the user picks another
+    format. When scripts run, Lectrix's corrections of MuPDF's `AF…` functions make them
+    behave as Acrobat's (all separator styles, red negatives, decimal commas, masks), unless
+    the document defines the function itself.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
 `xfa.rs`, `script.rs`; Tab order in `read.rs`; Prepare form in `create.rs`, `edit.rs`,
-`tree.rs` and `design.rs`), `ffi/scripts.c` and `fonts/sfnt.rs` (the TrueType subsetter);
-tested in `crates/pdf-core/tests/forms.rs`, `form_scripts.rs` and `form_design.rs`
+`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`),
+`ffi/scripts.c` and `fonts/sfnt.rs` (the TrueType subsetter);
+tested in `crates/pdf-core/tests/forms.rs`, `form_scripts.rs`, `form_design.rs` and
+`form_formats.rs`
 (`qpdf --check` on every output; a fill writes only the keys above; formatted and
 calculated values drawn by Lectrix) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
 through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field
 drawn by MuPDF, PDFium and pdf.js and alike, and Clear form's defaults read back; and every
 kind of field made through `pdf-cli forms add`, found and filled in in PDFium and pdf.js
-and drawn by all three engines.
+and drawn by all three engines; and formats and calculations set through `pdf-cli forms
+format` and `calculate`, whose results PDFium and pdf.js read back and draw.
 
 ## Saving
 

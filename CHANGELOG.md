@@ -31,6 +31,9 @@ the wording, translations): docs/releasing.md, "The changelog".
 - Date fields have a calendar: point at the field, or press **Alt+Down** in it, and pick a day.
 - Make your own forms with **Document > Prepare form**, or the **Prepare form** card on the start screen: add text fields, date fields, checkboxes, radio buttons, dropdowns, list boxes, buttons and signature fields with a click or a drag, name them as you place them, then move, resize, align and space them out, and copy and paste them, into another document or window too. Put a field on several pages at once, or make copies in rows and columns. The **Fields** pane at the right lists the fields in Tab order or by name, sets the Tab order, and shows the properties of the fields you pick: name, tooltip, border, fill, font, options, items, and what a click does. Fields you make or change work in Acrobat, your browser and other PDF apps, and each change can be undone.
 - A form's button shows the new label when one of its scripts changes it.
+- In **Prepare form**, give text fields and dropdowns a format, a check and a calculation, as in Acrobat's Format, Validate and Calculate tabs: numbers with decimals, separators and a currency, percentages, dates, times, zip codes, phone numbers and masks; a range a value must be in; and the sum, product, average, minimum or maximum of other fields, or a formula of fields, as Acrobat writes it. An example shows how a value will look. The **Fields** pane lists the fields in calculation order too, and you can drag them to change it. Acrobat shows the same settings in its own dialog.
+- A field with a mask fills in its dashes and brackets for you: **123abc** typed into a **999-AAA** field becomes **123-abc**. Numbers with a decimal comma are accepted in fields whose format writes one, and add up correctly.
+- Forms that ask for negative numbers in red, or for the **1'234.56** style of separators, show them that way.
 
 ### General
 

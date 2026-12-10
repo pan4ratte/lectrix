@@ -10,4 +10,8 @@ export type FormDesign = { revision: number,
 /**
  * Every widget, page by page, each page's in Tab order.
  */
-widgets: Array<DesignWidget>, tabOrders: Array<PageTabOrder>, fonts: Array<FormFont>, };
+widgets: Array<DesignWidget>, tabOrders: Array<PageTabOrder>, fonts: Array<FormFont>, 
+/**
+ * The form's calculation order: fields by id (`DesignWidget.field`).
+ */
+calculationOrder: Array<number>, };

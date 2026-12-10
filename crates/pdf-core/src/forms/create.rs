@@ -7,6 +7,7 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 
 use super::design::{FieldProps, find_widget};
 use super::edit::{FieldEdit, apply_edits, redraw_widgets};
+use super::format::FieldFormat;
 use super::tree::{self, Names};
 use super::{FieldKind, ff, field_of, object_number};
 use crate::error::{Error, Result};
@@ -273,7 +274,9 @@ pub fn create(doc: &mut PdfDocument, field: &NewField) -> Result<u32> {
                 doc,
                 field.page,
                 id,
-                &[FieldEdit::DateFormat(DEFAULT_DATE_FORMAT.into())],
+                &[FieldEdit::Format(FieldFormat::Date(
+                    DEFAULT_DATE_FORMAT.into(),
+                ))],
             )?;
         }
     }

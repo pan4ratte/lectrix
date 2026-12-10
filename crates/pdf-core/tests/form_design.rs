@@ -147,8 +147,8 @@ fn every_type_is_made_as_acrobat_writes_it_and_fills_in() {
         ]
     );
     assert_eq!(
-        widget(&widgets, "Date1").props.date_format.as_deref(),
-        Some("mm/dd/yyyy")
+        widget(&widgets, "Date1").props.format,
+        pdf_core::forms::format::FieldFormat::Date("mm/dd/yyyy".into())
     );
     assert_eq!(widget(&widgets, "Group1").widgets, 2);
     let rect = widget(&widgets, "Text1").rect;

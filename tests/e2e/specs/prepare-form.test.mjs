@@ -2,13 +2,20 @@
 // Fields pane in place of the side panes; a text field placed with a click and named in the
 // box under it, a checkbox dragged; a field moved with the arrow keys, its tooltip changed
 // in its properties, one deleted and the deletion undone, one duplicated on every page;
-// Done, and the fields fill in; the saved file has them as made.
+// Done, and the fields fill in; the saved file has them as made. A number format and a
+// product picked in the properties (ADR 0041): the product follows what is filled in.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { launch, statusText, waitForDocument } from '../lib/app.mjs';
 import { cli, sample } from '../lib/pdfcli.mjs';
+
+/** Picks `label` from the properties' dropdown named `name`. */
+async function choose(browser, name, label) {
+	await (await browser.$(`[data-field-properties] button[aria-label="${name}"]`)).click();
+	await (await browser.$(`[role="option"]=${label}`)).click();
+}
 
 /** A point of page `index`, in page points, as viewport pixels. */
 async function pagePoint(browser, index, x, y) {
@@ -145,4 +152,78 @@ test('fields are made, changed and deleted in Prepare form, and fill in after', 
 	assert.ok(Math.abs(names[0].rect[0] - 110) < 1.5, `moved to x 110 (got ${names[0].rect[0]})`);
 	const check = widgets.find((w) => w.kind === 'checkbox');
 	assert.equal(check?.name, 'Check Box1');
+});
+
+test('a number format and a product are set in the properties, and work when filled in', async () => {
+	const blank = sample('prepare-calc-blank.pdf', 1);
+	const path = blank.replace('-blank', '');
+	cli('forms', 'add', blank, path, '--field', 'text:1:100,100,200,120:Price', '--field', 'text:1:100,140,200,160:Qty', '--field', 'text:1:100,180,200,200:Total');
+	const { browser, stop } = await launch([path]);
+	const picked = (name) =>
+		browser.waitUntil(() => browser.execute((n) => document.querySelector('[data-prop="name"]')?.value === n, name), {
+			timeoutMsg: `clicking ${name} did not show its properties`
+		});
+	try {
+		await waitForDocument(browser);
+		await (await browser.$('button=Document')).click();
+		await (await browser.$('div*=Prepare form')).click();
+		await (await browser.$('[data-prepare-bar]')).waitForDisplayed({ timeoutMsg: 'the Prepare form bar did not show' });
+
+		// Price: a number in dollars, with an example of how it shows.
+		await click(browser, await pagePoint(browser, 0, 150, 110));
+		await picked('Price');
+		await choose(browser, 'Format', 'Number');
+		await choose(browser, 'Currency', 'Dollar ($)');
+		const properties = await browser.$('[data-field-properties]');
+		await browser.waitUntil(async () => /Example: -\$1,234\.50/.test(await properties.getText()), {
+			timeoutMsg: 'the properties show no example of the dollar format'
+		});
+
+		// Total: the product of Price and Qty, first in the calculation order.
+		await click(browser, await pagePoint(browser, 0, 150, 190));
+		await picked('Total');
+		await choose(browser, 'Calculate the value', 'Product (×)');
+		const fields = await properties.$('[role="group"][aria-label="Fields"]');
+		await fields.waitForDisplayed({ timeoutMsg: 'no list of fields to multiply' });
+		await (await fields.$('label*=Price')).click();
+		await (await fields.$('label*=Qty')).click();
+		const order = await properties.$('button*=Calculation order: 1 of 1');
+		await order.waitForDisplayed({ timeoutMsg: 'Total is not in the calculation order' });
+		await order.click();
+		await waitForListed(browser, ['Total'], 'the calculation order does not list Total alone');
+
+		// Done: the product follows what is filled in.
+		await (await (await browser.$('[data-prepare-bar]')).$('button=Done')).click();
+		const price = await browser.$('[aria-label="Price"]');
+		await price.waitForExist({ timeoutMsg: 'after Done, Price could not be filled in' });
+		await price.click();
+		await browser.keys([...'12.5', 'Tab', ...'3', 'Enter']);
+		await browser.waitUntil(async () => (await (await browser.$('[aria-label="Total"]')).getValue()) === '37.5', {
+			timeoutMsg: 'Total did not show the product'
+		});
+		await browser.keys(['Control', 's']);
+		await browser.waitUntil(async () => /All changes saved/.test(await statusText(browser)), {
+			timeoutMsg: 'the document was not saved'
+		});
+	} finally {
+		await stop();
+	}
+
+	const values = Object.fromEntries(
+		cli('forms', 'list', path)
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => JSON.parse(line))
+			.map((w) => [w.name, w.value])
+	);
+	assert.deepEqual(values, { Price: '12.5', Qty: '3', Total: '37.5' });
+	const widgets = design(path);
+	assert.match(widgets.find((w) => w.name === 'Price').format, /Number\(.*currency: "\$"/);
+	assert.match(widgets.find((w) => w.name === 'Total').calculation, /Simple \{ op: Product, fields: \["Price", "Qty"\] \}/);
+	const order = cli('forms', 'design', path)
+		.split('\n')
+		.filter(Boolean)
+		.map((line) => JSON.parse(line))
+		.find((l) => 'calculationOrder' in l);
+	assert.deepEqual(order?.calculationOrder, ['Total']);
 });

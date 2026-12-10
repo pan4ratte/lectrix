@@ -9,4 +9,4 @@ import type { WidgetRef } from "./WidgetRef";
 /**
  * A change Prepare form makes: one undo step.
  */
-export type FormEditInput = { "kind": "addFields", fields: Array<NewFieldInput>, } | { "kind": "setRects", rects: Array<WidgetRect>, change: RectChange, } | { "kind": "setProperties", targets: Array<WidgetRef>, edits: Array<FieldEditInput>, } | { "kind": "delete", widgets: Array<WidgetRef>, } | { "kind": "duplicateOnPages", page: number, id: number, pages: Array<number>, } | { "kind": "setTabOrder", order: TabOrder, } | { "kind": "setPageOrder", page: number, ids: Array<number>, };
+export type FormEditInput = { "kind": "addFields", fields: Array<NewFieldInput>, } | { "kind": "setRects", rects: Array<WidgetRect>, change: RectChange, } | { "kind": "setProperties", targets: Array<WidgetRef>, edits: Array<FieldEditInput>, } | { "kind": "delete", widgets: Array<WidgetRef>, } | { "kind": "duplicateOnPages", page: number, id: number, pages: Array<number>, } | { "kind": "setTabOrder", order: TabOrder, } | { "kind": "setPageOrder", page: number, ids: Array<number>, } | { "kind": "setCalculationOrder", fields: Array<number>, };

@@ -226,6 +226,7 @@ impl From<CoreXfa> for XfaForm {
 use pdf_core::forms::create as core_create;
 use pdf_core::forms::design as dsg;
 use pdf_core::forms::edit as core_edit;
+use pdf_core::forms::format as fmt;
 
 use crate::annotations::parse_hex;
 use crate::ipc::AppError;
@@ -436,6 +437,289 @@ impl From<FieldAction> for dsg::FieldAction {
     }
 }
 
+/// Where a number's currency symbol goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CurrencyPlace {
+    Before,
+    BeforeSpace,
+    After,
+    AfterSpace,
+}
+
+/// One of Acrobat's special formats, or an arbitrary mask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SpecialKind {
+    ZipCode,
+    ZipCode4,
+    Phone,
+    Ssn,
+    Mask,
+}
+
+/// How a text field or dropdown shows its value (its format and keystroke scripts, as
+/// Acrobat's `AF…` calls); a date field is a text field with a date format.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum FieldFormat {
+    None,
+    Number {
+        /// 0 to 10.
+        decimals: u8,
+        /// Acrobat's separator style: 0 "1,234.56", 1 "1234.56", 2 "1.234,56", 3
+        /// "1234,56", 4 "1'234.56".
+        separator: u8,
+        parentheses: bool,
+        red: bool,
+        /// The symbol, empty for none.
+        currency: String,
+        currency_place: CurrencyPlace,
+    },
+    Percent {
+        decimals: u8,
+        separator: u8,
+    },
+    Date {
+        format: String,
+    },
+    Time {
+        format: String,
+    },
+    Special {
+        special: SpecialKind,
+        /// The mask (`special` "mask"): 9 a digit, A a letter, O a letter or digit, X any
+        /// character.
+        mask: String,
+    },
+    /// Scripts of the field's own, either empty.
+    Custom {
+        format: String,
+        keystroke: String,
+    },
+}
+
+/// What a field checks a value against.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum FieldValidation {
+    None,
+    /// At least `min`, at most `max`, each when given.
+    Range {
+        min: Option<f64>,
+        max: Option<f64>,
+    },
+    Custom {
+        code: String,
+    },
+}
+
+/// What a simple calculation does with the values it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CalcOp {
+    Sum,
+    Product,
+    Average,
+    Min,
+    Max,
+}
+
+/// How a field's value is calculated.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum FieldCalculation {
+    None,
+    /// The sum, product… of the values of the fields named.
+    Simple {
+        op: CalcOp,
+        fields: Vec<String>,
+    },
+    /// Acrobat's simplified field notation ("Price * Quantity").
+    Notation {
+        notation: String,
+    },
+    Custom {
+        code: String,
+    },
+}
+
+impl From<fmt::FieldFormat> for FieldFormat {
+    fn from(f: fmt::FieldFormat) -> Self {
+        match f {
+            fmt::FieldFormat::None => FieldFormat::None,
+            fmt::FieldFormat::Number(n) => FieldFormat::Number {
+                decimals: n.decimals,
+                separator: n.separator,
+                parentheses: n.parentheses,
+                red: n.red,
+                currency: n.currency,
+                currency_place: match n.currency_place {
+                    fmt::CurrencyPlace::Before => CurrencyPlace::Before,
+                    fmt::CurrencyPlace::BeforeSpace => CurrencyPlace::BeforeSpace,
+                    fmt::CurrencyPlace::After => CurrencyPlace::After,
+                    fmt::CurrencyPlace::AfterSpace => CurrencyPlace::AfterSpace,
+                },
+            },
+            fmt::FieldFormat::Percent {
+                decimals,
+                separator,
+            } => FieldFormat::Percent {
+                decimals,
+                separator,
+            },
+            fmt::FieldFormat::Date(format) => FieldFormat::Date { format },
+            fmt::FieldFormat::Time(format) => FieldFormat::Time { format },
+            fmt::FieldFormat::Special(s) => {
+                let (special, mask) = match s {
+                    fmt::SpecialFormat::ZipCode => (SpecialKind::ZipCode, String::new()),
+                    fmt::SpecialFormat::ZipCode4 => (SpecialKind::ZipCode4, String::new()),
+                    fmt::SpecialFormat::Phone => (SpecialKind::Phone, String::new()),
+                    fmt::SpecialFormat::Ssn => (SpecialKind::Ssn, String::new()),
+                    fmt::SpecialFormat::Mask(m) => (SpecialKind::Mask, m),
+                };
+                FieldFormat::Special { special, mask }
+            }
+            fmt::FieldFormat::Custom { format, keystroke } => {
+                FieldFormat::Custom { format, keystroke }
+            }
+        }
+    }
+}
+
+impl From<FieldFormat> for fmt::FieldFormat {
+    fn from(f: FieldFormat) -> Self {
+        match f {
+            FieldFormat::None => fmt::FieldFormat::None,
+            FieldFormat::Number {
+                decimals,
+                separator,
+                parentheses,
+                red,
+                currency,
+                currency_place,
+            } => fmt::FieldFormat::Number(fmt::NumberFormat {
+                decimals,
+                separator,
+                parentheses,
+                red,
+                currency,
+                currency_place: match currency_place {
+                    CurrencyPlace::Before => fmt::CurrencyPlace::Before,
+                    CurrencyPlace::BeforeSpace => fmt::CurrencyPlace::BeforeSpace,
+                    CurrencyPlace::After => fmt::CurrencyPlace::After,
+                    CurrencyPlace::AfterSpace => fmt::CurrencyPlace::AfterSpace,
+                },
+            }),
+            FieldFormat::Percent {
+                decimals,
+                separator,
+            } => fmt::FieldFormat::Percent {
+                decimals,
+                separator,
+            },
+            FieldFormat::Date { format } => fmt::FieldFormat::Date(format),
+            FieldFormat::Time { format } => fmt::FieldFormat::Time(format),
+            FieldFormat::Special { special, mask } => fmt::FieldFormat::Special(match special {
+                SpecialKind::ZipCode => fmt::SpecialFormat::ZipCode,
+                SpecialKind::ZipCode4 => fmt::SpecialFormat::ZipCode4,
+                SpecialKind::Phone => fmt::SpecialFormat::Phone,
+                SpecialKind::Ssn => fmt::SpecialFormat::Ssn,
+                SpecialKind::Mask => fmt::SpecialFormat::Mask(mask),
+            }),
+            FieldFormat::Custom { format, keystroke } => {
+                fmt::FieldFormat::Custom { format, keystroke }
+            }
+        }
+    }
+}
+
+impl From<fmt::FieldValidation> for FieldValidation {
+    fn from(v: fmt::FieldValidation) -> Self {
+        match v {
+            fmt::FieldValidation::None => FieldValidation::None,
+            fmt::FieldValidation::Range { min, max } => FieldValidation::Range { min, max },
+            fmt::FieldValidation::Custom(code) => FieldValidation::Custom { code },
+        }
+    }
+}
+
+impl From<FieldValidation> for fmt::FieldValidation {
+    fn from(v: FieldValidation) -> Self {
+        match v {
+            FieldValidation::None => fmt::FieldValidation::None,
+            FieldValidation::Range { min, max } => fmt::FieldValidation::Range { min, max },
+            FieldValidation::Custom { code } => fmt::FieldValidation::Custom(code),
+        }
+    }
+}
+
+fn op_out(op: fmt::CalcOp) -> CalcOp {
+    match op {
+        fmt::CalcOp::Sum => CalcOp::Sum,
+        fmt::CalcOp::Product => CalcOp::Product,
+        fmt::CalcOp::Average => CalcOp::Average,
+        fmt::CalcOp::Min => CalcOp::Min,
+        fmt::CalcOp::Max => CalcOp::Max,
+    }
+}
+
+fn op_in(op: CalcOp) -> fmt::CalcOp {
+    match op {
+        CalcOp::Sum => fmt::CalcOp::Sum,
+        CalcOp::Product => fmt::CalcOp::Product,
+        CalcOp::Average => fmt::CalcOp::Average,
+        CalcOp::Min => fmt::CalcOp::Min,
+        CalcOp::Max => fmt::CalcOp::Max,
+    }
+}
+
+impl From<fmt::FieldCalculation> for FieldCalculation {
+    fn from(c: fmt::FieldCalculation) -> Self {
+        match c {
+            fmt::FieldCalculation::None => FieldCalculation::None,
+            fmt::FieldCalculation::Simple { op, fields } => FieldCalculation::Simple {
+                op: op_out(op),
+                fields,
+            },
+            fmt::FieldCalculation::Notation(notation) => FieldCalculation::Notation { notation },
+            fmt::FieldCalculation::Custom(code) => FieldCalculation::Custom { code },
+        }
+    }
+}
+
+impl From<FieldCalculation> for fmt::FieldCalculation {
+    fn from(c: FieldCalculation) -> Self {
+        match c {
+            FieldCalculation::None => fmt::FieldCalculation::None,
+            FieldCalculation::Simple { op, fields } => fmt::FieldCalculation::Simple {
+                op: op_in(op),
+                fields,
+            },
+            FieldCalculation::Notation { notation } => fmt::FieldCalculation::Notation(notation),
+            FieldCalculation::Custom { code } => fmt::FieldCalculation::Custom(code),
+        }
+    }
+}
+
 /// What Prepare form shows and edits of a field and its widget. Colours as `#rrggbb`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -475,8 +759,10 @@ pub struct FieldProps {
     pub default_choice: Vec<String>,
     pub caption: String,
     pub highlight: ButtonHighlight,
-    /// A date field's format ("mm/dd/yyyy"); null for any other field.
-    pub date_format: Option<String>,
+    /// A text field's or dropdown's format, check and calculation ("none" for others).
+    pub format: FieldFormat,
+    pub validation: FieldValidation,
+    pub calculation: FieldCalculation,
     pub action: FieldAction,
 }
 
@@ -547,7 +833,9 @@ impl From<dsg::FieldProps> for FieldProps {
             default_choice: p.default_choice,
             caption: p.caption,
             highlight: p.highlight.into(),
-            date_format: p.date_format,
+            format: p.format.into(),
+            validation: p.validation.into(),
+            calculation: p.calculation.into(),
             action: p.action.into(),
         }
     }
@@ -587,7 +875,9 @@ impl FieldProps {
             default_choice: self.default_choice,
             caption: self.caption,
             highlight: self.highlight.into(),
-            date_format: self.date_format,
+            format: self.format.into(),
+            validation: self.validation.into(),
+            calculation: self.calculation.into(),
             action: self.action.into(),
         })
     }
@@ -677,6 +967,8 @@ pub struct FormDesign {
     pub widgets: Vec<DesignWidget>,
     pub tab_orders: Vec<PageTabOrder>,
     pub fonts: Vec<FormFont>,
+    /// The form's calculation order: fields by id (`DesignWidget.field`).
+    pub calculation_order: Vec<u32>,
 }
 
 impl FormDesign {
@@ -715,6 +1007,7 @@ impl FormDesign {
                     name: f.name,
                 })
                 .collect(),
+            calculation_order: d.calculation_order,
         }
     }
 }
@@ -812,7 +1105,9 @@ pub enum FieldEditInput {
     DefaultChoice(Vec<String>),
     Caption(String),
     Highlight(ButtonHighlight),
-    DateFormat(String),
+    Format(FieldFormat),
+    Validation(FieldValidation),
+    Calculation(FieldCalculation),
     Action(FieldAction),
 }
 
@@ -854,7 +1149,9 @@ impl FieldEditInput {
             FieldEditInput::DefaultChoice(v) => E::DefaultChoice(v),
             FieldEditInput::Caption(v) => E::Caption(v),
             FieldEditInput::Highlight(v) => E::Highlight(v.into()),
-            FieldEditInput::DateFormat(v) => E::DateFormat(v),
+            FieldEditInput::Format(v) => E::Format(v.into()),
+            FieldEditInput::Validation(v) => E::Validation(v.into()),
+            FieldEditInput::Calculation(v) => E::Calculation(v.into()),
             FieldEditInput::Action(v) => E::Action(v.into()),
         })
     }
@@ -918,6 +1215,10 @@ pub enum FormEditInput {
         page: u32,
         ids: Vec<u32>,
     },
+    /// These fields (`DesignWidget.field`) of the calculation order put in this order.
+    SetCalculationOrder {
+        fields: Vec<u32>,
+    },
 }
 
 impl FormEditInput {
@@ -972,6 +1273,7 @@ impl FormEditInput {
                 page: page as usize,
                 ids,
             },
+            FormEditInput::SetCalculationOrder { fields } => E::SetCalculationOrder(fields),
         })
     }
 }

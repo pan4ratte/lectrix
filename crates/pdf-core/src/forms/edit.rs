@@ -9,6 +9,7 @@ use super::design::{
     BorderStyle, ButtonHighlight, CheckStyle, FieldAction, FieldProps, TabOrder, Visibility,
     find_widget,
 };
+use super::format::{self, FieldCalculation, FieldFormat, FieldValidation};
 use super::tree::{self, Names};
 use super::{
     ChoiceOption, FieldKind, TextAlign, acro_form, default_appearance, ff, field_of, flags,
@@ -57,9 +58,17 @@ pub enum FieldEdit {
     DefaultChoice(Vec<String>),
     Caption(String),
     Highlight(ButtonHighlight),
-    /// A date field's format ("dd/mm/yyyy"), written as Acrobat's `AFDate_FormatEx` and
-    /// `AFDate_KeystrokeEx` calls.
-    DateFormat(String),
+    /// How a text field or dropdown shows its value (its format and keystroke scripts, as
+    /// Acrobat's `AF…` calls): a date field is a text field with a date format.
+    Format(FieldFormat),
+    /// What it checks a value against (its validate script).
+    Validation(FieldValidation),
+    /// How its value is calculated (its calculate script, and its place in the form's
+    /// calculation order); the fields it names must be the form's.
+    Calculation(FieldCalculation),
+    /// A copied field's calculation, written as it was, whether the fields it names are
+    /// there or not (a field pasted into another document).
+    CopiedCalculation(FieldCalculation),
     Action(FieldAction),
 }
 
@@ -86,7 +95,7 @@ impl FieldEdit {
                 | FieldEdit::Options(_)
                 | FieldEdit::Sort(_)
                 | FieldEdit::Caption(_)
-                | FieldEdit::DateFormat(_)
+                | FieldEdit::Format(_)
         )
     }
 }
@@ -131,6 +140,9 @@ pub enum FormEdit {
     /// Puts the fields of `page` in this order (widget ids; the rest keep their places)
     /// for Tab, by hand.
     SetPageOrder { page: usize, ids: Vec<u32> },
+    /// Puts these fields (object numbers) of the form's calculation order in this order,
+    /// in the places they held.
+    SetCalculationOrder(Vec<u32>),
 }
 
 impl FormEdit {
@@ -169,6 +181,7 @@ impl FormEdit {
             FormEdit::Delete(w) => fields(w.len(), "Delete"),
             FormEdit::DuplicateOnPages { .. } => "Duplicate field".into(),
             FormEdit::SetTabOrder(_) | FormEdit::SetPageOrder { .. } => "Change tab order".into(),
+            FormEdit::SetCalculationOrder(_) => "Change calculation order".into(),
         }
     }
 
@@ -185,7 +198,7 @@ impl FormEdit {
                 all.push(*page);
                 all
             }
-            FormEdit::SetTabOrder(_) => Vec::new(),
+            FormEdit::SetTabOrder(_) | FormEdit::SetCalculationOrder(_) => Vec::new(),
             FormEdit::SetPageOrder { page, .. } => vec![*page],
         }
     }
@@ -199,6 +212,7 @@ impl FormEdit {
             FormEdit::Delete(w) => w.is_empty(),
             FormEdit::DuplicateOnPages { pages, .. } => pages.is_empty(),
             FormEdit::SetTabOrder(_) | FormEdit::SetPageOrder { .. } => false,
+            FormEdit::SetCalculationOrder(ids) => ids.is_empty(),
         };
         if empty {
             return Err(Error::InvalidArgument(
@@ -262,6 +276,10 @@ impl FormEdit {
                 set_page_order(doc, *page, ids)?;
                 Ok(Vec::new())
             }
+            FormEdit::SetCalculationOrder(ids) => {
+                format::set_calculation_order(doc, ids)?;
+                Ok(Vec::new())
+            }
         }
     }
 }
@@ -314,8 +332,12 @@ pub fn edits_of(props: &FieldProps, kind: FieldKind) -> Vec<FieldEdit> {
         ]),
         FieldKind::Signature => {}
     }
-    if let Some(f) = &props.date_format {
-        out.push(FieldEdit::DateFormat(f.clone()));
+    if matches!(kind, FieldKind::Text | FieldKind::Combo) {
+        out.extend([
+            FieldEdit::Format(props.format.clone()),
+            FieldEdit::Validation(props.validation.clone()),
+            FieldEdit::CopiedCalculation(props.calculation.clone()),
+        ]);
     }
     if !matches!(props.action, FieldAction::Other(_)) {
         out.push(FieldEdit::Action(props.action.clone()));
@@ -436,7 +458,11 @@ fn apply_one(doc: &mut PdfDocument, widget: &PdfObject, edit: &FieldEdit) -> Res
     let mut field = field_of(widget)?;
     let form = acro_form(doc)?;
     match edit {
-        FieldEdit::Name(name) => rename(doc, widget, name.trim())?,
+        FieldEdit::Name(name) => {
+            let old = full_name(&field)?;
+            rename(doc, widget, name.trim())?;
+            format::rename_in_calculations(doc, &old, name.trim())?;
+        }
         FieldEdit::Tooltip(t) => {
             let v = if t.trim().is_empty() {
                 None
@@ -593,23 +619,10 @@ fn apply_one(doc: &mut PdfDocument, widget: &PdfObject, edit: &FieldEdit) -> Res
             mk.dict_put("CA", objects::text_string(doc, c)?)?;
         }
         FieldEdit::Highlight(h) => w.dict_put("H", PdfObject::new_name(h.name())?)?,
-        FieldEdit::DateFormat(f) => {
-            let f = f.trim();
-            if f.is_empty() {
-                return Err(Error::InvalidArgument("a date field needs a format".into()));
-            }
-            let quoted = f.replace('\\', "\\\\").replace('"', "\\\"");
-            let mut aa = objects::child_dict(doc, &mut field, "AA")?;
-            for (key, call) in [("F", "AFDate_FormatEx"), ("K", "AFDate_KeystrokeEx")] {
-                let mut action = doc.new_dict()?;
-                action.dict_put("S", PdfObject::new_name("JavaScript")?)?;
-                action.dict_put(
-                    "JS",
-                    objects::text_string(doc, &format!("{call}(\"{quoted}\");"))?,
-                )?;
-                aa.dict_put(key, action)?;
-            }
-        }
+        FieldEdit::Format(f) => format::write_format(doc, widget, f)?,
+        FieldEdit::Validation(v) => format::write_validation(doc, widget, v)?,
+        FieldEdit::Calculation(c) => format::write_calculation(doc, widget, c, true)?,
+        FieldEdit::CopiedCalculation(c) => format::write_calculation(doc, widget, c, false)?,
         FieldEdit::Action(a) => write_action(doc, &mut w, a)?,
     }
     Ok(())

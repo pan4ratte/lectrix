@@ -46,6 +46,10 @@ pub enum Error {
     /// user ("Another field of another type is named “Text1”.").
     #[error("{0}")]
     FieldName(String),
+    /// A format, check or calculation a field can't be given (Prepare form): the reason,
+    /// in plain words for the user ("No field is named “Price”.").
+    #[error("{0}")]
+    Calculation(String),
     #[error("the document is open for reading only")]
     ReadOnly,
     /// The outline is malformed (a cycle, a shared item, an item that is not an indirect

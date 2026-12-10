@@ -4,6 +4,9 @@ import type { ButtonHighlight } from "./ButtonHighlight";
 import type { CheckStyle } from "./CheckStyle";
 import type { ChoiceOption } from "./ChoiceOption";
 import type { FieldAction } from "./FieldAction";
+import type { FieldCalculation } from "./FieldCalculation";
+import type { FieldFormat } from "./FieldFormat";
+import type { FieldValidation } from "./FieldValidation";
 import type { TextAlign } from "./TextAlign";
 import type { Visibility } from "./Visibility";
 
@@ -24,6 +27,6 @@ font: string,
  */
 fontSize: number, textColor: string, align: TextAlign, defaultText: string, multiline: boolean, scrolls: boolean, password: boolean, comb: boolean, spellCheck: boolean, maxLen: number | null, checkStyle: CheckStyle, exportValue: string, checkedByDefault: boolean, options: Array<ChoiceOption>, sort: boolean, editable: boolean, multiSelect: boolean, commitOnChange: boolean, defaultChoice: Array<string>, caption: string, highlight: ButtonHighlight, 
 /**
- * A date field's format ("mm/dd/yyyy"); null for any other field.
+ * A text field's or dropdown's format, check and calculation ("none" for others).
  */
-dateFormat: string | null, action: FieldAction, };
+format: FieldFormat, validation: FieldValidation, calculation: FieldCalculation, action: FieldAction, };

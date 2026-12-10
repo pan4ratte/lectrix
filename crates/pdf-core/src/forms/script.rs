@@ -135,13 +135,13 @@ pub fn start(doc: &mut PdfDocument, host: Option<Arc<dyn ScriptHost>>) -> Result
                 // The document-level scripts run as scripts come on; what they change
                 // is drawn as any script's change is.
                 let before = take_snapshot(doc)?;
-                js::set_scripts(doc, true)?;
+                js::set_scripts(doc, true, Some(&prelude(doc)?))?;
                 redraw_changed(doc, &before)?;
             }
         }
         None => {
             if js::scripts_on(doc) {
-                js::set_scripts(doc, false)?;
+                js::set_scripts(doc, false, None)?;
             }
             js::clear_host(doc);
         }
@@ -154,11 +154,60 @@ pub fn start(doc: &mut PdfDocument, host: Option<Arc<dyn ScriptHost>>) -> Result
 /// what they change is undone (the file is as it was saved).
 pub fn restart_quietly(doc: &mut PdfDocument, host: Arc<dyn ScriptHost>) -> Result<()> {
     js::set_host(doc, Arc::new(QuietHost(host.clone())))?;
+    let prelude = prelude(doc)?;
     doc.begin_operation("Form scripts")?;
-    let started = js::set_scripts(doc, true);
+    let started = js::set_scripts(doc, true, Some(&prelude));
     doc.abandon_operation()?;
     js::set_host(doc, host)?;
     started
+}
+
+/// Lectrix's versions of Acrobat's form functions, for the document (ADR 0041).
+fn prelude(doc: &PdfDocument) -> Result<String> {
+    Ok(super::format::prelude(&document_scripts(doc)?))
+}
+
+/// The text of the document's document-level scripts (the `/Names /JavaScript` tree), one
+/// after another.
+fn document_scripts(doc: &PdfDocument) -> Result<String> {
+    let mut out = String::new();
+    let Some(tree) = doc
+        .catalog()?
+        .get_dict("Names")?
+        .and_then(|n| n.get_dict("JavaScript").ok().flatten())
+    else {
+        return Ok(out);
+    };
+    collect_scripts(&tree, 0, &mut out)?;
+    Ok(out)
+}
+
+fn collect_scripts(node: &PdfObject, depth: usize, out: &mut String) -> Result<()> {
+    if depth > super::MAX_DEPTH || !node.is_dict()? {
+        return Ok(());
+    }
+    if let Some(names) = node.get_dict("Names")?
+        && names.is_array()?
+    {
+        for (i, item) in crate::objects::array_items(&names)?.into_iter().enumerate() {
+            if i % 2 == 1
+                && item.is_dict()?
+                && let Some(js) = item.get_dict("JS")?
+                && let Some(code) = super::text_of(&js)?
+            {
+                out.push_str(&code);
+                out.push('\n');
+            }
+        }
+    }
+    if let Some(kids) = node.get_dict("Kids")?
+        && kids.is_array()?
+    {
+        for kid in crate::objects::array_items(&kids)? {
+            collect_scripts(&kid, depth + 1, out)?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether the document's scripts are on.
@@ -364,10 +413,12 @@ pub(crate) fn check_value(
     if !scripts_on(doc) {
         return Ok(value.to_owned());
     }
-    if !value.is_empty() && !js::commit_keystroke(doc, widget, value)? {
-        return Err(crate::Error::ScriptRefused);
-    }
-    js::validate(doc, widget, value)?.ok_or(crate::Error::ScriptRefused)
+    let value = if value.is_empty() {
+        String::new()
+    } else {
+        js::commit_keystroke(doc, widget, value)?.ok_or(crate::Error::ScriptRefused)?
+    };
+    js::validate(doc, widget, &value)?.ok_or(crate::Error::ScriptRefused)
 }
 
 /// Runs a click's action on widget `id` of `page` (its mouse-up action), when scripts
