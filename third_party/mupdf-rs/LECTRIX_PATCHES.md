@@ -14,6 +14,7 @@ are fetched from upstream at the same commit.
 | 4 | `src/font.rs` | `Font::from_static_bytes_with_index` public and available without `system-fonts`, so Lectrix's font index (ADR 0005) can hand installed fonts to MuPDF without copying them. |
 | 5 | `src/pdf/document.rs` | `PdfDocument::permissions` and `PdfWriteOptions::permissions` keep the named bits of `/P` (`from_bits_truncate`). Upstream used `from_bits`, which refuses the reserved bits every real file sets: `PdfDocument::permissions` then granted every permission, so restricted files were editable, and `PdfWriteOptions::permissions` panicked. |
 | 6 | `src/pdf/document.rs` | `PdfWriteOptions::set_use_object_streams` and `set_compression_effort` (with their getters), for Compress's save (ADR 0027). |
+| 7 | `src/text_page.rs` (`TextChar::inner` `pub(crate)`), `src/raw.rs` | `TextChar::font_ptr`, the character's `fz_font` without taking a reference, so `pdf-core/src/text.rs` can tell a page's fonts apart cheaply (ADR 0043). |
 
 To rebase onto a newer upstream: copy upstream `src/`, `LICENSE`, `README.md`, re-apply
 the rows above, update both commit hashes, and bump `third_party/mupdf-include/` to the

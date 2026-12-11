@@ -219,49 +219,127 @@ fn collect_with_quads(page: &TextPage) -> (PageText, Vec<Vec<MarkupQuad>>) {
     let point = |p: mupdf::Point| Point::new(f64::from(p.x), f64::from(p.y));
     let mut lines = Vec::new();
     let mut line_quads = Vec::new();
-    for (block_index, block) in page.blocks().enumerate() {
+    each_shown_line(page, |block_index, line| {
+        let mut text = String::new();
+        let mut boxes = Vec::new();
+        let mut quads = Vec::new();
+        for ch in line.chars().filter(shown) {
+            text.push(char_of(&ch));
+            let q = ch.quad();
+            boxes.push(round_box(quad_bounds(&q)));
+            quads.push(MarkupQuad {
+                ul: point(q.ul),
+                ur: point(q.ur),
+                ll: point(q.ll),
+                lr: point(q.lr),
+            });
+        }
+        line_quads.push(quads);
+        let b = line.bounds();
+        lines.push(TextLine {
+            text,
+            boxes,
+            bbox: round_box(Rect::new(
+                f64::from(b.x0),
+                f64::from(b.y0),
+                f64::from(b.x1),
+                f64::from(b.y1),
+            )),
+            block: block_index,
+            vertical: matches!(line.wmode(), mupdf::WriteMode::Vertical),
+        });
+    });
+    read_legacy_cyrillic(page, &mut lines);
+    (PageText { lines }, line_quads)
+}
+
+/// Calls `f` with each line of the page's text blocks that has a character of the text
+/// (see [`shown`]), and its block's index: the lines of [`page_text`], in its order.
+fn each_shown_line(page: &TextPage, mut f: impl FnMut(u32, &mupdf::text_page::TextLine)) {
+    for (index, block) in page.blocks().enumerate() {
         if block.r#type() != TextBlockType::Text {
             continue;
         }
-        let block_index = u32::try_from(block_index).unwrap_or(u32::MAX);
+        let index = u32::try_from(index).unwrap_or(u32::MAX);
         for line in block.lines() {
-            let mut text = String::new();
-            let mut boxes = Vec::new();
-            let mut quads = Vec::new();
-            for ch in line.chars().filter(shown) {
-                // Characters MuPDF could not map to Unicode come through as U+FFFD; keep
-                // them so boxes and characters stay aligned.
-                let c = ch.char().unwrap_or('\u{FFFD}');
-                text.push(c);
-                let q = ch.quad();
-                boxes.push(round_box(quad_bounds(&q)));
-                quads.push(MarkupQuad {
-                    ul: point(q.ul),
-                    ur: point(q.ur),
-                    ll: point(q.ll),
-                    lr: point(q.lr),
-                });
+            if line.chars().any(|ch| shown(&ch)) {
+                f(index, &line);
             }
-            if boxes.is_empty() {
-                continue;
-            }
-            line_quads.push(quads);
-            let b = line.bounds();
-            lines.push(TextLine {
-                text,
-                boxes,
-                bbox: round_box(Rect::new(
-                    f64::from(b.x0),
-                    f64::from(b.y0),
-                    f64::from(b.x1),
-                    f64::from(b.y1),
-                )),
-                block: block_index,
-                vertical: matches!(line.wmode(), mupdf::WriteMode::Vertical),
-            });
         }
     }
-    (PageText { lines }, line_quads)
+}
+
+/// A character of the text. Characters MuPDF could not map to Unicode come through as
+/// U+FFFD; they are kept so boxes and characters stay aligned.
+fn char_of(ch: &TextChar) -> char {
+    ch.char().unwrap_or('\u{FFFD}')
+}
+
+/// Reads the characters of fonts that keep Cyrillic letters in Latin-1's places as the
+/// letters they are (see [`crate::legacy_cyrillic`]), `lines` being the page's text as
+/// [`collect_with_quads`] has read it. Each character stays one character, so boxes and
+/// quads still match. A page with no character such a font would change is left as it is,
+/// without looking at its fonts.
+fn read_legacy_cyrillic(page: &TextPage, lines: &mut [TextLine]) {
+    use crate::legacy_cyrillic::{Letters, cyrillic_fonts, reads_differently, windows_1251};
+    if !lines.iter().any(|l| l.text.chars().any(reads_differently)) {
+        return;
+    }
+    // Each font's letters, the font told by its handle (two fonts may share a name).
+    let mut fonts: Vec<(*mut mupdf_sys::fz_font, Letters)> = Vec::new();
+    // The characters that would change: line, character, font.
+    let mut changes: Vec<(usize, usize, usize)> = Vec::new();
+    let mut line_index = 0;
+    each_shown_line(page, |_, line| {
+        // The font of the line's last character, spaces aside, if it was a letter, and of
+        // the character right before, if it was an accented small letter.
+        let mut after: Option<usize> = None;
+        let mut after_small: Option<usize> = None;
+        for (i, ch) in line.chars().filter(shown).enumerate() {
+            let c = char_of(&ch);
+            if c.is_whitespace() {
+                after_small = None;
+                continue;
+            }
+            let changes_here = reads_differently(c);
+            let handle = ch.font_ptr();
+            if !(changes_here || c.is_alphabetic() || c == '\u{FFFD}') || handle.is_null() {
+                after = None;
+                after_small = None;
+                continue;
+            }
+            let f = match fonts.iter().position(|(h, _)| *h == handle) {
+                Some(f) => f,
+                None => {
+                    fonts.push((handle, Letters::default()));
+                    fonts.len() - 1
+                }
+            };
+            fonts[f].1.add(c, after == Some(f), after_small == Some(f));
+            after = Letters::is_letter(c).then_some(f);
+            after_small = Letters::is_small_accented(c).then_some(f);
+            if changes_here {
+                changes.push((line_index, i, f));
+            }
+        }
+        line_index += 1;
+    });
+    let letters: Vec<Letters> = fonts.iter().map(|(_, l)| *l).collect();
+    let cyrillic = cyrillic_fonts(&letters);
+    for line_changes in changes.chunk_by(|a, b| a.0 == b.0) {
+        let Some(line) = lines.get_mut(line_changes[0].0) else {
+            continue;
+        };
+        let mut chars: Vec<char> = line.text.chars().collect();
+        for &(_, i, f) in line_changes {
+            if cyrillic[f]
+                && let Some(c) = chars.get_mut(i)
+            {
+                *c = windows_1251(*c);
+            }
+        }
+        line.text = chars.into_iter().collect();
+    }
 }
 
 /// Whether a character is part of the text: all are but those MuPDF could not map to
@@ -809,6 +887,44 @@ mod tests {
         let text = page_text(&list).unwrap();
         assert_eq!(text.plain_text(), "Aramaic\u{2019}s \u{2013} fine");
         assert_eq!(search_page(&list, "aramaic").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn russian_in_a_font_with_cyrillic_in_latin_1_places_reads_as_russian() {
+        use crate::testgen::latin1_lines_document;
+        let doc = latin1_lines_document(&[
+            ("Times-Roman", "Ñëîâî Áîæüå, ãëàâà IV"),
+            ("Helvetica", "Café à côté, 3×4"),
+            ("Courier", "è"),
+        ])
+        .unwrap();
+        let list = display_list(&doc, 0).unwrap();
+        let text = page_text(&list).unwrap();
+        let lines: Vec<&str> = text.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(lines, ["Слово Божье, глава IV", "Café à côté, 3×4", "и"]);
+        for line in &text.lines {
+            assert_eq!(line.text.chars().count(), line.boxes.len());
+        }
+        let hits = search_page(&list, "божье").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].quads.len(), 1);
+        assert_eq!(search_page(&list, "côté").unwrap().len(), 1);
+        // A selection of the Russian word marks it where it is.
+        let quads = range_quads(
+            &list,
+            &[TextRange {
+                line: 0,
+                start: 6,
+                end: 11,
+            }],
+        )
+        .unwrap();
+        assert_eq!(quads.len(), 1);
+        // Without a Russian font on the page, a lone "è" is what it says.
+        let doc = latin1_lines_document(&[("Helvetica", "Café"), ("Courier", "è")]).unwrap();
+        let text = page_text(&display_list(&doc, 0).unwrap()).unwrap();
+        let lines: Vec<&str> = text.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(lines, ["Café", "è"]);
     }
 
     #[test]

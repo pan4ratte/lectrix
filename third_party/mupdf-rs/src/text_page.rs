@@ -629,7 +629,7 @@ impl<'a> Iterator for TextLineIter<'a> {
 /// and the point at which it is positioned.
 #[derive(Debug)]
 pub struct TextChar<'a> {
-    inner: &'a fz_stext_char,
+    pub(crate) inner: &'a fz_stext_char,
 }
 
 impl TextChar<'_> {

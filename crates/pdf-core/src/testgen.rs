@@ -211,6 +211,50 @@ pub fn text_document(header: &str, pages: &[Vec<String>]) -> Result<PdfDocument>
     Ok(doc)
 }
 
+/// A one-page document with a line for each `(font, text)`: the text, Latin-1 only, in
+/// that base 14 font (WinAnsiEncoding), each line's font a resource of its own. Russian
+/// typed in Latin-1's places ("Ñîâåòà") reads as a file set in a font that keeps
+/// Windows-1251's letters there does (ADR 0043).
+pub fn latin1_lines_document(lines: &[(&str, &str)]) -> Result<PdfDocument> {
+    let mut doc = PdfDocument::new();
+    let mut fonts = doc.new_dict()?;
+    let mut content = String::new();
+    for (i, (font, text)) in lines.iter().enumerate() {
+        let name = format!("F{i}");
+        let added = doc.add_simple_font(&Font::new(font)?, SimpleFontEncoding::Latin)?;
+        fonts.dict_put(name.as_str(), added)?;
+        let mut string = String::new();
+        for c in text.chars() {
+            match c {
+                '(' | ')' | '\\' => {
+                    string.push('\\');
+                    string.push(c);
+                }
+                ' '..='~' => string.push(c),
+                _ => string.push_str(&format!("\\{:03o}", u32::from(c).min(0xFF))),
+            }
+        }
+        content.push_str(&format!(
+            "BT /{name} 12 Tf 72 {} Td ({string}) Tj ET\n",
+            700.0 - i as f64 * 20.0
+        ));
+    }
+    let stream = doc.add_stream(&Buffer::from_copied_bytes(content.as_bytes())?, None, false)?;
+    let mut resources = doc.new_dict()?;
+    resources.dict_put("Font", fonts)?;
+    let mut page = doc.new_dict()?;
+    page.dict_put("Type", PdfObject::new_name("Page")?)?;
+    page.dict_put(
+        "MediaBox",
+        objects::rect_array(&doc, Rect::new(0.0, 0.0, 612.0, 792.0))?,
+    )?;
+    page.dict_put("Resources", resources)?;
+    page.dict_put("Contents", stream)?;
+    let page = doc.add_object(&page)?;
+    doc.insert_page(0, &page)?;
+    Ok(doc)
+}
+
 /// The fields of [`form_document`]: full name, what it is, and what the page shows beside
 /// it.
 pub const FORM_FIELDS: &[(&str, &str)] = &[

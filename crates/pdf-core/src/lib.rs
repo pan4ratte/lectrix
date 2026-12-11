@@ -12,6 +12,7 @@ pub mod fonts;
 pub mod forms;
 pub mod geometry;
 pub mod labels;
+mod legacy_cyrillic;
 pub mod links;
 pub mod merge;
 pub mod objects;
