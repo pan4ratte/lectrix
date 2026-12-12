@@ -91,8 +91,8 @@ for scans comes next. In full: [planned-tools.md](status/planned-tools.md).
 Filling in forms and creating and editing their fields, with JavaScript, hybrid XFA, form
 data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. Jobs
 1 (filling in), 2 (JavaScript), 3 (Prepare form), 4 (formats, validation and
-calculations) and 5 (finding fields automatically) are built; job 6 (form data and the
-flattened copy) comes next. In full:
+calculations), 5 (finding fields automatically) and 6 (form data and the flattened copy)
+are built; job 7 (Fill & Sign) comes next. In full:
 [planned-forms.md](status/planned-forms.md).
 
 ## Forms
@@ -105,8 +105,9 @@ In full: [forms.md](status/forms.md).
 - **Scripts:** focus, blur and document save, print and close actions don't run; MuPDF has part of Acrobat's JavaScript API.
 - **Prepare form:** no button icons; fields don't move across pages; copied fields paste only into Lectrix.
 - **Formats and calculations:** masks are checked when sent, not per key; a sum of a group's name leaves the group out; no time picker.
+- **Form data and the flattened copy:** imports aren't checked by the form's scripts; a push button or rare annotation without an appearance isn't drawn into the copy; no progress for the copy.
 - **Finding fields:** not measured on real forms without fields nor against Acrobat's; scans wait for OCR; can add a stray field on maps or tables of words.
-- **Not yet checked by a person** in Acrobat (its Prepare Form too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
+- **Not yet checked by a person** in Acrobat (its Prepare Form, form data and flattened copies too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
 
 ## Planned translation
 

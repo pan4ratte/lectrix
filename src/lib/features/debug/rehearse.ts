@@ -17,6 +17,13 @@ import {
 	notifyNoFieldsToPaste,
 	notifyXfaRemoved
 } from '#lib/features/forms/actions.ts';
+import {
+	exportedMessage,
+	flattenQuestion,
+	flattenedMessage,
+	importedMessage,
+	nothingToFlattenMessage
+} from '#lib/features/forms/formdata.ts';
 import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
@@ -168,12 +175,61 @@ export function rehearsePagesDeleted() {
 }
 
 /** The notifications of forms (section 6.15): the XFA version taken out, filling or
- * changing fields refused by the document's permissions, fields found or none, and
- * characters no font can write. Found fields' Undo does nothing here. */
+ * changing fields refused by the document's permissions, fields found or none, characters
+ * no font can write, form data imported (some of it refused) or none of it, a file that
+ * isn't form data, form data exported, the flattened copy's question (its answer does
+ * nothing here), the copy saved, and a document with nothing to flatten. Found fields'
+ * Undo does nothing here. */
 export function rehearseForms(
-	what: 'xfaRemoved' | 'refused' | 'changeRefused' | 'noFieldsToPaste' | 'found' | 'noneFound' | 'unwritable'
+	what:
+		| 'xfaRemoved'
+		| 'refused'
+		| 'changeRefused'
+		| 'noFieldsToPaste'
+		| 'found'
+		| 'noneFound'
+		| 'unwritable'
+		| 'imported'
+		| 'importedNone'
+		| 'notFormData'
+		| 'exportedData'
+		| 'flattenQuestion'
+		| 'flattened'
+		| 'nothingToFlatten'
 ) {
-	if (what === 'xfaRemoved') notifyXfaRemoved();
+	const name = app.active?.name ?? 'Application.pdf';
+	if (what === 'imported')
+		app.notify(
+			importedMessage('Application.xfdf', {
+				filled: 18,
+				unchanged: 2,
+				unknown: ['Spouse name', 'Spouse birth date'],
+				refused: ['Country']
+			}),
+			12000
+		);
+	else if (what === 'importedNone')
+		app.notify(importedMessage('Other form.fdf', { filled: 0, unchanged: 0, unknown: ['a', 'b'], refused: [] }), 12000);
+	else if (what === 'notFormData')
+		app.showError({
+			message: 'This file isn’t form data (FDF or XFDF), or it is damaged.',
+			suggestion: 'Pick a file that Acrobat or another app exported as form data (.fdf or .xfdf).',
+			code: 'general'
+		});
+	else if (what === 'exportedData') app.notify(exportedMessage('Application.fdf', 20));
+	else if (what === 'flattenQuestion') void app.ask(flattenQuestion(name, { fields: 20, annotations: 3 }));
+	else if (what === 'flattened')
+		app.notify(
+			flattenedMessage({
+				name: 'Application (flattened).pdf',
+				opened: { kind: 'opened', id: 0 } as never,
+				flattened: { fields: 20, annotations: 0 },
+				pdfaRemoved: null
+			}),
+			12000
+		);
+	else if (what === 'nothingToFlatten') app.notify(nothingToFlattenMessage(name));
+	else if (what === 'xfaRemoved') notifyXfaRemoved();
 	else if (what === 'found') notifyFieldsFound(26, 2, () => {});
 	else if (what === 'noneFound') notifyNoFieldsFound();
 	else if (what === 'refused') notifyFillRefused();

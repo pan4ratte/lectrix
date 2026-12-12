@@ -88,6 +88,13 @@ export function debugMenu(): AppMenu {
 				item('form-fields-found', 'Fields found', () => rehearseForms('found')),
 				item('form-no-fields-found', 'No fields found', () => rehearseForms('noneFound')),
 				item('unwritable', 'Characters a form field can’t take', () => rehearseForms('unwritable')),
+				item('form-data-imported', 'Form data imported', () => rehearseForms('imported')),
+				item('form-data-imported-none', 'Form data for another form', () => rehearseForms('importedNone')),
+				item('form-data-not', 'File that isn’t form data', () => rehearseForms('notFormData')),
+				item('form-data-exported', 'Form data exported', () => rehearseForms('exportedData')),
+				item('flatten-question', 'Flattened copy: what to draw in', () => rehearseForms('flattenQuestion')),
+				item('flattened', 'Flattened copy saved', () => rehearseForms('flattened')),
+				item('nothing-to-flatten', 'Nothing to flatten', () => rehearseForms('nothingToFlatten')),
 				item('script-refused', 'Form script asked for what Lectrix refuses', () => rehearseScripts('refused'))
 			]),
 			submenu('Form scripts', [

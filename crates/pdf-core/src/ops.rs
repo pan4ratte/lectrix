@@ -64,6 +64,8 @@ pub(crate) struct Applied {
     pub xfa_removed: bool,
     /// The form widgets it made (page, object number).
     pub created_widgets: Vec<(usize, u32)>,
+    /// What importing form data did.
+    pub form_import: Option<forms::data::ImportReport>,
 }
 
 /// What an operation can have done to the bookmarks as the panel shows them. The session
@@ -237,6 +239,10 @@ pub enum Operation {
     EditForm {
         edit: forms::edit::FormEdit,
     },
+    /// Fills fields in with the values of a form data file, by name (section 6.15).
+    ImportFormData {
+        values: Vec<forms::data::FieldData>,
+    },
 }
 
 impl Operation {
@@ -289,6 +295,7 @@ impl Operation {
             Operation::ResetForm { .. } => "Clear form".into(),
             Operation::PressButton { .. } => "Press button".into(),
             Operation::EditForm { edit } => edit.name(),
+            Operation::ImportFormData { .. } => "Import form data".into(),
             Operation::SetDescription { .. } => "Change properties".into(),
         }
     }
@@ -354,6 +361,7 @@ impl Operation {
             Operation::SetFieldValue { .. }
                 | Operation::ResetForm { .. }
                 | Operation::PressButton { .. }
+                | Operation::ImportFormData { .. }
         )
     }
 
@@ -401,7 +409,8 @@ impl Operation {
             | Operation::SetFieldValue { .. }
             | Operation::ResetForm { .. }
             | Operation::PressButton { .. }
-            | Operation::EditForm { .. } => false,
+            | Operation::EditForm { .. }
+            | Operation::ImportFormData { .. } => false,
         }
     }
 
@@ -432,7 +441,8 @@ impl Operation {
             | Operation::SetFieldValue { .. }
             | Operation::ResetForm { .. }
             | Operation::PressButton { .. }
-            | Operation::EditForm { .. } => OutlineEffect::None,
+            | Operation::EditForm { .. }
+            | Operation::ImportFormData { .. } => OutlineEffect::None,
         }
     }
 
@@ -569,6 +579,10 @@ impl Operation {
             Operation::RepairAnnotations
             | Operation::SetDescription { .. }
             | Operation::ResetForm { .. } => Ok(()),
+            Operation::ImportFormData { values } if values.is_empty() => Err(
+                Error::InvalidArgument("there are no values to import".into()),
+            ),
+            Operation::ImportFormData { .. } => Ok(()),
         }
     }
 
@@ -640,6 +654,15 @@ impl Operation {
                 created: created.first().map(|c| c.1),
                 created_widgets: created,
                 xfa_removed: forms::xfa::remove_from_hybrid(doc)?,
+                ..Applied::default()
+            });
+        }
+        if let Operation::ImportFormData { values } = self {
+            let report = forms::data::import(doc, values)?;
+            let changed = report.filled > 0;
+            return Ok(Applied {
+                form_import: Some(report),
+                xfa_removed: changed && forms::xfa::remove_from_hybrid(doc)?,
                 ..Applied::default()
             });
         }
@@ -742,7 +765,8 @@ impl Operation {
             | Operation::SetFieldValue { .. }
             | Operation::ResetForm { .. }
             | Operation::PressButton { .. }
-            | Operation::EditForm { .. } => Ok(None),
+            | Operation::EditForm { .. }
+            | Operation::ImportFormData { .. } => Ok(None),
         }
     }
 }

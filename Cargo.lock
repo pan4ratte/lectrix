@@ -2946,6 +2946,7 @@ dependencies = [
  "mupdf",
  "mupdf-sys",
  "png 0.18.1",
+ "quick-xml 0.42.0",
  "serde_json",
  "thiserror 2.0.21",
  "tiff",

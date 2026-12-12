@@ -50,6 +50,10 @@ pub enum Error {
     /// in plain words for the user ("No field is named “Price”.").
     #[error("{0}")]
     Calculation(String),
+    /// A file picked to import form data from that is not FDF or XFDF, or holds no values:
+    /// the reason, in plain words for the user.
+    #[error("{0}")]
+    FormData(String),
     #[error("the document is open for reading only")]
     ReadOnly,
     /// The outline is malformed (a cycle, a shared item, an item that is not an indirect

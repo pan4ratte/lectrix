@@ -11,7 +11,7 @@ import { fillable, radioGroup } from './fields.ts';
 const TAB_REACH = 200;
 
 /** Whether the document's fields can be filled in now, telling the user why not if not. */
-function refuseFill(tab: DocTab): boolean {
+export function refuseFill(tab: DocTab): boolean {
 	if (app.refuseReadOnly(tab)) return true;
 	if (tab.flags.canFillForms) return false;
 	notifyFillRefused();

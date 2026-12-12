@@ -22,6 +22,7 @@ following third-party components. Every one has an AGPL-compatible license.
 | unicode-normalization | (MIT OR Apache-2.0) AND Unicode-3.0 | search without accents (`pdf-core` `fold` module) |
 | png | MIT OR Apache-2.0 | page image encoding, and pages exported as PNG (section 6.14) |
 | tiff, and through it weezl and flate2 | MIT; MIT OR Apache-2.0 | pages exported as TIFF (section 6.14, ADR 0034) |
+| quick-xml | MIT | reading XFDF form data (section 6.15, ADR 0044); already in the app through Tauri's plist reader |
 | clap | MIT OR Apache-2.0 | `pdf-cli` argument parsing |
 | cc | MIT OR Apache-2.0 | build-time C compilation |
 | Svelte, SvelteKit, Vite | MIT | frontend |

@@ -3,6 +3,7 @@ import type { ChangedPage } from "./ChangedPage";
 import type { CreatedWidget } from "./CreatedWidget";
 import type { DeleteReport } from "./DeleteReport";
 import type { DocumentState } from "./DocumentState";
+import type { FormImportReport } from "./FormImportReport";
 import type { LabelRule } from "./LabelRule";
 import type { MergeReport } from "./MergeReport";
 import type { Outline } from "./Outline";
@@ -59,4 +60,8 @@ xfaRemoved: boolean,
 /**
  * The form widgets the operation made, which Prepare form selects.
  */
-createdWidgets: Array<CreatedWidget>, };
+createdWidgets: Array<CreatedWidget>, 
+/**
+ * What importing form data did.
+ */
+formImport: FormImportReport | null, };

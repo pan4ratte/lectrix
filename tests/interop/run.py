@@ -1304,6 +1304,65 @@ def made_calculations(report: Report, work: Path) -> None:
                 save_diff(work / f"calc-invisible-{w['name']}-{engine}.png", after[y0:y1, x0:x1], before[y0:y1, x0:x1])
 
 
+# The most of a page's pixels a flattened copy may draw otherwise than the form did, in
+# one engine: anti-aliasing at the edges of what was drawn in, nothing more.
+FLATTENED_DIFFERENT_SHARE = 0.002
+
+
+def form_data_and_flattened(report: Report, work: Path, filled: Path, cleared: Path, renders: dict) -> None:
+    """Form data and the flattened copy (ADR 0044). The filled form's values exported as
+    FDF and as XFDF and imported into the cleared form: PDFium and pdf.js read every value
+    back. Then a flattened copy of the filled form: neither finds a field in it, and each
+    engine draws its pages as it drew the filled form's."""
+    cli = pdf_cli()
+    for kind in ("fdf", "xfdf"):
+        data = work / f"filled.{kind}"
+        run([cli, "forms", "export", str(filled), str(data)])
+        imported = work / f"imported-{kind}.pdf"
+        run([cli, "forms", "import", str(cleared), str(data), str(imported)])
+        qpdf_check(imported, report)
+        for engine, info in (("pdfium", info_pdfium(imported)), ("pdfjs", info_pdfjs(imported))):
+            for name, _, expected in FORM_VALUES:
+                widgets = [f for f in info["fields"] if f["name"] == name]
+                if name == "colour":
+                    on = [w for w in widgets if w["checked"]]
+                    report.check(len(on) == 1 and on[0]["value"] == expected, f"{imported.name}: {engine} shows colour on {expected}")
+                    continue
+                got = widgets[0] if widgets else {"value": None, "checked": None}
+                report.check(bool(widgets) and field_value_matches(engine, got, expected), f"{imported.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+
+    flat = work / "flattened.pdf"
+    run([cli, "forms", "flatten", str(filled), str(flat)])
+    qpdf_check(flat, report)
+    for engine, info in (("pdfium", info_pdfium(flat)), ("pdfjs", info_pdfjs(flat))):
+        report.check(not info["fields"], f"{flat.name}: {engine} finds no field ({len(info['fields'])})")
+    # PDFium draws a form's fields through its form layer (FPDF_FFLDraw, as Chrome and Edge
+    # do), which smooths their text otherwise than the same drawing as page content: there,
+    # what is outside the fields must match, and each field's ink agree, as between engines.
+    widgets = info_pdfium(filled)["fields"]
+    for (engine, page, which), before in list(renders.items()):
+        if which != "after":
+            continue
+        after = load(ENGINES[engine](flat, page, True, work / f"flat-p{page}-{engine}.png"))
+        if after.shape != before.shape:
+            report.check(False, f"{flat.name}: page {page} the same size in {engine}")
+            continue
+        different = np.abs(after - before).max(axis=2) > CHANGE_THRESHOLD
+        where = ""
+        if engine == "pdfium":
+            where = " outside the fields"
+            for w in (w for w in widgets if w["page"] == page):
+                x0, y0, x1, y1 = rect_to_pixels(filled, page - 1, w["rect"], after.shape)
+                different[y0:y1, x0:x1] = False
+                ink = [(img[y0:y1, x0:x1].sum(axis=2) < 450).mean() for img in (after, before)]
+                ratio = max(ink) / max(min(ink), 1e-9) if max(ink) > 0 else 1.0
+                report.check(ratio <= COVERAGE_RATIO_LIMIT, f"{flat.name}: {w['name']} on page {page} drawn as in the filled form in pdfium (ink ratio {ratio:.2f})")
+        share = different.sum() / different.size
+        ok = report.check(share <= FLATTENED_DIFFERENT_SHARE, f"{flat.name}: page {page}{where} drawn as the filled form in {engine} ({share:.3%} of pixels differ)")
+        if not ok:
+            save_diff(work / f"flat-diff-p{page}-{engine}.png", after, before)
+
+
 def forms(report: Report) -> None:
     """The sample form (pdf-cli gen-form: every field type, a turned field, a page turned
     90 degrees with an offset CropBox, a field with a widget on each page) filled in as the
@@ -1311,8 +1370,9 @@ def forms(report: Report) -> None:
     filled widget visibly, and the engines agree on what each shows. Then the form is
     cleared, and the engines read the defaults back. Last, the form with scripts is filled
     in with them on, and its calculated values read back and drawn alike. And every kind
-    of field made as Prepare form makes it (made_fields), and formats and calculations made
-    as Prepare form makes them (made_calculations)."""
+    of field made as Prepare form makes it (made_fields), formats and calculations made
+    as Prepare form makes them (made_calculations), and form data and the flattened copy
+    (form_data_and_flattened)."""
     work = OUT / "forms"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -1397,6 +1457,8 @@ def forms(report: Report) -> None:
                 continue
             got = widgets[0] if widgets else {"value": None, "checked": None}
             report.check(bool(widgets) and field_value_matches(engine, got, expected), f"{cleared.name}: {engine} reads {name} as {expected!r} (got {got['value']!r})")
+
+    form_data_and_flattened(report, work, filled, cleared, renders)
 
     # Scripts (ADR 0039): the form with scripts (pdf-cli gen-form --scripts) filled in with
     # them on, as the app does. The values as typed and the calculated ones are read back by

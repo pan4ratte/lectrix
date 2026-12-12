@@ -140,9 +140,13 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 						enabled: hasDoc,
 						items: [
 							command('exportImages', 'Pages as images…', hasDoc),
-							command('exportEmbeddedImages', 'Images in the document…', hasDoc)
+							command('exportEmbeddedImages', 'Images in the document…', hasDoc),
+							separator,
+							command('exportFormData', 'Form data…', hasDoc && !!tab?.hasForm),
+							command('exportFlattened', 'Flattened copy…', hasDoc)
 						]
 					},
+					command('importFormData', 'Import form data…', reading && hasForm),
 					separator,
 					command('reload', 'Reload from disk', hasDoc && !tab?.untitled)
 				]
@@ -167,9 +171,13 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 						enabled: hasDoc,
 						items: [
 							command('exportImages', 'Pages as images…', hasDoc),
-							command('exportEmbeddedImages', 'Images in the document…', hasDoc)
+							command('exportEmbeddedImages', 'Images in the document…', hasDoc),
+							separator,
+							command('exportFormData', 'Form data…', hasDoc && !!tab?.hasForm),
+							command('exportFlattened', 'Flattened copy…', hasDoc)
 						]
 					},
+					command('importFormData', 'Import form data…', reading && hasForm),
 					separator,
 					command('reload', 'Reload from disk', hasDoc && !tab?.untitled),
 					command('closeTab', 'Close', hasDoc || app.combineActive || app.compareActive),

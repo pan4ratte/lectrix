@@ -581,6 +581,25 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
 - [ ] A document whose security forbids changes: the bar says so, with Unlock, and a field
       tool says it can't change the form (**Debug > Notifications > Changing a form not
       allowed** shows that notice); a PDF/A file asks to enable editing first.
+- [ ] Form data: fill in `form.pdf`, **File > Export > Form data…** as FDF, then again as
+      XFDF; a notice says how many values were written. **Edit > Clear form**, then **File >
+      Import form data…** with the FDF: every field shows its value again, the locked field
+      included, and one Undo clears them all. The same with the XFDF. In Acrobat, **Prepare
+      Form > More > Import Data** of Lectrix's FDF and XFDF fills the form the same, and an
+      FDF and an XFDF Acrobat exports (**More > Export Data**) import into Lectrix. A text
+      file or a PDF picked to import says it isn't form data (**Debug > Notifications >
+      Form data imported**, **Form data for another form**, **File that isn’t form data**
+      and **Form data exported** show these notices).
+- [ ] Flattened copy: with `form.pdf` filled in and a sticky note added, **File > Export >
+      Flattened copy…** asks Fields only or Fields and annotations (**Debug > Notifications
+      > Flattened copy: what to draw in**, **Flattened copy saved** and **Nothing to
+      flatten** show the question and notices). Fields only: the copy opens in a new tab, looks as the form
+      did, and has no fields to fill; the note is still a note. Print preview of both match.
+      Fields and annotations: the note is drawn in, its pop-up gone. A field set to
+      "visible but doesn't print" in Prepare form is not in the copy. `form.pdf` stays
+      unchanged (no unsaved changes). Open the copy in Acrobat, Edge, Firefox and Foxit:
+      it looks the same, nothing can be filled in, and Acrobat closes it without asking to
+      save. A document without fields or annotations says it has nothing to flatten.
 
 ## Full screen
 

@@ -937,6 +937,8 @@ pub struct DocumentChange {
     pub xfa_removed: bool,
     /// The form widgets the operation made, which Prepare form selects.
     pub created_widgets: Vec<crate::forms::CreatedWidget>,
+    /// What importing form data did.
+    pub form_import: Option<crate::forms::FormImportReport>,
 }
 
 /// What deleting pages took out with them, for telling the user.
@@ -1010,6 +1012,7 @@ impl From<core::DocumentChange> for DocumentChange {
                     id,
                 })
                 .collect(),
+            form_import: c.form_import.map(Into::into),
         }
     }
 }
@@ -1648,6 +1651,11 @@ pub enum OperationInput {
     EditForm {
         edit: crate::forms::FormEditInput,
     },
+    /// Fill the form in with a form data file's values, by name (section 6.15), as
+    /// `pick_form_data` read them.
+    ImportFormData {
+        values: Vec<crate::forms::FormDataField>,
+    },
 }
 
 impl OperationInput {
@@ -1775,6 +1783,9 @@ impl OperationInput {
             },
             OperationInput::EditForm { edit } => Op::EditForm {
                 edit: edit.into_core()?,
+            },
+            OperationInput::ImportFormData { values } => Op::ImportFormData {
+                values: values.into_iter().map(Into::into).collect(),
             },
             OperationInput::UpdateAnnotation { page, id, edit } => Op::UpdateAnnotation {
                 page: page as usize,
@@ -2718,6 +2729,10 @@ impl From<pdf_core::Error> for AppError {
             E::FieldName(reason) => AppError::new(reason, Some("Give the field another name.")),
             // The reason says what to change.
             E::Calculation(reason) => AppError::new(reason, None),
+            E::FormData(reason) => AppError::new(
+                reason,
+                Some("Pick a file that Acrobat or another app exported as form data (.fdf or .xfdf)."),
+            ),
             _ => AppError::new(
                 "Something went wrong while working with this document.",
                 Some("Try again. If it keeps happening, the app log has details."),

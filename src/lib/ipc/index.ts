@@ -103,6 +103,17 @@ export type { FoundField } from './generated/FoundField';
 export type { FoundFields } from './generated/FoundFields';
 import type { FoundFields } from './generated/FoundFields';
 export type { FormEditInput } from './generated/FormEditInput';
+export type { FormDataField } from './generated/FormDataField';
+export type { FormDataValue } from './generated/FormDataValue';
+export type { FormDataFile } from './generated/FormDataFile';
+import type { FormDataFile } from './generated/FormDataFile';
+export type { FormDataExported } from './generated/FormDataExported';
+import type { FormDataExported } from './generated/FormDataExported';
+export type { FormImportReport } from './generated/FormImportReport';
+export type { FlattenInfo } from './generated/FlattenInfo';
+import type { FlattenInfo } from './generated/FlattenInfo';
+export type { FlattenedSaved } from './generated/FlattenedSaved';
+import type { FlattenedSaved } from './generated/FlattenedSaved';
 export type { FormFont } from './generated/FormFont';
 export type { NewFieldInput } from './generated/NewFieldInput';
 export type { NewFieldKind } from './generated/NewFieldKind';
@@ -515,6 +526,17 @@ export const getFormDesign = (id: number) => invoke<FormDesign>('get_form_design
  * most 16), none where the form has one. */
 export const findFormFields = (id: number, start: number, count: number) =>
 	invoke<FoundFields>('find_form_fields', { id, start, count });
+/** The Open dialog for form data (FDF, XFDF) and the values of the file picked; null if
+ * cancelled. */
+export const pickFormData = () => invoke<FormDataFile | null>('pick_form_data');
+/** Every field's value written to a file the Save dialog names, FDF or XFDF; null if
+ * cancelled. */
+export const exportFormData = (id: number) => invoke<FormDataExported | null>('export_form_data', { id });
+/** What a flattened copy would draw into the pages. */
+export const flattenInfo = (id: number) => invoke<FlattenInfo>('flatten_info', { id });
+/** A flattened copy written where the Save dialog says, and opened; null if cancelled. */
+export const saveFlattenedCopy = (id: number, annotations: boolean) =>
+	invoke<FlattenedSaved | null>('save_flattened_copy', { id, annotations });
 
 /** What each page asks of a presentation: its transition and how long it shows. */
 export const getPagePresentation = (id: number) => invoke<PagePresentation[]>('get_page_presentation', { id });

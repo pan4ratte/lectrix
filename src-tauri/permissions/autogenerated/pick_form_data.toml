@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-form-data"
+description = "Enables the pick_form_data command without any pre-configured scope."
+commands.allow = ["pick_form_data"]
+
+[[permission]]
+identifier = "deny-pick-form-data"
+description = "Denies the pick_form_data command without any pre-configured scope."
+commands.deny = ["pick_form_data"]

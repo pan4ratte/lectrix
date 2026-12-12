@@ -10,6 +10,7 @@ import { toggleFullScreen } from '#lib/features/fullscreen/actions.ts';
 import { showLabels } from '#lib/features/labels/actions.ts';
 import { togglePresentation } from '#lib/features/presentation/actions.ts';
 import { clearForm } from '#lib/features/forms/actions.ts';
+import { exportFormDataOf, flattenedCopy, importFormData } from '#lib/features/forms/data.ts';
 import { togglePrepare } from '#lib/features/forms/mode.ts';
 import { toggleFieldHighlight, toggleTheme } from '#lib/features/settings/apply.ts';
 import { insertFromFile, toggleOrganize } from '#lib/features/organize/actions.ts';
@@ -181,6 +182,12 @@ export const commands = {
 	exportEmbeddedImages: withTab((t) =>
 		openImages(t, t.organize ? t.organize.indexes(t.organize.selected) : undefined)
 	),
+	/** Every form field's value written to an FDF or XFDF file (section 6.15). */
+	exportFormData: withTab((t) => exportFormDataOf(t)),
+	/** A copy with the fields (and, if asked, the annotations) drawn into its pages. */
+	exportFlattened: withTab((t) => flattenedCopy(t)),
+	/** The form filled in from an FDF or XFDF file, as one undo step (section 6.15). */
+	importFormData: reading((t) => importFormData(t)),
 	/** The active tab into a window of its own (section 8). */
 	moveTabToNewWindow: withTab(() => {
 		const group = app.activeGroup;

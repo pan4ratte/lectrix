@@ -5,11 +5,13 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 Planned 2026-12-03. Filling in forms and creating and editing their fields, to Acrobat's
 bar where an open-source approach can reach it, in seven jobs. **Jobs 1 (filling in,
 2026-12-03, af04177), 2 (JavaScript, 2026-12-04, e4c71e7), 3 (Prepare form, 2026-12-09,
-b40f208), 4 (Format, Validate and Calculate, 2026-12-10, ca7a3b0) and 5 (finding fields
-automatically, 2026-12-10) are built; job 6 (form data and the flattened copy) is next.** What is built is
+b40f208), 4 (Format, Validate and Calculate, 2026-12-10, ca7a3b0), 5 (finding fields
+automatically, 2026-12-10, bb3b99d) and 6 (form data and the flattened copy, 2026-12-13)
+are built; job 7 (Fill & Sign) is next.** What is built is
 described by AGENTS.md section 5.5 (the form rules), [docs/spec/forms.md](../spec/forms.md)
 (section 6.15), ADR 0038 (who draws appearances), ADR 0039 (scripts), ADR 0040 (Prepare
-form), ADR 0041 (formats and calculations), ADR 0042 (finding fields) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
+form), ADR 0041 (formats and calculations), ADR 0042 (finding fields), ADR 0044 (form data and
+the flattened copy) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
 [forms.md](forms.md).
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -136,6 +138,23 @@ action in a form made in Lectrix is kept for the apps its readers use), and dyna
   undo step, found again nowhere), `pdf-cli forms find` and `forms gen-flat`, the third
   test in `tests/e2e/specs/prepare-form.test.mjs`.
 
+## What job 6 left to build on
+
+- **pdf-core:** `forms/data.rs` (`read_values`, `write_fdf`, `write_xfdf`, `read_file`,
+  `import`; `FieldData`, `DataValue`, `ImportReport`), `fill::write_widget` (a value
+  written without the read-only check), operation `ImportFormData`, `flatten.rs` (`count`,
+  `flatten`: any later job that draws something into a page, Fill & Sign's flatten for one,
+  can reuse its placing of an appearance and its `q` balancing, `ffi::q_balance`),
+  `annot::draw_missing_appearance`, `save::SaveKind::Collected`, `save::write_bytes_atomic`,
+  `Session::form_values`, `flatten_count`, `flatten_copy`.
+- **IPC and app:** `pick_form_data`, `export_form_data`, `flatten_info`,
+  `save_flattened_copy`; `OperationInput::ImportFormData`, `DocumentChange.form_import`.
+- **Frontend:** `forms/data.ts` (the three actions), `forms/formdata.ts` (their messages and
+  the question).
+- **Tests:** `crates/pdf-core/tests/form_data.rs`, `pdf-cli forms export`, `import` and
+  `flatten`, `src/lib/features/forms/formdata.test.ts`, the form data test in
+  `tests/e2e/specs/forms.test.mjs`.
+
 ## Form rules for the jobs to come
 
 The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "Forms"
@@ -213,17 +232,20 @@ The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "
    Heuristic: measured on the corpus's flat forms against Acrobat's result on the same
    files.
 
-6. **Form data and the flattened copy** (next).
+6. **Built 2026-12-13. Form data and the flattened copy:** File > Export > Form data (FDF,
+   XFDF), File > Import form data… (one undo step, read-only fields filled as in Acrobat,
+   calculations run, checks not), File > Export > Flattened copy… (fields, and as an
+   option annotations, drawn in as printed; the copy opens in a new tab). ADR 0044. The
+   user decided (2026-12-13): `quick-xml` for XFDF (already in `lectrix.exe` through Tauri);
+   FDF and XFDF, no tab-separated text; the copy as printed; read-only fields filled on
+   import. MuPDF reads FDF but writes none, so Lectrix writes it; `pdf_bake_document` was
+   not used, since it draws text fields with MuPDF's appearances, ignores the Print flag and
+   drops layers, so `flatten.rs` ports its page step. The plan as it was: File > Export >
+   Form data (FDF, XFDF) and File > Import form data…, as Acrobat's, imported values drawn
+   by Lectrix in one undo step; a flattened copy, the fields (and, as an option, the
+   annotations) drawn into the pages, written as a copy.
 
-   - File > Export > Form data (FDF, XFDF) and File > Import form data…, as Acrobat's.
-     Whether MuPDF reads or writes FDF is to be checked in its headers; XFDF needs an XML
-     parser (`quick-xml`, MIT, the candidate: a dependency to name to the user). Imported
-     values go through `set_field_value`, so appearances are Lectrix's; one undo step.
-   - A flattened copy: the fields (and, as an option, the annotations) drawn into the
-     pages, written as a copy. MuPDF's `pdf_bake_document` is checked against Lectrix's
-     appearances (it must not redraw them) before it is used.
-
-7. **Fill & Sign** for forms without fields: text, ✓, ✗, ● and the date placed anywhere,
+7. **Fill & Sign** (next) for forms without fields: text, ✓, ✗, ● and the date placed anywhere,
    and a drawn or typed signature (not a digital one). How Acrobat writes them (FreeText
    and stamps, or something else) is read from a file it makes here (Acrobat DC is
    installed) before Lectrix's form is chosen and shown to the user.

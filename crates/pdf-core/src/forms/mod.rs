@@ -1,5 +1,6 @@
 //! Form fields (AcroForm, section 6.15): read for the viewer, filled in and cleared, with
-//! their scripts (`script.rs`, ADR 0039).
+//! their scripts (`script.rs`, ADR 0039); their values written out and read in as form
+//! data (`data.rs`).
 //!
 //! A field's value lives on the field (`/V`); what readers show is each widget's
 //! appearance. Filling writes the value, and for text and choice fields Lectrix draws the
@@ -11,6 +12,7 @@
 
 pub mod appearance;
 pub mod create;
+pub mod data;
 pub mod design;
 pub mod edit;
 pub mod fill;

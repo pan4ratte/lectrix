@@ -187,6 +187,8 @@ pub struct DocumentChange {
     /// The form widgets the operation made (page, object number), as Prepare form selects
     /// them.
     pub created_widgets: Vec<(usize, u32)>,
+    /// What importing form data did.
+    pub form_import: Option<forms::data::ImportReport>,
 }
 
 /// What [`Session::write_recovery`] did.
@@ -198,6 +200,14 @@ pub enum RecoveryWrite {
     Unchanged,
     /// A copy of `revision` was written.
     Written { revision: u64 },
+}
+
+/// What [`Session::flatten_copy`] wrote.
+#[derive(Debug, Clone, Copy)]
+pub struct FlattenedCopy {
+    pub flattened: crate::flatten::Flattened,
+    /// The PDF/A level the copy no longer claims.
+    pub pdfa_removed: Option<PdfA>,
 }
 
 #[derive(Debug, Clone)]
@@ -312,6 +322,17 @@ enum Command {
     },
     FormDesign {
         reply: Reply<(forms::design::FormDesign, u64)>,
+    },
+    FormValues {
+        reply: Reply<Vec<forms::data::FieldData>>,
+    },
+    FlattenCount {
+        reply: Reply<crate::flatten::Flattened>,
+    },
+    FlattenCopy {
+        target: PathBuf,
+        annotations: bool,
+        reply: Reply<FlattenedCopy>,
     },
     Presentation {
         reply: Reply<(Vec<PagePresentation>, u64)>,
@@ -731,6 +752,29 @@ impl Session {
         self.call(|reply| Command::FormDesign { reply })
     }
 
+    /// Every field's value, as form data exports them (section 6.15, `forms::data`).
+    pub fn form_values(&self) -> Result<Vec<forms::data::FieldData>> {
+        self.call(|reply| Command::FormValues { reply })
+    }
+
+    /// How many form fields and annotations a flattened copy would draw into its pages.
+    pub fn flatten_count(&self) -> Result<crate::flatten::Flattened> {
+        self.call(|reply| Command::FlattenCount { reply })
+    }
+
+    /// Writes a flattened copy of the document as it is now, unsaved changes included, to
+    /// `target` (section 6.15, [`crate::flatten`]): its form fields, and with `annotations`
+    /// its annotations, drawn into the pages as they print. The document itself is not
+    /// changed. The copy keeps the document's protection; a PDF/A claim is taken out of
+    /// it. Refused: the document's own file as target.
+    pub fn flatten_copy(&self, target: &Path, annotations: bool) -> Result<FlattenedCopy> {
+        self.call(|reply| Command::FlattenCopy {
+            target: target.to_path_buf(),
+            annotations,
+            reply,
+        })
+    }
+
     /// Find fields (section 6.15): the fields proposed for `pages` (a range past the last
     /// page stops at the last page), none where the form has a field, and the revision
     /// they were found at. Each page's content is read from a display list not cached, and
@@ -1049,6 +1093,19 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::FormDesign { reply } => {
                 let design = forms::design::form_design(&actor.doc);
                 let _ = reply.send(design.map(|d| (d, actor.revision())));
+            }
+            Command::FormValues { reply } => {
+                let _ = reply.send(forms::data::read_values(&actor.doc));
+            }
+            Command::FlattenCount { reply } => {
+                let _ = reply.send(crate::flatten::count(&actor.doc));
+            }
+            Command::FlattenCopy {
+                target,
+                annotations,
+                reply,
+            } => {
+                let _ = reply.send(actor.flatten_copy(&target, annotations));
             }
             Command::Presentation { reply } => {
                 let pages = presentation::page_presentation(&actor.doc);
@@ -1400,6 +1457,7 @@ impl Actor {
         change.deleted = applied.deleted;
         change.xfa_removed = applied.xfa_removed;
         change.created_widgets = applied.created_widgets;
+        change.form_import = applied.form_import;
         Ok(change)
     }
 
@@ -1587,6 +1645,7 @@ impl Actor {
             deleted: None,
             xfa_removed: false,
             created_widgets: Vec::new(),
+            form_import: None,
         })
     }
 
@@ -1819,6 +1878,49 @@ impl Actor {
             }
         })?;
         Ok(report)
+    }
+
+    /// Writes a flattened copy (see [`Session::flatten_copy`]): the document written whole
+    /// to a file beside the target and opened from there, so this one stays as it was,
+    /// then flattened and written without the objects its fields leave behind.
+    fn flatten_copy(&self, target: &Path, annotations: bool) -> Result<FlattenedCopy> {
+        let same = |a: &Path| match (std::fs::canonicalize(a), std::fs::canonicalize(target)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => false,
+        };
+        if same(&self.path) || same(&self.file) {
+            return Err(Error::InvalidArgument(
+                "a flattened copy is a new file, not the document's own".into(),
+            ));
+        }
+        let staging = crate::save::temp_path_for(target)?;
+        let result = save_atomic(&self.doc, SaveKind::Full, None, &staging).and_then(|_| {
+            let mut copy = load(&staging, self.password.as_deref())?;
+            copy.begin_operation("Flatten")?;
+            let flattened = crate::flatten::flatten(&mut copy, annotations);
+            let pdfa_removed = match &flattened {
+                Ok(_) if self.flags.pdfa.is_some() => docinfo::remove_pdfa_claim(&mut copy),
+                _ => Ok(None),
+            };
+            copy.end_operation()?;
+            let flattened = flattened?;
+            let pdfa_removed = pdfa_removed?;
+            save_atomic_encrypted(
+                &copy,
+                SaveKind::Collected,
+                None,
+                target,
+                Encrypt::Keep,
+                &mut || Ok(()),
+            )?;
+            Ok(FlattenedCopy {
+                flattened,
+                pdfa_removed,
+            })
+        });
+        // Best effort: it may not exist if writing failed early.
+        let _ = std::fs::remove_file(&staging);
+        result
     }
 
     /// Takes the PDF/A claim out of the metadata if the changes about to be saved may have

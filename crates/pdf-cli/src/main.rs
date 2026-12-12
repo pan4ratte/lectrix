@@ -430,6 +430,27 @@ enum FormsAction {
         #[arg(long)]
         scripts: bool,
     },
+    /// Write every field's value as form data, as File > Export > Form data does: FDF, or
+    /// XFDF if `data` ends in `.xfdf`.
+    Export { input: PathBuf, data: PathBuf },
+    /// Fill the form in from a form data file (FDF or XFDF), as File > Import form data
+    /// does (one journal step, then an incremental save), and print what it did.
+    Import {
+        input: PathBuf,
+        data: PathBuf,
+        out: PathBuf,
+        /// Run the form's calculations after, as the app does with scripts on.
+        #[arg(long)]
+        scripts: bool,
+    },
+    /// Write a flattened copy, as File > Export > Flattened copy does: the fields (and
+    /// with `--annotations` the annotations) drawn into the pages as they print.
+    Flatten {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long)]
+        annotations: bool,
+    },
     /// Make fields as Prepare form does (one journal step each, then an incremental save).
     /// Field: KIND:PAGE:X0,Y0,X1,Y1[:NAME[:ITEMS]], PAGE 1-based, the rectangle in view
     /// space (points from the top left of the page as shown); KIND one of text, date,
@@ -2564,6 +2585,57 @@ fn forms_command(action: FormsAction) -> Result<()> {
             }],
             scripts,
         )?,
+        FormsAction::Export { input, data } => {
+            let (session, _) = Session::open(&input, None)?;
+            let values = session.form_values();
+            session.close();
+            let values = values?;
+            let file = input.file_name().map(|n| n.to_string_lossy().into_owned());
+            let xfdf = data
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("xfdf"));
+            let bytes = if xfdf {
+                pdf_core::forms::data::write_xfdf(&values, file.as_deref()).into_bytes()
+            } else {
+                pdf_core::forms::data::write_fdf(&values, file.as_deref())
+            };
+            std::fs::write(&data, bytes)?;
+            println!("{} field value(s) written", values.len());
+        }
+        FormsAction::Import {
+            input,
+            data,
+            out,
+            scripts,
+        } => {
+            let values = pdf_core::forms::data::read_file(&std::fs::read(&data)?)?;
+            edit_in_session_with(
+                &input,
+                &out,
+                vec![Operation::ImportFormData { values }],
+                scripts,
+            )?;
+        }
+        FormsAction::Flatten {
+            input,
+            out,
+            annotations,
+        } => {
+            let (session, _) = Session::open(&input, None)?;
+            let started = Instant::now();
+            let done = session.flatten_copy(&out, annotations);
+            session.close();
+            let done = done?;
+            println!(
+                "{} field widget(s) and {} annotation(s) flattened in {} ms",
+                done.flattened.fields,
+                done.flattened.annotations,
+                started.elapsed().as_millis()
+            );
+            if let Some(level) = done.pdfa_removed {
+                println!("PDF/A claim ({level:?}) removed");
+            }
+        }
         FormsAction::Press {
             input,
             out,
@@ -2928,6 +3000,12 @@ fn edit_in_session_with(
             }
             if let Some(report) = &change.merge_report {
                 print_report(report);
+            }
+            if let Some(report) = &change.form_import {
+                println!(
+                    "filled {}, unchanged {}, no such field: {:?}, refused: {:?}",
+                    report.filled, report.unchanged, report.unknown, report.refused
+                );
             }
             if let Some(deleted) = &change.deleted {
                 println!(

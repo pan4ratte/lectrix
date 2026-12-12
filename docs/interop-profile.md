@@ -83,7 +83,7 @@ reports as fixable is what repair fixes, so a second repair finds nothing to do
 ## Forms
 
 AGENTS.md section 5.5 in full (ADR 0038, scripts ADR 0039, Prepare form ADR 0040,
-formats and calculations ADR 0041, finding fields ADR 0042; the feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
+formats and calculations ADR 0041, finding fields ADR 0042, form data and the flattened copy ADR 0044; the feature is section 6.15, the jobs still to come are in `docs/status/planned-forms.md`):
 
 1. **Filling changes only the value:** a text field's `/V` (a PDF text string; line breaks
    written as `\r`, as Acrobat writes them, in multiline fields, spaces in others), a
@@ -111,7 +111,8 @@ formats and calculations ADR 0041, finding fields ADR 0042; the feature is secti
 4. **`/NeedAppearances`** is left as found, and never set: every field Lectrix fills has
    its appearances.
 5. **What can't be filled:** read-only fields, file-select fields, signature fields and push
-   buttons; hidden fields don't show. Required fields are marked (outlined).
+   buttons; hidden fields don't show. Required fields are marked (outlined). Import form
+   data (rule 14) fills read-only fields too, as Acrobat's import does.
 6. **Clear form** (`forms::reset_form`, not MuPDF's `pdf_reset_form`, which redraws every
    checkbox): `/V` back to `/DV`, or removed; button states as in rule 3; a stale `/I`
    removed; appearances drawn anew only for fields that changed. Read-only fields keep their
@@ -174,15 +175,37 @@ formats and calculations ADR 0041, finding fields ADR 0042; the feature is secti
     label, `/MaxLen` with the comb flag, the multiline flag, a radio button's state named
     after its label. Nothing on the page is changed, and fields already there are left as
     they are.
+14. **Form data** (ADR 0044): exported as Acrobat writes it. FDF: `%FDF-1.2`, a binary
+    comment, the catalog's `/FDF` with `/F` (the document's file name) and `/Fields`, nested
+    by the dotted parts of the names (`/T` a partial name, `/Kids`, `/V` a PDF text string,
+    a name for a checkbox or radio button, an array for several list items). XFDF: Adobe's
+    namespace `http://ns.adobe.com/xfdf/`, `xml:space="preserve"`, `<f href>`, nested
+    `<field name>` with one `<value>` per item. Every field with widgets is written but
+    push buttons and signatures, in the form's order, empty ones as empty values. Imported
+    values are written as a fill writes them (rules 1 to 3), read-only fields included, as
+    one journal step, followed by the form's calculations (rule 9) and the XFA removal of
+    rule 8; a button's value is its state name or its `/Opt` export value. A value that
+    can't be written leaves its field as it was.
+15. **The flattened copy** (ADR 0044): on each page, every widget (and, if asked, every
+    annotation but links; pop-ups of those are dropped) is taken out of `/Annots`, and if
+    its `/F` has Print and not Hidden its normal appearance (`/AP /N`, the `/AS` state) is
+    drawn into the page as a form XObject (`/Resources /XObject`, placed by `/Rect`, the
+    BBox and `/Matrix`), after the page's content made `q`/`Q`-balanced, inside
+    `/OC … BDC … EMC` when the annotation has `/OC`. New `/Annots` and `/Contents` arrays are
+    written, never shared ones changed. Missing appearances are Lectrix's (rule 2, rule 3,
+    a signature field's frame, Repair annotations' for annotations), never MuPDF's. The
+    catalog loses `/AcroForm`, `/Perms` and `/NeedsRendering`, and a PDF/A claim. The copy
+    keeps the document's encryption and is written in full, unused objects dropped.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
 `xfa.rs`, `script.rs`; Tab order in `read.rs`; Prepare form in `create.rs`, `edit.rs`,
-`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`; finding fields in `find.rs`),
+`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`; finding fields in `find.rs`; form data in `data.rs`), `flatten.rs`,
 `ffi/scripts.c` and `fonts/sfnt.rs` (the TrueType subsetter);
 tested in `crates/pdf-core/tests/forms.rs`, `form_scripts.rs`, `form_design.rs` and
-`form_formats.rs` and `form_find.rs`
+`form_formats.rs`, `form_find.rs` and `form_data.rs`
 (`qpdf --check` on every output; a fill writes only the keys above; formatted and
-calculated values drawn by Lectrix) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
+calculated values drawn by Lectrix; FDF and XFDF round trips; a flattened copy printing
+as the form did, without what doesn't print) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled
 through `pdf-cli forms set`, its value read back by PDFium and pdf.js, every filled field
 drawn by MuPDF, PDFium and pdf.js and alike, and Clear form's defaults read back; and every
 kind of field made through `pdf-cli forms add`, found and filled in in PDFium and pdf.js

@@ -36,6 +36,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 - A field with a mask fills in its dashes and brackets for you: **123abc** typed into a **999-AAA** field becomes **123-abc**. Numbers with a decimal comma are accepted in fields whose format writes one, and add up correctly.
 - Forms that ask for negative numbers in red, or for the **1'234.56** style of separators, show them that way.
 - **Prepare form** finds the fields a form made without them asks for, as Acrobat does: it reads the pages' lines, boxes, tables and labels, and adds text fields, date fields, checkboxes, radio buttons, signature fields and fields with a box per letter, named after their labels. It looks when you open a document with no fields in **Prepare form**, and again whenever you pick **Find fields**; one Undo takes away all it added. Scanned pages aren't read yet.
+- **File > Export > Form data…** saves what a form holds as an FDF or XFDF file, and **File > Import form data…** fills a form in from one, made by Lectrix, Acrobat or another app, as one step that Undo takes back. Read-only fields are filled too, as in Acrobat.
+- **File > Export > Flattened copy…** saves a copy with the form's fields, and if you like its annotations, drawn into the pages as they print, so the copy looks the same in every app and can't be changed. The copy opens in a new tab; your document stays as it is.
 
 ### General
 

@@ -1,10 +1,11 @@
 // Filling in forms (section 6.15): the sample form (pdf-cli gen-form) filled in with the
 // mouse and the keyboard, Tab from field to field and on to the next page, Undo, saving,
-// and Edit > Clear form, and a form's scripts. What was filled in is read back from the
+// and Edit > Clear form, a form's scripts, and form data in and out and a flattened copy
+// (the file dialogs answered by LECTRIX_DIALOG). What was filled in is read back from the
 // saved file.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -211,4 +212,101 @@ test('a form’s scripts check what is typed, show messages and add up a total',
 	assert.equal(saved.v, '');
 	assert.equal(saved.total, '1244.5', 'the sum, on page 2');
 	assert.equal(saved.twice, '2469', 'a function of the document-level script');
+});
+
+const notices = (browser) =>
+	browser.execute(() =>
+		[...document.querySelectorAll('[role="status"], [role="alert"]')].map((n) => n.textContent.trim()).join('\n')
+	);
+
+/** Clicks the File menu's item whose text contains `text`, in the Export submenu if
+ * `submenu`; found again if the menu is redrawn meanwhile. */
+async function fileMenu(browser, text, submenu = false) {
+	for (let tries = 0; ; tries++) {
+		try {
+			await (await browser.$('button[role="menuitem"]=File')).click();
+			if (submenu) await (await browser.$('//*[@role="menuitem"][normalize-space(.)="Export"]')).click();
+			const item = await browser.$(`//*[@role="menuitem"][contains(., "${text}")]`);
+			await item.waitForExist({ timeout: 1500 });
+			await item.click();
+			return;
+		} catch (e) {
+			if (tries >= 4) throw e;
+			await browser.keys(['Escape']);
+		}
+	}
+}
+
+async function dismissNotices(browser) {
+	for (const button of await browser.$$('button[aria-label="Dismiss"]')) await button.click();
+	await browser.waitUntil(async () => (await notices(browser)) === '', { timeoutMsg: 'the notifications stayed' });
+}
+
+test('form data is imported and exported, and a flattened copy is saved and opened', async () => {
+	const path = formSample('form-data.pdf');
+	const answers = join(OUT, 'answers.xfdf');
+	writeFileSync(
+		answers,
+		`<?xml version="1.0" encoding="UTF-8"?>
+<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
+<fields>
+<field name="name"><value>Ada &amp; Charles</value></field>
+<field name="agree"><value>Yes</value></field>
+<field name="colour"><value>Blue</value></field>
+<field name="locked"><value>Imported</value></field>
+<field name="nothere"><value>x</value></field>
+</fields>
+</xfdf>
+`
+	);
+	const exported = join(OUT, 'form-data-export.fdf');
+	const flat = join(OUT, 'form-data-flat.pdf');
+	rmSync(exported, { force: true });
+	rmSync(flat, { force: true });
+	const { browser, stop } = await launch([path], { dialogs: [answers, exported, flat] });
+	try {
+		await waitForDocument(browser);
+		await (await control(browser, 'Full name')).waitForExist({ timeoutMsg: 'the form’s fields were not laid over the page' });
+
+		// Import: four fields filled, the read-only one too; the name the form lacks is told.
+		await fileMenu(browser, 'Import form data');
+		await browser.waitUntil(async () => (await notices(browser)).includes('Filled in 4 fields from answers.xfdf.'), {
+			timeoutMsg: `nothing said the form was filled in: ${await notices(browser)}`
+		});
+		assert.match(await notices(browser), /1 value is for fields this form doesn’t have \(“nothere”\)/);
+		await browser.waitUntil(async () => (await (await control(browser, 'agree')).getAttribute('aria-checked')) === 'true', {
+			timeoutMsg: 'the imported checkbox was not checked'
+		});
+		assert.match(await statusText(browser), /Unsaved changes/);
+		await dismissNotices(browser);
+
+		// Export: every field with a value, as FDF.
+		await fileMenu(browser, 'Form data', true);
+		await browser.waitUntil(async () => (await notices(browser)).includes('Exported the values of 13 fields to form-data-export.fdf.'), {
+			timeoutMsg: `nothing said the form data was exported: ${await notices(browser)}`
+		});
+		const fdf = readFileSync(exported, 'latin1');
+		assert.ok(fdf.startsWith('%FDF-1.2'), 'not an FDF file');
+		for (const part of ['(Ada & Charles)', '(Imported)', '/Blue', '/Yes']) assert.ok(fdf.includes(part), `the FDF lacks ${part}`);
+		await dismissNotices(browser);
+
+		// The flattened copy: the sample has fields only, so one button saves it; it opens in a
+		// new tab, without fields, and the document keeps its unsaved changes.
+		await fileMenu(browser, 'Flattened copy', true);
+		const question = await browser.$('[role=alertdialog]');
+		await question.waitForDisplayed({ timeoutMsg: 'the flattened copy was not asked about' });
+		assert.match(await question.getText(), /Save a flattened copy\?/);
+		await (await browser.$('button=Save copy…')).click();
+		await browser.waitUntil(async () => (await notices(browser)).includes('Saved form-data-flat.pdf, with its form fields drawn into its pages.'), {
+			timeout: 30_000,
+			timeoutMsg: `nothing said the copy was saved: ${await notices(browser)}`
+		});
+		await browser.waitUntil(async () => (await browser.$$('[data-tab]')).length === 2, { timeoutMsg: 'the copy did not open in a tab' });
+		assert.ok(existsSync(flat));
+	} finally {
+		await stop();
+	}
+	assert.deepEqual(cli('forms', 'list', flat).trim(), '', 'the copy still has fields');
+	const original = savedFields(path);
+	assert.equal(original.name, '', 'the document itself was not saved');
 });

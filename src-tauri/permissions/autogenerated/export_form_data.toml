@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-form-data"
+description = "Enables the export_form_data command without any pre-configured scope."
+commands.allow = ["export_form_data"]
+
+[[permission]]
+identifier = "deny-export-form-data"
+description = "Denies the export_form_data command without any pre-configured scope."
+commands.deny = ["export_form_data"]

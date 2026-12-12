@@ -483,6 +483,26 @@ fn load_page(doc: &PdfDocument, page: usize) -> Result<PdfPage> {
     Ok(doc.load_pdf_page(page_no)?)
 }
 
+/// Gives annotation `id` on `page` an appearance if it has none, drawn as Repair
+/// annotations draws one (section 5.3), for a copy whose annotations are drawn into its
+/// pages (a flattened copy, section 6.15). A reply gets none: readers show it in its
+/// parent's thread (ADR 0012). Returns whether it has one now.
+pub(crate) fn draw_missing_appearance(doc: &mut PdfDocument, page: usize, id: u32) -> Result<bool> {
+    let pdf_page = load_page(doc, page)?;
+    let mut annot = find(&pdf_page, id)?;
+    let obj = annot.object();
+    if read::has_appearance(&obj)? {
+        return Ok(true);
+    }
+    if reply::is_reply(&obj)? || !SYNTHESIZED.contains(&subtype(&obj)?.as_str()) {
+        return Ok(false);
+    }
+    if write::synthesize(doc, &mut annot).is_err() {
+        return Ok(false);
+    }
+    read::has_appearance(&annot.object())
+}
+
 /// The annotation with object number `id` on `page`.
 fn find(page: &PdfPage, id: u32) -> Result<PdfAnnotation> {
     for annot in page.annotations() {

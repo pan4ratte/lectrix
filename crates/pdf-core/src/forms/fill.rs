@@ -77,23 +77,33 @@ pub fn set_field_value(
 /// Writes `value` into the field of widget `id` on `page` and draws it, scripts aside.
 fn write_value(doc: &mut PdfDocument, page: usize, id: u32, value: &FieldValue) -> Result<()> {
     let widget = find_widget(doc, page, id)?;
-    let Some(kind) = kind(&widget)? else {
+    if flags(&widget)? & (ff::READ_ONLY | ff::FILE_SELECT) != 0 {
+        return Err(Error::FieldReadOnly);
+    }
+    write_widget(doc, &widget, value)
+}
+
+/// Writes `value` into the field of `widget` and draws it, scripts aside, whether or not
+/// the field is read-only: importing form data fills those too (`data.rs`).
+pub(super) fn write_widget(
+    doc: &mut PdfDocument,
+    widget: &PdfObject,
+    value: &FieldValue,
+) -> Result<()> {
+    let Some(kind) = kind(widget)? else {
         return Err(Error::InvalidArgument(
             "the widget belongs to no field".into(),
         ));
     };
-    let f = flags(&widget)?;
-    if f & (ff::READ_ONLY | ff::FILE_SELECT) != 0 {
-        return Err(Error::FieldReadOnly);
-    }
-    let mut field = field_of(&widget)?;
+    let f = flags(widget)?;
+    let mut field = field_of(widget)?;
     match (kind, value) {
         (FieldKind::Text, FieldValue::Text(text)) => {
             let mut text = text.replace("\r\n", "\n").replace('\r', "\n");
             if f & ff::MULTILINE == 0 {
                 text = text.replace('\n', " ");
             }
-            if let Some(max) = super::inherited_int(&widget, "MaxLen")?.filter(|m| *m > 0) {
+            if let Some(max) = super::inherited_int(widget, "MaxLen")?.filter(|m| *m > 0) {
                 text = text.chars().take(max as usize).collect();
             }
             // Line breaks as Acrobat writes them.
@@ -116,7 +126,7 @@ fn write_value(doc: &mut PdfDocument, page: usize, id: u32, value: &FieldValue) 
             redraw(doc, &field)
         }
         (FieldKind::Combo | FieldKind::List, FieldValue::Choice(values)) => {
-            let options = read_options(&widget)?;
+            let options = read_options(widget)?;
             let multi = kind == FieldKind::List && f & ff::MULTI_SELECT != 0;
             let editable = kind == FieldKind::Combo && f & ff::EDIT != 0;
             if values.len() > 1 && !multi {
@@ -136,7 +146,7 @@ fn write_value(doc: &mut PdfDocument, page: usize, id: u32, value: &FieldValue) 
                     }
                 }
             }
-            let current = read_selected(&widget, field.get_dict("V")?.as_ref(), &options)?;
+            let current = read_selected(widget, field.get_dict("V")?.as_ref(), &options)?;
             if current == *values && (multi || field.get_dict("I")?.is_none()) {
                 return Ok(());
             }
@@ -171,9 +181,8 @@ fn write_value(doc: &mut PdfDocument, page: usize, id: u32, value: &FieldValue) 
                 return Ok(());
             }
             draw_missing_buttons(doc, &field, kind)?;
-            let widget = find_widget(doc, page, id)?;
             let state = if *on {
-                on_states(&widget)?
+                on_states(widget)?
                     .into_iter()
                     .next()
                     .unwrap_or_else(|| b"Yes".to_vec())
@@ -206,7 +215,11 @@ fn redraw(doc: &mut PdfDocument, field: &PdfObject) -> Result<()> {
 /// is `/Yes`; each radio button's its place among the field's widgets (`/0`, `/1`…), so
 /// they turn on one at a time, and an `/Opt` array maps them to export values, as the
 /// standard says.
-fn draw_missing_buttons(doc: &mut PdfDocument, field: &PdfObject, kind: FieldKind) -> Result<()> {
+pub(crate) fn draw_missing_buttons(
+    doc: &mut PdfDocument,
+    field: &PdfObject,
+    kind: FieldKind,
+) -> Result<()> {
     for (i, mut widget) in widgets_of(field)?.into_iter().enumerate() {
         if on_states(&widget)?.is_empty() {
             let on = if kind == FieldKind::Radio {

@@ -41,6 +41,11 @@ pub enum SaveKind {
     /// compares every object with every other; `compress::dedupe`). Renumbers the
     /// document's objects in memory, as [`SaveKind::Optimized`] does.
     Compressed { object_streams: bool },
+    /// Rewrite the whole file without the objects nothing refers to any more, objects
+    /// renumbered and uncompressed streams compressed, duplicates left alone (a flattened
+    /// copy, whose fields are gone from its pages). Renumbers the document's objects in
+    /// memory, as [`SaveKind::Optimized`] does.
+    Collected,
 }
 
 /// What a save does with the document's encryption.
@@ -163,6 +168,9 @@ fn write_to(
                 .set_compress_images(true)
                 .set_compress_fonts(true);
         }
+        SaveKind::Collected => {
+            options.set_garbage_level(2).set_compress(true);
+        }
         SaveKind::Compressed { object_streams } => {
             options
                 .set_garbage_level(2)
@@ -198,6 +206,21 @@ pub fn replace_with_copy(source: &Path, target: &Path) -> Result<()> {
     });
     if result.is_err() {
         // Best effort: the copy may not exist if copying failed early.
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+/// Writes `bytes` in place of `target`, atomically: written beside it, flushed, then
+/// renamed over it (form data, section 6.15). On failure the target is left as it was.
+pub fn write_bytes_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
+    let temp = temp_path_for(target)?;
+    let result = fs::write(&temp, bytes).map_err(Error::from).and_then(|()| {
+        OpenOptions::new().write(true).open(&temp)?.sync_all()?;
+        replace(&temp, target)
+    });
+    if result.is_err() {
+        // Best effort: it may not exist if writing failed early.
         let _ = fs::remove_file(&temp);
     }
     result

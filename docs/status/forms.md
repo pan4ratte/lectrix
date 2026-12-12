@@ -4,7 +4,8 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 Job 1, filling in, was built 2026-12-03 (ADR 0038); job 2, scripts, 2026-12-04 (ADR 0039);
 job 3, Prepare form, 2026-12-09 (ADR 0040); job 4, formats, checks and calculations in
-Prepare form, 2026-12-10 (ADR 0041).
+Prepare form, 2026-12-10 (ADR 0041); job 5, finding fields, 2026-12-10 (ADR 0042); job 6,
+form data and the flattened copy, 2026-12-13 (ADR 0044).
 
 - **Scripts that need shaping can't be filled in:** Arabic, Hebrew, Indic and South-East
   Asian text is refused with a plain message ("Lectrix can't write these characters into
@@ -58,11 +59,23 @@ Prepare form, 2026-12-10 (ADR 0041).
   by a tint, labels inside the line or a field without a label are not found; a radio
   group needs a label beside every circle. It takes about 10 to 50 ms a page (release,
   2026-12-10), so a 1,000-page book takes half a minute, with progress and Stop.
+- **Form data:** FDF and XFDF only (no tab-separated text, no XML of the form's own
+  schema). Imported values aren't checked by the form's keystroke and validate scripts, as
+  in Acrobat, so a value the form would refuse when typed goes in; calculations run. A
+  file attachment or a field's `/AA` sent in an FDF is ignored: only values are read.
+- **Flattened copy, what isn't drawn:** a push button, or an annotation of a type Repair
+  annotations doesn't draw (a sound, movie, 3D or redact annotation, or a reply) that
+  comes without an appearance is taken out and drawn as nothing; MuPDF would show its own
+  drawing of it on screen. It makes the copy in one go, without progress or Stop: 1.5 s for
+  the corpus's 343 pages and 1,356 buttons (`12-forms-many-widgets.pdf`, release
+  `pdf-cli forms flatten`, 2026-12-13). A tagged document's structure tree still names the
+  annotations taken out, as after MuPDF's own flatten; readers ignore such references.
 - **Prepare form, copies:** fields go on the system clipboard in Lectrix's own way (HTML
   with JSON in it), so they paste only into Lectrix; Acrobat gets their names as text. A
   pasted field with "another action" (submit, a named action) gets none: only the actions
   Lectrix writes are copied.
-- **Not checked by a person yet:** fields made in Prepare form in Acrobat's Prepare Form
+- **Not checked by a person yet:** form data exchanged with Acrobat both ways, and
+  flattened copies in Acrobat, Foxit, Edge and Firefox; fields made in Prepare form in Acrobat's Prepare Form
   (formats, checks and calculations in its Format, Validate and Calculate tabs too),
   Foxit, Edge and Firefox (the manual checklist, "Forms"); filled forms in Acrobat, Foxit, Edge and Firefox (the
   manual checklist, "Forms"), real forms (W-9, 1040, a Russian form) and a hybrid XFA form

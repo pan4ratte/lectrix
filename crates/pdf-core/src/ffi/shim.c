@@ -624,3 +624,17 @@ int lectrix_pdf_simple_font_map(fz_context *ctx, pdf_document *doc, pdf_obj *fon
 		return lectrix_caught(ctx, err);
 	return 0;
 }
+
+/*
+ * How many 'q' must come before a page's contents (`prepend`: they have more 'Q' than 'q')
+ * and how many 'Q' after them (`append`: 'q' left open), so that what is drawn after them
+ * starts from the page's initial graphics state (a flattened copy, section 6.15).
+ */
+int lectrix_pdf_count_q_balance(fz_context *ctx, pdf_document *doc, pdf_obj *res, pdf_obj *contents, int *prepend, int *append, lectrix_error *err)
+{
+	fz_try(ctx)
+		pdf_count_q_balance(ctx, doc, res, contents, prepend, append);
+	fz_catch(ctx)
+		return lectrix_caught(ctx, err);
+	return 0;
+}

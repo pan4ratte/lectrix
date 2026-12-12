@@ -1667,6 +1667,174 @@ pub fn get_form_design(
     Ok(crate::forms::FormDesign::new(design, revision))
 }
 
+/// Shows the Open dialog for form data (FDF, XFDF) and reads the file picked (section
+/// 6.15): its values, which `importFormData` then fills in. None if the user cancels.
+#[tauri::command(async)]
+pub fn pick_form_data(
+    window: WebviewWindow,
+) -> Result<Option<crate::forms::FormDataFile>, AppError> {
+    let picked = match scripted_answer() {
+        Some(answer) => answer.and_then(|paths| paths.into_iter().next()),
+        None => window
+            .app_handle()
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Import form data")
+            .add_filter("Form data", &["fdf", "xfdf"])
+            .blocking_pick_file()
+            .map(picked_path)
+            .transpose()?,
+    };
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(&path).map_err(pdf_core::Error::from)?;
+    let values = pdf_core::forms::data::read_file(&bytes)?;
+    Ok(Some(crate::forms::FormDataFile {
+        name: file_name(&path),
+        values: values.into_iter().map(Into::into).collect(),
+    }))
+}
+
+/// Writes every field's value of document `id` to a file the Save dialog names, as FDF or
+/// XFDF by its extension (section 6.15). None if the user cancels.
+#[tauri::command(async)]
+pub fn export_form_data(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<Option<crate::forms::FormDataExported>, AppError> {
+    use pdf_core::forms::data::{self, DataFormat};
+    let values = state.documents.session(id)?.form_values()?;
+    if values.is_empty() {
+        return Err(AppError::new(
+            "This document’s form has no fields with values to export.",
+            Some(
+                "Text fields, checkboxes, radio buttons, dropdowns and lists have values; buttons and signature fields don’t.",
+            ),
+        ));
+    }
+    let (name, folder) = state.documents.save_suggestion(id)?;
+    let stem = name
+        .as_deref()
+        .and_then(|n| Path::new(n).file_stem())
+        .map_or_else(|| "Form".to_owned(), |s| s.to_string_lossy().into_owned());
+    let picked = match scripted_answer() {
+        Some(answer) => answer.and_then(|paths| paths.into_iter().next()),
+        None => {
+            let mut dialog = window
+                .app_handle()
+                .dialog()
+                .file()
+                .set_parent(&window)
+                .set_title("Export form data")
+                .add_filter("Form data (FDF)", &["fdf"])
+                .add_filter("Form data (XFDF)", &["xfdf"])
+                .set_file_name(format!("{stem}.fdf"));
+            if let Some(dir) = folder.as_deref() {
+                dialog = dialog.set_directory(dir);
+            }
+            dialog.blocking_save_file().map(picked_path).transpose()?
+        }
+    };
+    let Some(mut target) = picked else {
+        return Ok(None);
+    };
+    let format = match target
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+    {
+        Some(e) if e == "xfdf" => DataFormat::Xfdf,
+        Some(e) if e == "fdf" => DataFormat::Fdf,
+        _ => {
+            let mut with = target.into_os_string();
+            with.push(".fdf");
+            target = PathBuf::from(with);
+            DataFormat::Fdf
+        }
+    };
+    let bytes = match format {
+        DataFormat::Fdf => data::write_fdf(&values, name.as_deref()),
+        DataFormat::Xfdf => data::write_xfdf(&values, name.as_deref()).into_bytes(),
+    };
+    pdf_core::save::write_bytes_atomic(&target, &bytes)?;
+    crate::applog::info(format!(
+        "exported {} field values as {}",
+        values.len(),
+        format.extension()
+    ));
+    Ok(Some(crate::forms::FormDataExported {
+        name: file_name(&target),
+        fields: u32::try_from(values.len()).unwrap_or(u32::MAX),
+    }))
+}
+
+/// What a flattened copy of document `id` would draw into its pages (section 6.15).
+#[tauri::command(async)]
+pub fn flatten_info(
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<crate::forms::FlattenInfo, AppError> {
+    Ok(state.documents.session(id)?.flatten_count()?.into())
+}
+
+/// Writes a flattened copy of document `id` where the Save dialog says (its fields, and
+/// with `annotations` its annotations, drawn into the pages as they print) and opens it in
+/// a tab (section 6.15). The document itself is not changed. None if the user cancels.
+#[tauri::command(async)]
+pub fn save_flattened_copy(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: u32,
+    annotations: bool,
+) -> Result<Option<crate::forms::FlattenedSaved>, AppError> {
+    let session = state.documents.session(id)?;
+    let (name, folder) = state.documents.save_suggestion(id)?;
+    let stem = name
+        .as_deref()
+        .and_then(|n| Path::new(n).file_stem())
+        .map_or_else(
+            || "Document".to_owned(),
+            |s| s.to_string_lossy().into_owned(),
+        );
+    let Some(target) = pick_save_target(
+        &app,
+        Some("Save a flattened copy"),
+        Some(format!("{stem} (flattened).pdf")),
+        folder.as_deref(),
+    )?
+    else {
+        return Ok(None);
+    };
+    if !state
+        .documents
+        .tabs_showing(&target, state.platform)
+        .is_empty()
+    {
+        return Err(AppError::new(
+            "That file is open in Lectrix.",
+            Some("Save the flattened copy under another name, or close that file first."),
+        ));
+    }
+    let started = Instant::now();
+    let done = session.flatten_copy(&target, annotations)?;
+    crate::applog::info(format!(
+        "flattened copy: {} field widgets and {} annotations in {:.0} ms",
+        done.flattened.fields,
+        done.flattened.annotations,
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    let opened = windows::adopt(&app, window.label(), state.open(&target));
+    Ok(Some(crate::forms::FlattenedSaved {
+        name: file_name(&target),
+        opened,
+        flattened: done.flattened.into(),
+        pdfa_removed: done.pdfa_removed.map(Into::into),
+    }))
+}
+
 /// The most pages one call of `find_form_fields` looks at.
 const MAX_FIND_CHUNK: u32 = 16;
 

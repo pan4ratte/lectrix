@@ -1373,3 +1373,138 @@ pub struct CreatedWidget {
     pub page: u32,
     pub id: u32,
 }
+
+// ----- form data and the flattened copy -----
+
+/// A field's value as form data carries it (FDF, XFDF; section 6.15).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum FormDataValue {
+    /// Text: a text field's, a dropdown's, one item of a list.
+    Text { text: String },
+    /// A checkbox's or radio button's state (`Off`, or the state that is on).
+    State { state: String },
+    /// The items chosen in a list that allows several.
+    Items { items: Vec<String> },
+}
+
+/// A field's full name and its value, as a form data file has it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormDataField {
+    pub name: String,
+    pub value: FormDataValue,
+}
+
+impl From<core::data::FieldData> for FormDataField {
+    fn from(d: core::data::FieldData) -> Self {
+        FormDataField {
+            name: d.name,
+            value: match d.value {
+                core::data::DataValue::Text(text) => FormDataValue::Text { text },
+                core::data::DataValue::Name(state) => FormDataValue::State { state },
+                core::data::DataValue::Items(items) => FormDataValue::Items { items },
+            },
+        }
+    }
+}
+
+impl From<FormDataField> for core::data::FieldData {
+    fn from(d: FormDataField) -> Self {
+        core::data::FieldData {
+            name: d.name,
+            value: match d.value {
+                FormDataValue::Text { text } => core::data::DataValue::Text(text),
+                FormDataValue::State { state } => core::data::DataValue::Name(state),
+                FormDataValue::Items { items } => core::data::DataValue::Items(items),
+            },
+        }
+    }
+}
+
+/// A form data file picked to import: its name and its values, which `importFormData`
+/// fills in.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormDataFile {
+    pub name: String,
+    pub values: Vec<FormDataField>,
+}
+
+/// What importing form data did.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormImportReport {
+    /// Fields whose value changed.
+    pub filled: u32,
+    /// Fields the file named that had its value already.
+    pub unchanged: u32,
+    /// Names in the file no field of the form has.
+    pub unknown: Vec<String>,
+    /// Fields that couldn't take the file's value (an item they don't have, characters
+    /// Lectrix can't write yet).
+    pub refused: Vec<String>,
+}
+
+impl From<core::data::ImportReport> for FormImportReport {
+    fn from(r: core::data::ImportReport) -> Self {
+        FormImportReport {
+            filled: u32::try_from(r.filled).unwrap_or(u32::MAX),
+            unchanged: u32::try_from(r.unchanged).unwrap_or(u32::MAX),
+            unknown: r.unknown,
+            refused: r.refused,
+        }
+    }
+}
+
+/// Form data written to a file.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FormDataExported {
+    /// The file's name.
+    pub name: String,
+    /// How many fields' values it holds.
+    pub fields: u32,
+}
+
+/// What a flattened copy of a document would draw into its pages.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FlattenInfo {
+    /// Form field widgets.
+    pub fields: u32,
+    /// Annotations other than links and pop-ups.
+    pub annotations: u32,
+}
+
+impl From<pdf_core::flatten::Flattened> for FlattenInfo {
+    fn from(f: pdf_core::flatten::Flattened) -> Self {
+        FlattenInfo {
+            fields: u32::try_from(f.fields).unwrap_or(u32::MAX),
+            annotations: u32::try_from(f.annotations).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// A flattened copy written, and opened in a tab.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FlattenedSaved {
+    /// The copy's file name.
+    pub name: String,
+    pub opened: crate::ipc::OpenResult,
+    pub flattened: FlattenInfo,
+    /// The PDF/A level the copy no longer claims.
+    pub pdfa_removed: Option<crate::ipc::PdfaLevel>,
+}
