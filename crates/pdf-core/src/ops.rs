@@ -66,6 +66,9 @@ pub(crate) struct Applied {
     pub created_widgets: Vec<(usize, u32)>,
     /// What importing form data did.
     pub form_import: Option<forms::data::ImportReport>,
+    /// It placed a Fill & Sign signature, so items go into `/excludedFields` until the
+    /// document is saved (`fillsign::seal`).
+    pub fill_sign_sealed: bool,
 }
 
 /// What an operation can have done to the bookmarks as the panel shows them. The session
@@ -603,9 +606,15 @@ impl Operation {
     }
 
     /// Applies the operation. With `by_reference`, the caller knows that no destination in
-    /// the document is written with a page number (`pages.rs`). The caller wraps this in a
-    /// journal step.
-    pub(crate) fn apply(&self, doc: &mut PdfDocument, by_reference: bool) -> Result<Applied> {
+    /// the document is written with a page number (`pages.rs`); with `fill_sign_sealed`,
+    /// that a Fill & Sign signature was placed since the document was opened or saved. The
+    /// caller wraps this in a journal step.
+    pub(crate) fn apply(
+        &self,
+        doc: &mut PdfDocument,
+        by_reference: bool,
+        fill_sign_sealed: bool,
+    ) -> Result<Applied> {
         if let Operation::InsertPages {
             source,
             at,
@@ -690,10 +699,11 @@ impl Operation {
             });
         }
         if let Operation::FillSign { edit } = self {
-            let created = edit.apply(doc)?;
+            let (created, sealed) = edit.apply(doc, fill_sign_sealed)?;
             return Ok(Applied {
                 created: created.first().map(|c| c.1),
                 created_widgets: created,
+                fill_sign_sealed: sealed,
                 ..Applied::default()
             });
         }

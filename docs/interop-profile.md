@@ -202,8 +202,11 @@ formats and calculations ADR 0041, finding fields ADR 0042, form data and the fl
     stream `/ADBE_FillSign BMC q 1 w /FmN Do Q EMC`, after the page's own `q` balance is
     closed, in a new `/Contents` array, with the page's own `/Resources` (a copy of
     inherited or shared ones); `/FmN` is a container (`/ADBE_FillSign /Subtype /page`)
-    holding `/excludedFields`, which draws the items with `q 0 Tc 0 Tw 0 Ts 100 Tz 0 Tr
-    /FmN Do Q`. Each item has Acrobat's `/ADBE_FillSign << /Type /FillSignData /Subtype …
+    holding `/fields`, in Acrobat's optional content group "Adobe Fill & Sign" (an OCMD
+    over it, the group on and out of `/Order`), which draws the items with `q 0 Tc 0 Tw
+    0 Ts 100 Tz 0 Tr /FmN Do Q`; placing a signature or initials moves every item into
+    its page's `/excludedFields`, as Acrobat does, and items placed after it go there
+    until the document is saved (ADR 0045). Each item has Acrobat's `/ADBE_FillSign << /Type /FillSignData /Subtype …
     >>` (`/text`, `/check`, `/x`, `/dot`, `/line`, `/roundrect`, `/signature`, initials
     too) with `/FieldColor`, and for text `/AutoWidth`, `/Size`, `/Text` (Java's
     `String.hashCode` of the text, lines joined by `\n`), `/CharSpacing` in boxes and
@@ -215,9 +218,8 @@ formats and calculations ADR 0041, finding fields ADR 0042, form data and the fl
     item's `/Matrix`; a change of its text, size or colour draws it anew in the same
     object, turned as it was, its other keys kept; a delete takes its `Do` out of its
     container. A pasted item is a copy of the item's XObject and all it uses, placed by its
-    `/Matrix` and added to `/excludedFields`. Acrobat's own items,
-    `/fields` and its optional content included, are read and changed alike, never
-    rewritten whole. The catalog gets `/ADBE_FillSignInfo << /Version 100 >>`. Placing and
+    `/Matrix` and added as a new item is. Acrobat's own items, in either container, are
+    read and changed alike, never rewritten whole or moved. The catalog gets `/ADBE_FillSignInfo << /Version 100 >>`. Placing and
     changing items needs permission bit 6.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,

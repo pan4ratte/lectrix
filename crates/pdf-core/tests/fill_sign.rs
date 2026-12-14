@@ -649,3 +649,206 @@ fn lines_to_write_on_are_found_whether_or_not_fields_are() {
     }
     panic!("no field sits on a line: {lines:?} {found:?}");
 }
+
+/// The Fill & Sign subtype of an XObject, if it has one.
+fn fill_sign_subtype(obj: &mupdf::pdf::PdfObject) -> Option<String> {
+    let info = obj.get_dict("ADBE_FillSign").ok()??;
+    let subtype = info.get_dict("Subtype").ok()??;
+    Some(String::from_utf8_lossy(&subtype.as_name().ok()?).into_owned())
+}
+
+/// The XObjects `obj`'s resources name, in their order.
+fn xobjects_of(obj: &mupdf::pdf::PdfObject) -> Vec<mupdf::pdf::PdfObject> {
+    let Some(names) = obj
+        .get_dict("Resources")
+        .unwrap()
+        .and_then(|r| r.get_dict("XObject").unwrap())
+    else {
+        return Vec::new();
+    };
+    pdf_core::objects::dict_entries(&names)
+        .unwrap()
+        .into_iter()
+        .map(|(_, v)| v)
+        .collect()
+}
+
+/// The containers in the Fill & Sign container of `page` of the file at `path`, each with
+/// the object numbers of its items, and whether it is drawn in Acrobat's optional content
+/// group.
+fn containers(path: &std::path::Path, page: i32) -> Vec<(String, Vec<u32>, bool)> {
+    let doc = PdfDocument::open(path.to_str().unwrap()).unwrap();
+    let page = doc.find_page(page).unwrap();
+    let Some(container) = xobjects_of(&page)
+        .into_iter()
+        .find(|x| fill_sign_subtype(x).as_deref() == Some("page"))
+    else {
+        return Vec::new();
+    };
+    xobjects_of(&container)
+        .into_iter()
+        .map(|group| {
+            let ids = xobjects_of(&group)
+                .iter()
+                .map(|item| u32::try_from(item.as_indirect().unwrap()).unwrap())
+                .collect();
+            let layer = group
+                .get_dict("OC")
+                .unwrap()
+                .and_then(|oc| oc.get_dict("OCGs").unwrap())
+                .and_then(|g| g.get_dict("Name").unwrap())
+                .map(|n| n.as_string().unwrap());
+            (
+                fill_sign_subtype(&group).unwrap(),
+                ids,
+                layer.as_deref() == Some("Adobe Fill & Sign"),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn items_go_into_fields_until_a_signature_moves_them_out_as_acrobat_does() {
+    let path = save(&flat_form_document().unwrap(), "containers.pdf");
+    let add = |session: &Session, item: NewItem| -> u32 {
+        session
+            .apply(op(FillSignEdit::Add {
+                item,
+                initials: false,
+            }))
+            .unwrap()
+            .created
+            .unwrap()
+    };
+    let text = |x: f64, y: f64, s: &str| {
+        let mut t = new_item(ItemKind::Text, Rect::new(x, y, x, y), 12.0);
+        t.text = s.into();
+        t
+    };
+    let mut signature = new_item(
+        ItemKind::Signature,
+        Rect::new(80.0, 460.0, 80.0, 490.0),
+        0.0,
+    );
+    signature.ink = Some(SignatureInk::Strokes(Strokes {
+        width: 100.0,
+        height: 40.0,
+        pen: 2.0,
+        lines: vec![vec![[5.0, 30.0], [50.0, 5.0], [95.0, 30.0]]],
+    }));
+
+    // Text and marks go into `/fields`, in Acrobat's layer, which the catalog lists as on.
+    let (session, _) = Session::open(&path, None).unwrap();
+    let first = add(&session, text(100.0, 80.0, "First"));
+    let check = add(
+        &session,
+        new_item(ItemKind::Check, Rect::new(60.0, 292.0, 70.8, 302.8), 10.8),
+    );
+    let out = out_dir("fill_sign").join("containers-fields.pdf");
+    writing(|| {
+        session
+            .save(SaveKind::Incremental, Some(out.clone()))
+            .unwrap()
+    });
+    qpdf_check(&out);
+    assert_eq!(
+        containers(&out, 0),
+        vec![("fields".to_string(), vec![first, check], true)]
+    );
+    let doc = PdfDocument::open(out.to_str().unwrap()).unwrap();
+    let properties = doc
+        .catalog()
+        .unwrap()
+        .get_dict("OCProperties")
+        .unwrap()
+        .unwrap();
+    let groups = properties.get_dict("OCGs").unwrap().unwrap();
+    assert_eq!(groups.len().unwrap(), 1);
+    let on = properties
+        .get_dict("D")
+        .unwrap()
+        .unwrap()
+        .get_dict("ON")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        on.get_array(0).unwrap().unwrap().as_indirect().unwrap(),
+        groups.get_array(0).unwrap().unwrap().as_indirect().unwrap()
+    );
+
+    // A signature moves them all into `/excludedFields`, and what follows goes there too,
+    // until the document is saved; then `/fields` again, in the same layer.
+    let signed = add(&session, signature.clone());
+    let after = add(&session, text(100.0, 120.0, "After"));
+    let out = out_dir("fill_sign").join("containers-signed.pdf");
+    writing(|| {
+        session
+            .save(SaveKind::Incremental, Some(out.clone()))
+            .unwrap()
+    });
+    qpdf_check(&out);
+    assert_eq!(
+        containers(&out, 0),
+        vec![(
+            "excludedFields".to_string(),
+            vec![first, check, signed, after],
+            false
+        )]
+    );
+    let next = add(&session, text(100.0, 160.0, "Next time"));
+    let out = out_dir("fill_sign").join("containers-next.pdf");
+    writing(|| {
+        session
+            .save(SaveKind::Incremental, Some(out.clone()))
+            .unwrap()
+    });
+    qpdf_check(&out);
+    assert_eq!(
+        containers(&out, 0),
+        vec![
+            (
+                "excludedFields".to_string(),
+                vec![first, check, signed, after],
+                false
+            ),
+            ("fields".to_string(), vec![next], true),
+        ]
+    );
+    let doc = PdfDocument::open(out.to_str().unwrap()).unwrap();
+    let groups = doc
+        .catalog()
+        .unwrap()
+        .get_dict("OCProperties")
+        .unwrap()
+        .unwrap()
+        .get_dict("OCGs")
+        .unwrap()
+        .unwrap();
+    assert_eq!(groups.len().unwrap(), 1, "Acrobat's layer is made once");
+    // Where they are drawn didn't change.
+    let (reopened, _) = Session::open(&out, None).unwrap();
+    let moved = items(&reopened);
+    let first_item = moved.iter().find(|i| i.id == first).unwrap();
+    assert!(
+        near(first_item.rect.x0, 100.0) && near(first_item.rect.y0, 80.0),
+        "{first_item:?}"
+    );
+
+    // Undoing the signature undoes the move, and what is placed next goes into `/fields`.
+    let (session, _) = Session::open(&path, None).unwrap();
+    let first = add(&session, text(100.0, 80.0, "First"));
+    add(&session, signature);
+    session.undo().unwrap();
+    let again = add(&session, text(100.0, 120.0, "Again"));
+    let out = out_dir("fill_sign").join("containers-undone.pdf");
+    writing(|| {
+        session
+            .save(SaveKind::Incremental, Some(out.clone()))
+            .unwrap()
+    });
+    qpdf_check(&out);
+    assert_eq!(
+        containers(&out, 0),
+        vec![("fields".to_string(), vec![first, again], true)]
+    );
+}

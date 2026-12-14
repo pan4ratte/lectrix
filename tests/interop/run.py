@@ -1401,15 +1401,21 @@ def signature_png(path: Path) -> None:
 
 def fill_sign(report: Report, work: Path) -> None:
     """Fill & Sign items of every kind, a signature from a picture among them, placed
-    through `pdf-cli fill-sign add` on a plain page and on a turned one: qpdf finds nothing
-    wrong, Lectrix reads every item back where it was placed, every engine draws each, and
-    the engines agree on what each shows. Neither PDFium nor pdf.js finds a field or an
+    through `pdf-cli fill-sign add` on a plain page and on a turned one, and without the
+    signature, so that they stay in `/fields`, in Acrobat's optional content group (with it
+    they move to `/excludedFields`, as Acrobat moves them): qpdf finds nothing wrong,
+    Lectrix reads every item back where it was placed, every engine draws each, and the
+    engines agree on what each shows. Neither PDFium nor pdf.js finds a field or an
     annotation in them: they are the page's content."""
     cli = pdf_cli()
     picture = work / "signature.png"
     signature_png(picture)
-    items = FILL_SIGN_ITEMS + [f"signature:1:300,230,300,260:30:{picture}"]
-    for name, options in (("plain", []), ("turned", ["--rotate", "90", "--crop", "20,30,590,760"])):
+    signed = FILL_SIGN_ITEMS + [f"signature:1:300,230,300,260:30:{picture}"]
+    for name, options, items in (
+        ("plain", [], signed),
+        ("turned", ["--rotate", "90", "--crop", "20,30,590,760"], signed),
+        ("unsigned", [], FILL_SIGN_ITEMS),
+    ):
         base = work / f"fill-sign-{name}.pdf"
         run([cli, "gen", str(base), "--pages", "1", *options])
         placed = work / f"fill-sign-{name}-placed.pdf"

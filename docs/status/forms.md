@@ -78,10 +78,10 @@ form data and the flattened copy, 2026-12-13 (ADR 0044); job 7, Fill & Sign, 202
   `/FieldOwner`, drawn as vector strokes where Acrobat writes a picture (the manual
   checklist, "Forms"). If Acrobat won't take strokes, a drawn signature is to be written as
   a picture.
-- **Fill & Sign, what it doesn't do yet:** Lectrix writes its items in Acrobat's
-  `/excludedFields` container only, never `/fields` with Acrobat's optional content group
-  (Acrobat's own items there are read and changed): what Acrobat does to put an item there
-  is not known yet. Text snaps to what Find fields finds and to horizontal lines (rules,
+- **Fill & Sign, what it doesn't do yet:** items go to Acrobat's `/fields` container and
+  move to `/excludedFields` when a signature is placed, as Acrobat's files show (ADR 0045);
+  whether Acrobat moves the items of an earlier session too, as Lectrix does, is not
+  known, since no signature could be placed in the test. Text snaps to what Find fields finds and to horizontal lines (rules,
   underscores, dot leaders), not to slanted or vertical ones; a line on a page that has no
   fields to find is read when the tool is first used on it. The editor types in Arial
   (Liberation Sans on Linux) where the item is drawn in Helvetica, and in Courier New for

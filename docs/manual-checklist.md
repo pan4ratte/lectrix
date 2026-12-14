@@ -612,7 +612,9 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       place each, and initials too. With Keep for next time ticked they are there after a
       restart; Remove forgets them. Save; open in Acrobat: everything shows where it was,
       and Acrobat's **Fill & Sign** can move, resize, edit and delete Lectrix's text, marks
-      and signatures as its own (note any it can't, a drawn signature above all), and
+      and signatures as its own (note any it can't, a drawn signature above all), also in
+      a copy saved before the signature was placed (its items in Acrobat's Fill & Sign
+      layer, which Acrobat's **Layers** pane doesn't list), and
       closes the file without asking to save. Edge, Firefox and Foxit show and print it
       all. Then the other way: fill and sign a file in Acrobat's Fill & Sign, open it in
       Lectrix's: every item is listed (its count in the bar) and can be moved, retyped,

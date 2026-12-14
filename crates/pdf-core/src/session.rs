@@ -1041,6 +1041,11 @@ struct Actor {
     /// a page number, once a move or a deletion has gone through them all (`pages.rs`);
     /// moves skip that while it holds. Undoing to before it forgets it.
     by_reference_since: Option<usize>,
+    /// The journal position from which on Fill & Sign items go into `/excludedFields`: a
+    /// signature was placed in the step that led to it, since the document was opened or
+    /// saved, as Acrobat does (`fillsign::seal`). A step made after undoing to before it
+    /// forgets it.
+    fill_sign_sealed_since: Option<usize>,
     position: usize,
     saved_revision: u64,
     next_revision: u64,
@@ -1301,6 +1306,7 @@ impl Actor {
             breaks_pdfa: vec![restored],
             effects: vec![OutlineEffect::Any],
             by_reference_since: None,
+            fill_sign_sealed_since: None,
             position: 0,
             saved_revision: 0,
             next_revision,
@@ -1473,7 +1479,10 @@ impl Actor {
         let before = Journal::new(&mut self.doc).state()?.current;
         let name = op.step_name(&self.doc);
         self.doc.begin_operation(&name)?;
-        let applied = match op.apply(&mut self.doc, self.by_reference_since.is_some()) {
+        let sealed = self
+            .fill_sign_sealed_since
+            .is_some_and(|since| self.position >= since);
+        let applied = match op.apply(&mut self.doc, self.by_reference_since.is_some(), sealed) {
             Ok(applied) => {
                 self.doc.end_operation()?;
                 applied
@@ -1496,6 +1505,9 @@ impl Actor {
         change.xfa_removed = applied.xfa_removed;
         change.created_widgets = applied.created_widgets;
         change.form_import = applied.form_import;
+        if applied.fill_sign_sealed {
+            self.fill_sign_sealed_since.get_or_insert(self.position);
+        }
         Ok(change)
     }
 
@@ -1531,6 +1543,13 @@ impl Actor {
             self.effects.resize(after, OutlineEffect::Any);
             self.effects.push(effect);
             self.position = after;
+            // The steps that were undone are gone, a signature placed in them too.
+            if self
+                .fill_sign_sealed_since
+                .is_some_and(|since| since > before)
+            {
+                self.fill_sign_sealed_since = None;
+            }
             match numbered_dests {
                 NumberedDests::AsBefore => {}
                 NumberedDests::NoneBefore => {
@@ -1845,6 +1864,7 @@ impl Actor {
                 self.effects = vec![OutlineEffect::Any];
                 // The file holds what the document did: what was known of it still is.
                 self.by_reference_since = self.by_reference_since.map(|_| 0);
+                self.fill_sign_sealed_since = None;
                 self.position = 0;
                 // An optimized save numbers the objects anew.
                 self.page_ids = page_ids(&self.doc)?;
@@ -2078,6 +2098,7 @@ impl Actor {
         self.breaks_pdfa = vec![false];
         self.effects = vec![OutlineEffect::Any];
         self.by_reference_since = None;
+        self.fill_sign_sealed_since = None;
         self.position = 0;
         self.saved_revision = revision;
         Ok(())

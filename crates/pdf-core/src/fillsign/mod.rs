@@ -6,7 +6,9 @@
 //! back as its own Fill & Sign item, which it can change again. The page's content ends
 //! with `/ADBE_FillSign BMC q 1 w /Fm0 Do Q EMC`, drawn from the page's initial graphics
 //! state; `/Fm0` is a container (its `/ADBE_FillSign /Subtype /page`) drawing containers
-//! of items (`/excludedFields`, `/fields`), which draw the items. Each XObject carries
+//! of items (`/excludedFields`, `/fields`), which draw the items: new items go to
+//! `/fields`, in Acrobat's optional content group, until a signature moves them all to
+//! `/excludedFields` ([`seal`]). Each XObject carries
 //! Acrobat's private `/ADBE_FillSign << /Type /FillSignData /Subtype … >>`: `/text`,
 //! `/check`, `/x`, `/dot`, `/line`, `/roundrect` or `/signature`, with `/FieldColor`, and
 //! for text `/AutoWidth`, `/Size` (its box), `/Text` (a hash of the text, `text::hash`) and
@@ -384,20 +386,33 @@ impl FillSignEdit {
         }
     }
 
-    /// Applies the change; returns the items it made (page, object number).
-    pub(crate) fn apply(&self, doc: &mut PdfDocument) -> Result<Vec<(usize, u32)>> {
-        self.apply_edit(doc).map_err(|e| match e {
+    /// Applies the change; returns the items it made (page, object number) and whether it
+    /// placed a signature. With `sealed`, a signature was placed since the document was
+    /// opened or saved, so new items go into `/excludedFields` ([`seal`]).
+    pub(crate) fn apply(
+        &self,
+        doc: &mut PdfDocument,
+        sealed: bool,
+    ) -> Result<(Vec<(usize, u32)>, bool)> {
+        self.apply_edit(doc, sealed).map_err(|e| match e {
             Error::UnwritableText(chars) => Error::UnwritableItemText(chars),
             e => e,
         })
     }
 
-    fn apply_edit(&self, doc: &mut PdfDocument) -> Result<Vec<(usize, u32)>> {
-        match self {
-            FillSignEdit::Add { item, .. } => add(doc, item).map(|id| vec![(item.page, id)]),
+    fn apply_edit(&self, doc: &mut PdfDocument, sealed: bool) -> Result<(Vec<(usize, u32)>, bool)> {
+        let made: Result<Vec<(usize, u32)>> = match self {
+            FillSignEdit::Add { item, .. } => {
+                let signs = item.kind == ItemKind::Signature;
+                if signs {
+                    seal(doc)?;
+                }
+                let id = add(doc, item, sealed || signs)?;
+                return Ok((vec![(item.page, id)], signs));
+            }
             FillSignEdit::Paste { page, clip, dx, dy } => {
-                let ids = paste(doc, *page, clip, *dx, *dy)?;
-                Ok(ids.into_iter().map(|id| (*page, id)).collect())
+                let (ids, signs) = paste(doc, *page, clip, *dx, *dy, sealed)?;
+                return Ok((ids.into_iter().map(|id| (*page, id)).collect(), signs));
             }
             FillSignEdit::SetText {
                 page,
@@ -492,7 +507,8 @@ impl FillSignEdit {
                 }
                 Ok(Vec::new())
             }
-        }
+        };
+        made.map(|m| (m, false))
     }
 }
 
@@ -1233,27 +1249,80 @@ fn own_resources(doc: &mut PdfDocument, page: &mut PdfObject) -> Result<PdfObjec
         .ok_or_else(|| Error::InvalidArgument("the page's resources could not be written".into()))
 }
 
+/// The name of Acrobat's optional content group, which its `/fields` containers belong to.
+const LAYER: &str = "Adobe Fill & Sign";
+
+/// Acrobat's optional content group for Fill & Sign: the document's own, or a new one as
+/// Acrobat makes it (on, and out of the list of layers a reader shows).
+fn fill_sign_layer(doc: &mut PdfDocument) -> Result<PdfObject> {
+    let mut catalog = doc.catalog()?;
+    let fresh = catalog.get_dict("OCProperties")?.is_none();
+    let mut properties = objects::child_dict(doc, &mut catalog, "OCProperties")?;
+    let mut groups = objects::child_array(doc, &mut properties, "OCGs")?;
+    for group in objects::array_items(&groups)? {
+        if group.is_dict()?
+            && let Some(name) = group.get_dict("Name")?
+            && crate::forms::text_of(&name)?.as_deref() == Some(LAYER)
+        {
+            return Ok(group);
+        }
+    }
+    let mut dict = doc.new_dict()?;
+    dict.dict_put("Type", PdfObject::new_name("OCG")?)?;
+    dict.dict_put("Name", objects::text_string(doc, LAYER)?)?;
+    let group = doc.add_object(&dict)?;
+    groups.array_push(group.clone())?;
+    let mut config = objects::child_dict(doc, &mut properties, "D")?;
+    if fresh {
+        config.dict_put("Order", doc.new_array()?)?;
+        config.dict_put("RBGroups", doc.new_array()?)?;
+    }
+    let mut on = objects::child_array(doc, &mut config, "ON")?;
+    on.array_push(group.clone())?;
+    Ok(group)
+}
+
+/// `container`'s child container of `subtype` (`/excludedFields` or `/fields`), made if it
+/// has none: `/fields` in Acrobat's optional content group, as Acrobat writes it.
+fn child_container(
+    doc: &mut PdfDocument,
+    container: &mut PdfObject,
+    subtype: &str,
+) -> Result<PdfObject> {
+    for (_, child) in xobjects(container)? {
+        if fill_sign_subtype(&child)?.as_deref() == Some(subtype.as_bytes()) {
+            return Ok(child);
+        }
+    }
+    let mut group = new_container(doc, subtype, "0 TL\n")?;
+    if subtype == "fields" {
+        let layer = fill_sign_layer(doc)?;
+        let mut membership = doc.new_dict()?;
+        membership.dict_put("Type", PdfObject::new_name("OCMD")?)?;
+        membership.dict_put("OCGs", layer)?;
+        group.dict_put("OC", doc.add_object(&membership)?)?;
+    }
+    attach(doc, container, group.clone())?;
+    Ok(group)
+}
+
 /// The container items are added to on `page`, made with the page's container if the page
-/// has none, and the transform from its space to user space.
-fn item_container(doc: &mut PdfDocument, page: usize) -> Result<(PdfObject, Affine)> {
+/// has none, and the transform from its space to user space: `/fields`, as Acrobat adds
+/// them, or with `sealed` (a signature placed since the document was opened or saved),
+/// `/excludedFields` ([`seal`]).
+fn item_container(doc: &mut PdfDocument, page: usize, sealed: bool) -> Result<(PdfObject, Affine)> {
+    let subtype = if sealed { "excludedFields" } else { "fields" };
     let page_no = i32::try_from(page).map_err(|_| Error::PageOutOfRange(page))?;
     let mut page_obj = doc.find_page(page_no)?;
     if let Some((_, mut container)) = page_container(&page_obj)? {
         let to_user = matrix_of(&container)?;
-        for (_, child) in xobjects(&container)? {
-            if fill_sign_subtype(&child)?.as_deref() == Some(b"excludedFields") {
-                let m = matrix_of(&child)?.then(&to_user);
-                return Ok((child, m));
-            }
-        }
-        let group = new_container(doc, "excludedFields", "0 TL\n")?;
-        attach(doc, &mut container, group.clone())?;
-        return Ok((group, to_user));
+        let group = child_container(doc, &mut container, subtype)?;
+        let m = matrix_of(&group)?.then(&to_user);
+        return Ok((group, m));
     }
 
-    let group = new_container(doc, "excludedFields", "0 TL\n")?;
     let mut container = new_container(doc, "page", "")?;
-    attach(doc, &mut container, group.clone())?;
+    let group = child_container(doc, &mut container, subtype)?;
 
     // Drawn after the page's own content, from its initial graphics state.
     let mut resources = own_resources(doc, &mut page_obj)?;
@@ -1298,7 +1367,7 @@ fn item_container(doc: &mut PdfDocument, page: usize) -> Result<(PdfObject, Affi
     Ok((group, Affine::IDENTITY))
 }
 
-fn add(doc: &mut PdfDocument, item: &NewItem) -> Result<u32> {
+fn add(doc: &mut PdfDocument, item: &NewItem, sealed: bool) -> Result<u32> {
     let geometry = geometry_of(doc, item.page)?;
     let rect = item.rect.normalized();
     let drawing = match item.kind {
@@ -1321,7 +1390,7 @@ fn add(doc: &mut PdfDocument, item: &NewItem) -> Result<u32> {
             shape_drawing(kind, rect.width().max(t * 3.0), h, t, item.color)
         }
     };
-    let (mut container, to_user) = item_container(doc, item.page)?;
+    let (mut container, to_user) = item_container(doc, item.page, sealed)?;
     let origin = origin_at(&drawing.bbox, Point::new(rect.x0, rect.y0), 0.0);
     let inverse = to_user.invert().ok_or_else(|| {
         Error::InvalidArgument("the page's Fill & Sign container can't be drawn into".into())
@@ -1458,8 +1527,16 @@ pub fn read_clip(pdf: &[u8]) -> Result<Vec<ClipItem>> {
         .collect())
 }
 
-/// Puts a clip's items on `page`, moved by (`dx`, `dy`) view points; returns their ids.
-fn paste(doc: &mut PdfDocument, page: usize, pdf: &[u8], dx: f64, dy: f64) -> Result<Vec<u32>> {
+/// Puts a clip's items on `page`, moved by (`dx`, `dy`) view points; returns their ids and
+/// whether a signature was among them (which seals, as placing one does).
+fn paste(
+    doc: &mut PdfDocument,
+    page: usize,
+    pdf: &[u8],
+    dx: f64,
+    dy: f64,
+    sealed: bool,
+) -> Result<(Vec<u32>, bool)> {
     let clip = PdfDocument::from_copied_bytes(pdf)?;
     let entries = clip_entries(&clip)?;
     if entries.is_empty() {
@@ -1467,9 +1544,13 @@ fn paste(doc: &mut PdfDocument, page: usize, pdf: &[u8], dx: f64, dy: f64) -> Re
             "the clipboard holds no Fill & Sign items".into(),
         ));
     }
+    let signs = entries.iter().any(|e| e.2 == ItemKind::Signature);
+    if signs {
+        seal(doc)?;
+    }
     let geometry = geometry_of(doc, page)?;
     let view_to_user = geometry.to_user;
-    let (mut container, to_user) = item_container(doc, page)?;
+    let (mut container, to_user) = item_container(doc, page, sealed || signs)?;
     let inverse = to_user.invert().ok_or_else(|| {
         Error::InvalidArgument("the page's Fill & Sign container can't be drawn into".into())
     })?;
@@ -1490,7 +1571,7 @@ fn paste(doc: &mut PdfDocument, page: usize, pdf: &[u8], dx: f64, dy: f64) -> Re
     }
     refresh_boxes(doc, page)?;
     mark_document(doc)?;
-    Ok(ids)
+    Ok((ids, signs))
 }
 
 /// `item` with a new size or colour (its frame changed to match), or `None` if that can't
@@ -1654,6 +1735,52 @@ fn set_rect(doc: &mut PdfDocument, page: usize, id: u32, rect: Rect, resize: boo
         }
         _ => reframe(doc, &found, &geometry, &item, rect),
     }
+}
+
+/// Moves the items of every page's `/fields` into its `/excludedFields`, and takes the
+/// emptied `/fields` out, as Acrobat does when a signature is placed: in the files it made
+/// (2026-12-14), a session that placed only text and marks left every item in `/fields`,
+/// and one that placed a signature put every item in `/excludedFields`, those placed after
+/// the signature too, until the document was saved (ADR 0045).
+fn seal(doc: &mut PdfDocument) -> Result<()> {
+    for page in 0..doc.page_count()? {
+        let page_obj = doc.find_page(page)?;
+        let Some((_, mut container)) = page_container(&page_obj)? else {
+            continue;
+        };
+        let mut fields = Vec::new();
+        for (name, child) in xobjects(&container)? {
+            if fill_sign_subtype(&child)?.as_deref() == Some(b"fields") {
+                fields.push((name, child));
+            }
+        }
+        if fields.is_empty() {
+            continue;
+        }
+        let mut excluded = child_container(doc, &mut container, "excludedFields")?;
+        let into = matrix_of(&excluded)?.invert().ok_or_else(|| {
+            Error::InvalidArgument("the page's Fill & Sign container can't be drawn into".into())
+        })?;
+        for (name, group) in fields {
+            let from = matrix_of(&group)?;
+            for (_, mut child) in xobjects(&group)? {
+                if fill_sign_subtype(&child)?.is_none() || !child.is_indirect()? {
+                    continue;
+                }
+                let m = matrix_of(&child)?.then(&from).then(&into);
+                child.dict_put("Matrix", matrix_array(doc, &m)?)?;
+                attach(doc, &mut excluded, child)?;
+            }
+            let mut names = xobject_dict(doc, &mut container)?;
+            names.dict_delete(name.as_str())?;
+            let content = container.read_stream()?;
+            container.write_stream_buffer(&Buffer::from_copied_bytes(&without_invocation(
+                &content, &name,
+            ))?)?;
+        }
+        refresh_boxes(doc, usize::try_from(page).unwrap_or(0))?;
+    }
+    Ok(())
 }
 
 /// Takes an item out of its container.

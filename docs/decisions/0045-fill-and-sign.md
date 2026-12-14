@@ -57,9 +57,14 @@ XObjects in the page content, not on annotations, so rule 5.1.1 does not reach t
 **Writing (`crates/pdf-core/src/fillsign/`).**
 
 - A page's first item gets the container chain:
-  - A new container `/page`, holding `/excludedFields`. Lectrix makes no `/fields`
-    container with its optional content group; Acrobat's own `/fields` items are read
-    and kept.
+  - A new container `/page`, holding the container items go to (below).
+  - Items go to `/fields`, drawn in Acrobat's optional content group "Adobe Fill & Sign"
+    (an `/OC` OCMD over it; the group made as Acrobat makes it, on, in the catalog's
+    `/OCProperties` and out of its `/Order`), until a signature or initials are placed.
+    That moves every item of the document into its page's `/excludedFields`, and items
+    placed after it go there too, until the document is saved; an undo of the signature
+    undoes the move, and items go to `/fields` again. Acrobat's own items stay where they
+    are, in either.
   - A last content stream as Acrobat's, drawn from the page's initial graphics state: the
     `q` balance of its content is closed first (`ffi::q_balance`, as the flattened copy
     does, ADR 0044).
@@ -115,14 +120,26 @@ match can be moved and deleted, but not edited, as in Acrobat.
   it turned as it was, its first line's corner where it was.
 - A paste copies items through the clipboard as a small PDF holding each item's XObject
   (grafted, with all it uses) and its matrix to view space where it was. The items are
-  grafted into the document and drawn by `/excludedFields`, placed where they were and
+  grafted into the document and drawn by the container new items go to (a signature
+  among them moves the rest first, as placing one does), placed where they were and
   moved as the frontend says. A copy keeps its `/ADBE_FillSign` keys, so pasted text is
   read back and can be retyped.
 
 Added 2026-12-14: turning, copy and paste, at the user's request (the gaps left by the
-first build). Lectrix still writes no `/fields` container: in Acrobat's file it holds one
-item of the user's, its reason not known, so items go to `/excludedFields`, where Acrobat
-puts the rest.
+first build).
+
+Added 2026-12-14 too: the two containers. The first build put every item in
+`/excludedFields`, since Acrobat's reference file held all but one item there. Files the
+user then made in Acrobat DC, read save by save, show the rule: a session that placed only
+text and a check mark left all its items in `/fields`, its later sessions adding to it;
+the session that placed a signature (with text, marks and shapes, on two pages) wrote
+every item to `/excludedFields` when it saved, and an item placed after reopening went to
+`/fields`. Whether Acrobat moves items at the signature or at the save, and what it does
+with items of an earlier session that sit in `/fields` when a signature is placed, are not
+known (a signature could not be placed in the test); Lectrix moves them all at the
+signature, so the file it saves is what Acrobat saved. Lectrix writes initials as a
+signature (`/Subtype /signature`), so they move the items too; whether Acrobat's initials
+do is not known.
 
 **Permission and saving.** Fill & Sign needs the permission to annotate (bit 6), as Prepare
 form does. A PDF/A file opens for reading only until Enable editing (section 5.4), and the
