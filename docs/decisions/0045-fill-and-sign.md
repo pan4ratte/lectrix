@@ -107,6 +107,22 @@ match can be moved and deleted, but not edited, as in Acrobat.
   number stays, its `/ADBE_FillSign` keys are updated, and its other keys are kept.
 - A delete takes the item's `Do` out of its container.
 - Empty text deletes its item.
+- A turn (round the item's centre) changes only its `/Matrix`, as a move does. Acrobat's
+  Fill & Sign does not turn items; an item turned by Lectrix is read by its `/Matrix`, as
+  Acrobat reads any item's place (checked by a person, the manual checklist). An item is
+  read as turned when its `/Matrix` turns and scales it without slant or mirroring; its
+  box before the turn is what is moved and resized, and a change that draws it anew draws
+  it turned as it was, its first line's corner where it was.
+- A paste copies items through the clipboard as a small PDF holding each item's XObject
+  (grafted, with all it uses) and its matrix to view space where it was. The items are
+  grafted into the document and drawn by `/excludedFields`, placed where they were and
+  moved as the frontend says. A copy keeps its `/ADBE_FillSign` keys, so pasted text is
+  read back and can be retyped.
+
+Added 2026-12-14: turning, copy and paste, at the user's request (the gaps left by the
+first build). Lectrix still writes no `/fields` container: in Acrobat's file it holds one
+item of the user's, its reason not known, so items go to `/excludedFields`, where Acrobat
+puts the rest.
 
 **Permission and saving.** Fill & Sign needs the permission to annotate (bit 6), as Prepare
 form does. A PDF/A file opens for reading only until Enable editing (section 5.4), and the

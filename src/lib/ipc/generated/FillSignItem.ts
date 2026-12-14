@@ -34,4 +34,20 @@ charSpacing: number,
 /**
  * It stands upright on the page as shown.
  */
-upright: boolean, };
+upright: boolean, 
+/**
+ * How far it is turned on the page as shown, in degrees clockwise, in (-180, 180].
+ */
+angle: number, 
+/**
+ * Its box before it was turned, round the same centre (`rect` when not turned).
+ */
+frame: [number, number, number, number], 
+/**
+ * It can be turned, and resized in its own frame (not slanted or mirrored).
+ */
+turnable: boolean, 
+/**
+ * It was put on a field found on the page.
+ */
+detected: boolean, };

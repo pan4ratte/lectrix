@@ -124,8 +124,19 @@ pub struct Item {
     pub color: Rgb,
     /// A comb text's spacing between characters, in points.
     pub char_spacing: f64,
-    /// It stands upright on the page as shown (items Lectrix and Acrobat make do).
+    /// It stands upright on the page as shown (items Lectrix and Acrobat make do, until
+    /// turned).
     pub upright: bool,
+    /// How far it is turned on the page as shown, in degrees clockwise, in (-180, 180].
+    pub angle: f64,
+    /// Its box before it was turned, round the same centre, in view space: `rect` for an
+    /// item not turned.
+    pub frame: Rect,
+    /// It is drawn without skew or mirroring, so it can be turned, and resized in its own
+    /// frame; an item that isn't can be moved, scaled and deleted.
+    pub turnable: bool,
+    /// It was put on a field found on the page (Acrobat's `/DetectedField`).
+    pub detected: bool,
 }
 
 /// A drawn signature: strokes in the drawing's own units, y down, in a box `width` by
@@ -187,16 +198,32 @@ pub enum FillSignEdit {
         /// Initials rather than a signature (for the step's name).
         initials: bool,
     },
-    /// A text item's text; empty deletes it.
+    /// A text item's text, and its font size if that changes with it (text shrunk to fit
+    /// its line); empty text deletes it.
     SetText {
         page: usize,
         id: u32,
         text: String,
+        size: Option<f64>,
     },
-    /// Items moved (`resize` false) or one resized, to these view rectangles.
+    /// Items moved (`resize` false) or one resized, to these view rectangles: each its
+    /// box before it was turned ([`Item::frame`]), which turns with it round its centre.
     SetRects {
         rects: Vec<(usize, u32, Rect)>,
         resize: bool,
+    },
+    /// Items turned round their centres, to these angles (degrees clockwise, as
+    /// [`Item::angle`]).
+    Rotate {
+        items: Vec<(usize, u32, f64)>,
+    },
+    /// The items of a clip ([`copy_items`]) put on `page`, moved by (`dx`, `dy`) view
+    /// points from where they were on theirs.
+    Paste {
+        page: usize,
+        clip: Vec<u8>,
+        dx: f64,
+        dy: f64,
     },
     /// Items' size (see [`Item::size`]) or colour.
     SetStyle {
@@ -228,6 +255,14 @@ impl FillSignEdit {
                 format!("Move {} items", rects.len())
             }
             FillSignEdit::SetRects { .. } => "Move".into(),
+            FillSignEdit::Rotate { items } if items.len() > 1 => {
+                format!("Rotate {} items", items.len())
+            }
+            FillSignEdit::Rotate { .. } => "Rotate".into(),
+            FillSignEdit::Paste { clip, .. } => match read_clip(clip).map(|c| c.len()) {
+                Ok(n) if n > 1 => format!("Paste {n} items"),
+                _ => "Paste".into(),
+            },
             FillSignEdit::SetStyle { color: Some(_), .. } => "Change colour".into(),
             FillSignEdit::SetStyle { .. } => "Change size".into(),
             FillSignEdit::Delete { items } if items.len() > 1 => {
@@ -243,6 +278,7 @@ impl FillSignEdit {
             FillSignEdit::SetRects { rects, .. } if rects.len() == 1 => {
                 Some((rects[0].0, rects[0].1))
             }
+            FillSignEdit::Rotate { items } if items.len() == 1 => Some((items[0].0, items[0].1)),
             FillSignEdit::Delete { items } | FillSignEdit::SetStyle { items, .. }
                 if items.len() == 1 =>
             {
@@ -269,6 +305,8 @@ impl FillSignEdit {
             FillSignEdit::Add { item, .. } => vec![item.page],
             FillSignEdit::SetText { page, .. } => vec![*page],
             FillSignEdit::SetRects { rects, .. } => rects.iter().map(|r| r.0).collect(),
+            FillSignEdit::Rotate { items } => items.iter().map(|r| r.0).collect(),
+            FillSignEdit::Paste { page, .. } => vec![*page],
             FillSignEdit::SetStyle { items, .. } | FillSignEdit::Delete { items } => {
                 items.iter().map(|i| i.0).collect()
             }
@@ -322,6 +360,21 @@ impl FillSignEdit {
             FillSignEdit::SetRects { rects, .. } if rects.is_empty() => {
                 Err(Error::InvalidArgument("no items to move".into()))
             }
+            FillSignEdit::Rotate { items } if items.is_empty() => {
+                Err(Error::InvalidArgument("no items to turn".into()))
+            }
+            FillSignEdit::Rotate { items } if items.iter().any(|i| !i.2.is_finite()) => Err(
+                Error::InvalidArgument("an item's angle is not a number".into()),
+            ),
+            FillSignEdit::Paste { dx, dy, .. } if !dx.is_finite() || !dy.is_finite() => Err(
+                Error::InvalidArgument("where to paste is not a number".into()),
+            ),
+            FillSignEdit::Paste { clip, .. } => match read_clip(clip) {
+                Ok(items) if !items.is_empty() => Ok(()),
+                _ => Err(Error::InvalidArgument(
+                    "the clipboard holds no Fill & Sign items".into(),
+                )),
+            },
             FillSignEdit::SetStyle { items, .. } | FillSignEdit::Delete { items }
                 if items.is_empty() =>
             {
@@ -331,18 +384,27 @@ impl FillSignEdit {
         }
     }
 
-    /// Applies the change; returns the item it made.
-    pub(crate) fn apply(&self, doc: &mut PdfDocument) -> Result<Option<u32>> {
+    /// Applies the change; returns the items it made (page, object number).
+    pub(crate) fn apply(&self, doc: &mut PdfDocument) -> Result<Vec<(usize, u32)>> {
         self.apply_edit(doc).map_err(|e| match e {
             Error::UnwritableText(chars) => Error::UnwritableItemText(chars),
             e => e,
         })
     }
 
-    fn apply_edit(&self, doc: &mut PdfDocument) -> Result<Option<u32>> {
+    fn apply_edit(&self, doc: &mut PdfDocument) -> Result<Vec<(usize, u32)>> {
         match self {
-            FillSignEdit::Add { item, .. } => add(doc, item).map(Some),
-            FillSignEdit::SetText { page, id, text } => {
+            FillSignEdit::Add { item, .. } => add(doc, item).map(|id| vec![(item.page, id)]),
+            FillSignEdit::Paste { page, clip, dx, dy } => {
+                let ids = paste(doc, *page, clip, *dx, *dy)?;
+                Ok(ids.into_iter().map(|id| (*page, id)).collect())
+            }
+            FillSignEdit::SetText {
+                page,
+                id,
+                text,
+                size,
+            } => {
                 let found = locate(doc, *page, *id)?;
                 if text.trim().is_empty() {
                     remove(doc, &found)?;
@@ -354,10 +416,14 @@ impl FillSignEdit {
                     }
                     let mut new = item.clone();
                     new.text = Some(text.clone());
-                    redraw(doc, &found, &item, &new)?;
+                    if let Some(size) = size {
+                        new.size = size.clamp(MIN_TEXT, MAX_TEXT);
+                    }
+                    // Its first line starts where it did.
+                    redraw(doc, &found, &item, &new, corner(&item.frame, item.angle))?;
                 }
                 refresh_boxes(doc, *page)?;
-                Ok(None)
+                Ok(Vec::new())
             }
             FillSignEdit::SetRects { rects, resize } => {
                 for &(page, id, rect) in rects {
@@ -366,7 +432,29 @@ impl FillSignEdit {
                 for page in self.pages() {
                     refresh_boxes(doc, page)?;
                 }
-                Ok(None)
+                Ok(Vec::new())
+            }
+            FillSignEdit::Rotate { items } => {
+                for &(page, id, angle) in items {
+                    let found = locate(doc, page, id)?;
+                    let geometry = geometry_of(doc, page)?;
+                    let item = read_item(doc, page, &found, &geometry)?.ok_or_else(not_found)?;
+                    if !item.turnable {
+                        return Err(Error::InvalidArgument(
+                            "the item is drawn slanted or mirrored, so it can't be turned".into(),
+                        ));
+                    }
+                    let delta = normal_angle(angle - item.angle);
+                    let (cx, cy) = centre(&item.frame);
+                    let turned = Affine::translate(-cx, -cy)
+                        .then(&turn(delta))
+                        .then(&Affine::translate(cx, cy));
+                    retransform(doc, &found, &geometry, &turned)?;
+                }
+                for page in self.pages() {
+                    refresh_boxes(doc, page)?;
+                }
+                Ok(Vec::new())
             }
             FillSignEdit::SetStyle { items, size, color } => {
                 for &(page, id) in items {
@@ -374,24 +462,25 @@ impl FillSignEdit {
                     let geometry = geometry_of(doc, page)?;
                     let item = read_item(doc, page, &found, &geometry)?.ok_or_else(not_found)?;
                     if let Some(new) = restyled(&item, *size, *color) {
-                        redraw(doc, &found, &item, &new)?;
+                        // Text keeps where its first line starts; the rest their centres.
+                        let anchor = if item.kind == ItemKind::Text {
+                            corner(&item.frame, item.angle)
+                        } else {
+                            corner(&new.frame, new.angle)
+                        };
+                        redraw(doc, &found, &item, &new, anchor)?;
                     } else if let (Some(size), ItemKind::Signature) = (size, item.kind) {
-                        // A signature's size is its height.
-                        let r = item.rect;
+                        // A signature's size is its height, its top-left corner kept.
+                        let r = item.frame;
                         let k = size / r.height().max(1e-6);
-                        transform(
-                            doc,
-                            &found,
-                            &geometry,
-                            r,
-                            Rect::new(r.x0, r.y0, r.x0 + r.width() * k, r.y0 + r.height() * k),
-                        )?;
+                        let to = Rect::new(r.x0, r.y0, r.x0 + r.width() * k, r.y0 + r.height() * k);
+                        reframe(doc, &found, &geometry, &item, to)?;
                     }
                 }
                 for page in self.pages() {
                     refresh_boxes(doc, page)?;
                 }
-                Ok(None)
+                Ok(Vec::new())
             }
             FillSignEdit::Delete { items } => {
                 for &(page, id) in items {
@@ -401,7 +490,7 @@ impl FillSignEdit {
                 for page in self.pages() {
                     refresh_boxes(doc, page)?;
                 }
-                Ok(None)
+                Ok(Vec::new())
             }
         }
     }
@@ -628,8 +717,30 @@ fn read_item(
     };
     let m = to_view(found, geometry)?;
     let rect = m.apply_rect(bbox).normalized();
-    let upright = m.b.abs() < 1e-6 && m.c.abs() < 1e-6 && m.a > 0.0 && m.d < 0.0;
+    let (angle, frame, turnable) = match decompose(&m) {
+        Some((angle, sx, sy)) => {
+            let c = m.apply(Point::new(
+                (bbox.x0 + bbox.x1) / 2.0,
+                (bbox.y0 + bbox.y1) / 2.0,
+            ));
+            let (w, h) = (bbox.width() * sx, bbox.height() * sy);
+            (
+                angle,
+                Rect::new(c.x - w / 2.0, c.y - h / 2.0, c.x + w / 2.0, c.y + h / 2.0),
+                true,
+            )
+        }
+        None => (0.0, rect, false),
+    };
+    let upright = turnable && angle == 0.0;
     let info = found.obj.get_dict("ADBE_FillSign")?;
+    let detected = match info
+        .as_ref()
+        .and_then(|i| i.get_dict("DetectedField").ok().flatten())
+    {
+        Some(d) => d.as_bool().unwrap_or(false),
+        None => false,
+    };
     let color = match info
         .as_ref()
         .and_then(|i| i.get_dict("FieldColor").ok().flatten())
@@ -675,7 +786,7 @@ fn read_item(
             }
             None => (None, 0.0),
         },
-        k if k.is_mark() => (None, rect.width().min(rect.height())),
+        k if k.is_mark() => (None, frame.width().min(frame.height())),
         ItemKind::Line | ItemKind::Oval => (
             None,
             stroke_of(&found.obj.read_stream()?).map_or(1.0, |t| t * scale),
@@ -692,6 +803,10 @@ fn read_item(
         color,
         char_spacing,
         upright,
+        angle,
+        frame,
+        turnable,
+        detected,
     }))
 }
 
@@ -857,13 +972,72 @@ fn signature_drawing(
     })
 }
 
-/// The matrix that places an item's own space upright in view space with its origin at
-/// view point `o`, as a matrix to user space.
-fn upright(geometry: &PageGeometry, o: Point) -> Affine {
+/// A turn by `deg` degrees clockwise in view space (y down).
+fn turn(deg: f64) -> Affine {
+    let (s, c) = deg.to_radians().sin_cos();
+    Affine {
+        a: c,
+        b: s,
+        c: -s,
+        d: c,
+        e: 0.0,
+        f: 0.0,
+    }
+}
+
+/// `deg` in (-180, 180], a whole number of degrees where it is one but for rounding.
+fn normal_angle(deg: f64) -> f64 {
+    let mut d = deg.rem_euclid(360.0);
+    if d > 180.0 {
+        d -= 360.0;
+    }
+    let whole = d.round();
+    if (d - whole).abs() < 1e-6 {
+        d = whole;
+    }
+    // Not -0.
+    d + 0.0
+}
+
+/// How an item's own space is placed in view space by `m`: its turn (degrees clockwise)
+/// and its scales across and up, or `None` for a drawing slanted or mirrored.
+fn decompose(m: &Affine) -> Option<(f64, f64, f64)> {
+    let sx = m.a.hypot(m.b);
+    let sy = m.c.hypot(m.d);
+    if sx < 1e-9 || sy < 1e-9 {
+        return None;
+    }
+    let t = m.b.atan2(m.a);
+    let (s, c) = t.sin_cos();
+    // Its y axis (up) is shown a quarter turn before its x axis.
+    let tol = 1e-3 * sy;
+    if (m.c - sy * s).abs() > tol || (m.d + sy * c).abs() > tol {
+        return None;
+    }
+    let deg = normal_angle(t.to_degrees());
+    Some((if deg.abs() < 0.01 { 0.0 } else { deg }, sx, sy))
+}
+
+fn centre(r: &Rect) -> (f64, f64) {
+    ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0)
+}
+
+/// Where the top-left corner of `frame` is once turned by `deg` round its centre.
+fn corner(frame: &Rect, deg: f64) -> Point {
+    let (cx, cy) = centre(frame);
+    turn(deg)
+        .then(&Affine::translate(cx, cy))
+        .apply(Point::new(-frame.width() / 2.0, -frame.height() / 2.0))
+}
+
+/// The matrix that places an item's own space (y up) in view space with its origin at view
+/// point `o`, turned by `deg` clockwise, as a matrix to user space.
+fn placed(geometry: &PageGeometry, o: Point, deg: f64) -> Affine {
+    let (s, c) = deg.to_radians().sin_cos();
     let u = |x: f64, y: f64| geometry.view_to_user(Point::new(x, y));
     let p0 = u(o.x, o.y);
-    let px = u(o.x + 1.0, o.y);
-    let py = u(o.x, o.y - 1.0);
+    let px = u(o.x + c, o.y + s);
+    let py = u(o.x + s, o.y - c);
     Affine {
         a: px.x - p0.x,
         b: px.y - p0.y,
@@ -874,10 +1048,14 @@ fn upright(geometry: &PageGeometry, o: Point) -> Affine {
     }
 }
 
-/// The origin, in view space, of an upright drawing whose box's top-left corner is at
-/// view point (`left`, `top`).
-fn origin_for(bbox: &Rect, left: f64, top: f64) -> Point {
-    Point::new(left - bbox.x0, top + bbox.y1)
+/// The origin, in view space, of a drawing turned by `deg` whose box's top-left corner is
+/// at view point `top_left`.
+fn origin_at(bbox: &Rect, top_left: Point, deg: f64) -> Point {
+    let (s, c) = deg.to_radians().sin_cos();
+    Point::new(
+        top_left.x - bbox.x0 * c - bbox.y1 * s,
+        top_left.y - bbox.x0 * s + bbox.y1 * c,
+    )
 }
 
 /// The `/ADBE_FillSign` keys an item's style sets.
@@ -1144,11 +1322,11 @@ fn add(doc: &mut PdfDocument, item: &NewItem) -> Result<u32> {
         }
     };
     let (mut container, to_user) = item_container(doc, item.page)?;
-    let origin = origin_for(&drawing.bbox, rect.x0, rect.y0);
+    let origin = origin_at(&drawing.bbox, Point::new(rect.x0, rect.y0), 0.0);
     let inverse = to_user.invert().ok_or_else(|| {
         Error::InvalidArgument("the page's Fill & Sign container can't be drawn into".into())
     })?;
-    let matrix = upright(&geometry, origin).then(&inverse);
+    let matrix = placed(&geometry, origin, 0.0).then(&inverse);
     let mut obj = doc.add_stream(
         &Buffer::from_copied_bytes(drawing.content.as_bytes())?,
         Some(&doc.new_dict()?),
@@ -1168,8 +1346,155 @@ fn add(doc: &mut PdfDocument, item: &NewItem) -> Result<u32> {
     Ok(id)
 }
 
-/// `item` with a new size or colour, or `None` if that can't change it (a signature, or
-/// text that can't be read back).
+// ----- Copy and paste -----
+
+/// The catalog key of a clip's list of items.
+const CLIP_KEY: &str = "LectrixFillSignClip";
+
+/// An item copied ([`copy_items`]): what it is and where it was, in view space of its
+/// page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipItem {
+    pub kind: ItemKind,
+    pub rect: Rect,
+    /// A text item's text, for the clipboard's plain text; `None` once read back from a
+    /// clip.
+    pub text: Option<String>,
+}
+
+/// Items copied: a small PDF holding each item's XObject (with all it uses) and where it
+/// was drawn, for pasting into any document ([`FillSignEdit::Paste`]), and what they are.
+#[derive(Debug, Clone)]
+pub struct Clip {
+    pub pdf: Vec<u8>,
+    pub items: Vec<ClipItem>,
+}
+
+/// Copies items of `doc` into a clip, in the order given.
+pub fn copy_items(doc: &PdfDocument, items: &[(usize, u32)]) -> Result<Clip> {
+    let clip = PdfDocument::new();
+    let mut map = clip.new_graft_map()?;
+    let mut list = clip.new_array()?;
+    let mut out = Vec::new();
+    for &(page, id) in items {
+        let found = locate(doc, page, id)?;
+        let geometry = geometry_of(doc, page)?;
+        let item = read_item(doc, page, &found, &geometry)?.ok_or_else(not_found)?;
+        let m = to_view(&found, &geometry)?;
+        let mut entry = clip.new_dict()?;
+        entry.dict_put("XObject", map.graft_object(&found.obj)?)?;
+        entry.dict_put("ViewMatrix", matrix_array(&clip, &m)?)?;
+        entry.dict_put("Rect", objects::rect_array(&clip, item.rect)?)?;
+        list.array_push(entry)?;
+        out.push(ClipItem {
+            kind: item.kind,
+            rect: item.rect,
+            text: item.text,
+        });
+    }
+    let mut catalog = clip.catalog()?;
+    catalog.dict_put(CLIP_KEY, list)?;
+    let mut pdf = Vec::new();
+    clip.write_to(&mut pdf)?;
+    Ok(Clip { pdf, items: out })
+}
+
+/// A clip's items: each one's XObject and its matrix to view space where it was.
+fn clip_entries(clip: &PdfDocument) -> Result<Vec<(PdfObject, Affine, ItemKind, Rect)>> {
+    let Some(list) = clip.catalog()?.get_dict(CLIP_KEY)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for entry in objects::array_items(&list)? {
+        if !entry.is_dict()? {
+            continue;
+        }
+        let (Some(obj), Some(m), Some(rect)) = (
+            entry.get_dict("XObject")?,
+            entry.get_dict("ViewMatrix")?,
+            entry
+                .get_dict("Rect")?
+                .map(|r| objects::rect(&r))
+                .transpose()?
+                .flatten(),
+        ) else {
+            continue;
+        };
+        let Some(kind) = fill_sign_subtype(&obj)?.and_then(|s| ItemKind::from_subtype(&s)) else {
+            continue;
+        };
+        let m = match objects::numbers(&m)? {
+            Some(v) if v.len() == 6 && v.iter().all(|x| x.is_finite()) => Affine {
+                a: v[0],
+                b: v[1],
+                c: v[2],
+                d: v[3],
+                e: v[4],
+                f: v[5],
+            },
+            _ => continue,
+        };
+        if m.invert().is_none() || !obj.is_indirect()? || !obj.is_stream()? {
+            continue;
+        }
+        out.push((obj, m, kind, rect.normalized()));
+    }
+    Ok(out)
+}
+
+/// The items of a clip, as [`copy_items`] made it; none for bytes that are no clip.
+pub fn read_clip(pdf: &[u8]) -> Result<Vec<ClipItem>> {
+    if !pdf.starts_with(b"%PDF") {
+        return Ok(Vec::new());
+    }
+    let clip = PdfDocument::from_copied_bytes(pdf)?;
+    Ok(clip_entries(&clip)?
+        .into_iter()
+        .map(|(_, _, kind, rect)| ClipItem {
+            kind,
+            rect,
+            text: None,
+        })
+        .collect())
+}
+
+/// Puts a clip's items on `page`, moved by (`dx`, `dy`) view points; returns their ids.
+fn paste(doc: &mut PdfDocument, page: usize, pdf: &[u8], dx: f64, dy: f64) -> Result<Vec<u32>> {
+    let clip = PdfDocument::from_copied_bytes(pdf)?;
+    let entries = clip_entries(&clip)?;
+    if entries.is_empty() {
+        return Err(Error::InvalidArgument(
+            "the clipboard holds no Fill & Sign items".into(),
+        ));
+    }
+    let geometry = geometry_of(doc, page)?;
+    let view_to_user = geometry.to_user;
+    let (mut container, to_user) = item_container(doc, page)?;
+    let inverse = to_user.invert().ok_or_else(|| {
+        Error::InvalidArgument("the page's Fill & Sign container can't be drawn into".into())
+    })?;
+    let mut map = doc.new_graft_map()?;
+    let mut ids = Vec::new();
+    for (obj, m, _, _) in entries {
+        let mut copy = map.graft_object(&obj)?;
+        let matrix = m
+            .then(&Affine::translate(dx, dy))
+            .then(&view_to_user)
+            .then(&inverse);
+        copy.dict_put("Matrix", matrix_array(doc, &matrix)?)?;
+        ids.push(
+            object_number(&copy)?
+                .ok_or_else(|| Error::InvalidArgument("the item could not be written".into()))?,
+        );
+        attach(doc, &mut container, copy)?;
+    }
+    refresh_boxes(doc, page)?;
+    mark_document(doc)?;
+    Ok(ids)
+}
+
+/// `item` with a new size or colour (its frame changed to match), or `None` if that can't
+/// change it (a signature, or text that can't be read back).
 fn restyled(item: &Item, size: Option<f64>, color: Option<Rgb>) -> Option<Item> {
     if item.kind == ItemKind::Signature || (item.kind == ItemKind::Text && item.text.is_none()) {
         return None;
@@ -1184,18 +1509,17 @@ fn restyled(item: &Item, size: Option<f64>, color: Option<Rgb>) -> Option<Item> 
             k if k.is_mark() => s.clamp(MIN_SIDE, MAX_SIDE),
             _ => s.clamp(0.25, 50.0),
         };
-        let r = item.rect;
+        let r = item.frame;
+        let (cx, cy) = centre(&r);
         match item.kind {
             // A mark keeps its centre; a line its middle; an oval its box.
             k if k.is_mark() => {
-                let (cx, cy) = ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0);
                 let h = new.size / 2.0;
-                new.rect = Rect::new(cx - h, cy - h, cx + h, cy + h);
+                new.frame = Rect::new(cx - h, cy - h, cx + h, cy + h);
             }
             ItemKind::Line => {
-                let cy = (r.y0 + r.y1) / 2.0;
                 let h = new.size * LINE_HEIGHT / 2.0;
-                new.rect = Rect::new(r.x0, cy - h, r.x1, cy + h);
+                new.frame = Rect::new(r.x0, cy - h, r.x1, cy + h);
             }
             _ => {}
         }
@@ -1203,9 +1527,15 @@ fn restyled(item: &Item, size: Option<f64>, color: Option<Rgb>) -> Option<Item> 
     Some(new)
 }
 
-/// Draws `item` anew as `new` says (its text, size, colour and place: the top-left corner
-/// of `new.rect`), in the same XObject.
-fn redraw(doc: &mut PdfDocument, found: &Located, item: &Item, new: &Item) -> Result<()> {
+/// Draws `item` anew as `new` says (its text, size, colour, frame and angle), in the same
+/// XObject, the top-left corner of its box at view point `anchor` (turned with it).
+fn redraw(
+    doc: &mut PdfDocument,
+    found: &Located,
+    item: &Item,
+    new: &Item,
+    anchor: Point,
+) -> Result<()> {
     let page = item.page;
     let geometry = geometry_of(doc, page)?;
     let drawing = match new.kind {
@@ -1219,8 +1549,8 @@ fn redraw(doc: &mut PdfDocument, found: &Located, item: &Item, new: &Item) -> Re
         kind if kind.is_mark() => shape_drawing(kind, new.size, new.size, new.size, new.color),
         kind @ (ItemKind::Line | ItemKind::Oval) => shape_drawing(
             kind,
-            new.rect.width(),
-            new.rect.height(),
+            new.frame.width(),
+            new.frame.height(),
             new.size,
             new.color,
         ),
@@ -1234,8 +1564,8 @@ fn redraw(doc: &mut PdfDocument, found: &Located, item: &Item, new: &Item) -> Re
         .parent
         .invert()
         .ok_or_else(|| Error::InvalidArgument("the item's container can't be drawn into".into()))?;
-    let origin = origin_for(&drawing.bbox, new.rect.x0, new.rect.y0);
-    let matrix = upright(&geometry, origin).then(&inverse);
+    let origin = origin_at(&drawing.bbox, anchor, new.angle);
+    let matrix = placed(&geometry, origin, new.angle).then(&inverse);
     let mut obj = found.obj.clone();
     obj.write_stream_buffer(&Buffer::from_copied_bytes(drawing.content.as_bytes())?)?;
     let keys = Keys {
@@ -1248,35 +1578,52 @@ fn redraw(doc: &mut PdfDocument, found: &Located, item: &Item, new: &Item) -> Re
     Ok(())
 }
 
-/// Moves or scales an item as it is, from view rectangle `from` to `to`: only its
+/// Moves, turns or scales an item as it is by `a`, a change of view space: only its
 /// `/Matrix` changes.
-fn transform(
+fn retransform(
     doc: &mut PdfDocument,
     found: &Located,
     geometry: &PageGeometry,
-    from: Rect,
-    to: Rect,
+    a: &Affine,
 ) -> Result<()> {
-    let sx = to.width() / from.width().max(1e-9);
-    let sy = to.height() / from.height().max(1e-9);
-    let a = Affine::translate(-from.x0, -from.y0)
-        .then(&Affine::scale(sx, sy))
-        .then(&Affine::translate(to.x0, to.y0));
     let p = found.parent.then(&geometry.to_view);
     let p_inv = p
         .invert()
         .ok_or_else(|| Error::InvalidArgument("the item's container can't be drawn into".into()))?;
-    let m = matrix_of(&found.obj)?.then(&p).then(&a).then(&p_inv);
+    let m = matrix_of(&found.obj)?.then(&p).then(a).then(&p_inv);
     let mut obj = found.obj.clone();
     obj.dict_put("Matrix", matrix_array(doc, &m)?)?;
     Ok(())
 }
 
+/// Moves or scales an item as it is from its frame to frame `to` (both before its turn,
+/// which it keeps): only its `/Matrix` changes.
+fn reframe(
+    doc: &mut PdfDocument,
+    found: &Located,
+    geometry: &PageGeometry,
+    item: &Item,
+    to: Rect,
+) -> Result<()> {
+    let from = item.frame;
+    let (x0, y0) = centre(&from);
+    let (x1, y1) = centre(&to);
+    let sx = to.width() / from.width().max(1e-9);
+    let sy = to.height() / from.height().max(1e-9);
+    let a = Affine::translate(-x0, -y0)
+        .then(&turn(-item.angle))
+        .then(&Affine::scale(sx, sy))
+        .then(&turn(item.angle))
+        .then(&Affine::translate(x1, y1));
+    retransform(doc, found, geometry, &a)
+}
+
+/// Gives an item the frame `rect` (before its turn): moved as it is, or resized.
 fn set_rect(doc: &mut PdfDocument, page: usize, id: u32, rect: Rect, resize: bool) -> Result<()> {
     let found = locate(doc, page, id)?;
     let geometry = geometry_of(doc, page)?;
     let item = read_item(doc, page, &found, &geometry)?.ok_or_else(not_found)?;
-    let from = item.rect;
+    let from = item.frame;
     let same_size =
         (rect.width() - from.width()).abs() < 0.01 && (rect.height() - from.height()).abs() < 0.01;
     if !resize || same_size {
@@ -1286,27 +1633,26 @@ fn set_rect(doc: &mut PdfDocument, page: usize, id: u32, rect: Rect, resize: boo
             rect.x0 + from.width(),
             rect.y0 + from.height(),
         );
-        return transform(doc, &found, &geometry, from, to);
+        return reframe(doc, &found, &geometry, &item, to);
     }
     let mut new = item.clone();
+    new.frame = rect;
+    let anchor = corner(&rect, item.angle);
     match item.kind {
-        ItemKind::Text if item.text.is_some() && item.size > 0.0 => {
+        ItemKind::Text if item.turnable && item.text.is_some() && item.size > 0.0 => {
             new.size =
                 (item.size * rect.height() / from.height().max(1e-6)).clamp(MIN_TEXT, MAX_TEXT);
             new.char_spacing = item.char_spacing * new.size / item.size;
-            new.rect = rect;
-            redraw(doc, &found, &item, &new)
+            redraw(doc, &found, &item, &new, anchor)
         }
-        kind if kind.is_mark() => {
+        kind if kind.is_mark() && item.turnable => {
             new.size = rect.width().min(rect.height()).clamp(MIN_SIDE, MAX_SIDE);
-            new.rect = rect;
-            redraw(doc, &found, &item, &new)
+            redraw(doc, &found, &item, &new, anchor)
         }
-        ItemKind::Line | ItemKind::Oval if item.upright => {
-            new.rect = rect;
-            redraw(doc, &found, &item, &new)
+        ItemKind::Line | ItemKind::Oval if item.turnable => {
+            redraw(doc, &found, &item, &new, anchor)
         }
-        _ => transform(doc, &found, &geometry, from, rect),
+        _ => reframe(doc, &found, &geometry, &item, rect),
     }
 }
 

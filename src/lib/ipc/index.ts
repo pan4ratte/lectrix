@@ -118,6 +118,9 @@ export type { FormFont } from './generated/FormFont';
 export type { NewFieldInput } from './generated/NewFieldInput';
 export type { NewFieldKind } from './generated/NewFieldKind';
 export type { RectChange } from './generated/RectChange';
+export type { FillSignAngle } from './generated/FillSignAngle';
+export type { FillSignClip } from './generated/FillSignClip';
+import type { FillSignClip } from './generated/FillSignClip';
 export type { FillSignEditInput } from './generated/FillSignEditInput';
 export type { FillSignItem } from './generated/FillSignItem';
 export type { FillSignItems } from './generated/FillSignItems';
@@ -125,6 +128,7 @@ import type { FillSignItems } from './generated/FillSignItems';
 export type { FillSignKind } from './generated/FillSignKind';
 export type { FillSignRect } from './generated/FillSignRect';
 export type { FillSignRef } from './generated/FillSignRef';
+import type { FillSignRef } from './generated/FillSignRef';
 export type { NewFillSignItem } from './generated/NewFillSignItem';
 export type { SavedSignatures } from './generated/SavedSignatures';
 import type { SavedSignatures } from './generated/SavedSignatures';
@@ -134,6 +138,8 @@ export type { SignaturePicture } from './generated/SignaturePicture';
 import type { SignaturePicture } from './generated/SignaturePicture';
 export type { SignatureSlot } from './generated/SignatureSlot';
 import type { SignatureSlot } from './generated/SignatureSlot';
+export type { WritingLines } from './generated/WritingLines';
+import type { WritingLines } from './generated/WritingLines';
 export type { TabOrder } from './generated/TabOrder';
 export type { TextAlign } from './generated/TextAlign';
 export type { Visibility } from './generated/Visibility';
@@ -319,6 +325,7 @@ export type { ToolbarPosition } from './generated/ToolbarPosition';
 export type { ToolbarStyle } from './generated/ToolbarStyle';
 export type { ToolbarVisibility } from './generated/ToolbarVisibility';
 export type { StartLayout } from './generated/StartLayout';
+export type { DateFormat } from './generated/DateFormat';
 import type { RepairSummary } from './generated/RepairSummary';
 import type { Settings } from './generated/Settings';
 import type { WebPage } from './generated/WebPage';
@@ -544,6 +551,12 @@ export const findFormFields = (id: number, start: number, count: number) =>
 	invoke<FoundFields>('find_form_fields', { id, start, count });
 /** Every Fill & Sign item of the document, Lectrix's and Acrobat's (ADR 0045). */
 export const getFillSignItems = (id: number) => invoke<FillSignItems>('get_fill_sign_items', { id });
+/** Copies Fill & Sign items to the system clipboard, for pasting into any document. */
+export const copyFillSignItems = (id: number, items: FillSignRef[]) => invoke<void>('copy_fill_sign_items', { id, items });
+/** The Fill & Sign items on the clipboard, or null when it holds something else. */
+export const pasteFillSignItems = () => invoke<FillSignClip | null>('paste_fill_sign_items');
+/** The lines to write on that a page draws, where Fill & Sign puts text clicked on them. */
+export const getWritingLines = (id: number, page: number) => invoke<WritingLines>('get_writing_lines', { id, page });
 /** The signature and initials kept for Fill & Sign. */
 export const getSavedSignatures = () => invoke<SavedSignatures>('get_saved_signatures');
 /** Keeps a signature or initials for the next document, or forgets them (`ink` null). */

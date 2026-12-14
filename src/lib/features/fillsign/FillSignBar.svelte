@@ -3,18 +3,21 @@
 	// Fill & Sign): Select, then the tools that put text, today's date, a check mark, a cross,
 	// a dot, a line and an oval on the pages (each stays picked until another is, or Esc),
 	// Sign with the signature and the initials, then the colour and the size of the items
-	// picked (or of what comes next), Delete, and at the end Done, which goes back to reading.
+	// picked (or of what comes next), Rotate, Delete, and at the end Done, which goes back to
+	// reading. Add date has a menu of the forms it writes the date in.
 	import {
 		AArrowDown,
 		AArrowUp,
 		CalendarDays,
 		Check,
+		ChevronDown,
 		Dot,
 		Ellipse,
 		LockOpen,
 		Minus,
 		MousePointer2,
 		PenLine,
+		RotateCw,
 		Signature,
 		Trash,
 		Type,
@@ -25,13 +28,15 @@
 
 	import ColorPicker from '#lib/features/annotations/ColorPicker.svelte';
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
+	import { setFillSignDateFormat } from '#lib/features/settings/apply.ts';
 	import { unlockDocument } from '#lib/features/unprotect/actions.ts';
-	import type { SignatureSlot } from '#lib/ipc/index.ts';
+	import type { DateFormat, SignatureSlot } from '#lib/ipc/index.ts';
 	import { isTextInput } from '#lib/shortcuts.ts';
+	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 	import { leaveFillSign } from './actions.ts';
-	import type { FillTool } from './fillsign.ts';
+	import { DATE_FORMATS, dateFormatLabel, type FillTool } from './fillsign.ts';
 	import InkPreview from './InkPreview.svelte';
 	import { signatures } from './signatures.svelte.ts';
 	import type { FillSignState } from './state.svelte.ts';
@@ -55,6 +60,14 @@
 	/** The colour shown: the one item picked, or what comes next. */
 	const shownColor = $derived(picked === 1 && fill.selection[0]!.kind !== 'signature' ? fill.selection[0]!.color : fill.color);
 	const signing = $derived(fill.tool === 'signature' || fill.tool === 'initials');
+	const turnable = $derived(fill.editable && fill.selection.some((i) => i.turnable));
+	const dateFormat = $derived<DateFormat>(app.settings?.fillSignDateFormat ?? 'short');
+
+	/** Add date's form chosen from its menu: stored, and the tool picked. */
+	function chooseDateFormat(format: DateFormat) {
+		void setFillSignDateFormat(format);
+		pick('date');
+	}
 
 	function pick(tool: FillTool) {
 		if (tool !== 'select' && fill.refuse()) return;
@@ -86,6 +99,10 @@
 			if (fill.editable) void fill.nudge(dx, dy);
 		} else if (onPages && ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
 			fill.selectAll();
+		} else if (onPages && ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'x' && fill.selection.length) {
+			if (fill.editable) void fill.cut();
+		} else if (onPages && ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'v') {
+			void fill.paste();
 		} else if (onPages && event.key === 'Enter' && !ctrl && fill.selection.length === 1 && fill.selection[0]!.kind === 'text') {
 			fill.editText(fill.selection[0]!);
 		} else {
@@ -142,6 +159,26 @@
 				<!-- Lucide's dot is a point: drawn wider, it is a dot to see. -->
 				<t.icon size={18} strokeWidth={t.tool === 'dot' ? 6 : undefined} aria-hidden="true" />
 			</button>
+			{#if t.tool === 'date'}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger class="icon-button w-[16px]" aria-label="Date format" data-tip="How Add date writes the date" data-fill-date-format>
+						<ChevronDown size={12} aria-hidden="true" />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content class="menu-content" sideOffset={4}>
+							<DropdownMenu.RadioGroup value={dateFormat} onValueChange={(v) => chooseDateFormat(v as DateFormat)}>
+								{#each DATE_FORMATS as f (f)}
+									<DropdownMenu.RadioItem class="menu-item" value={f} data-fill-date={f}>
+										{#snippet children({ checked })}
+											<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>{dateFormatLabel(f)}
+										{/snippet}
+									</DropdownMenu.RadioItem>
+								{/each}
+							</DropdownMenu.RadioGroup>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			{/if}
 		{/each}
 	</span>
 	{@render rule()}
@@ -211,6 +248,17 @@
 		data-fill-larger
 	>
 		<AArrowUp size={18} aria-hidden="true" />
+	</button>
+	<button
+		type="button"
+		class="icon-button"
+		aria-label="Rotate 90° clockwise"
+		data-tip="Rotate 90° clockwise (or drag the round handle)"
+		disabled={!turnable}
+		onclick={() => void fill.rotateBy(90)}
+		data-fill-rotate
+	>
+		<RotateCw size={18} aria-hidden="true" />
 	</button>
 	<button type="button" class="icon-button" aria-label="Delete items picked" data-tip="Delete (Del)" disabled={!usable} onclick={() => void fill.remove()}>
 		<Trash size={16} aria-hidden="true" />

@@ -221,6 +221,8 @@ export const commands = {
 	copy: withTab((t) => {
 		// Prepare form copies the fields selected (section 6.15).
 		if (t.prepare) void t.prepare.copy();
+		// Fill & Sign copies the items selected.
+		else if (t.fillSign?.selection.length) void t.fillSign.copy();
 		else if (t.snapshot) void copyArea(t);
 		else void copyInContext(t);
 	}),

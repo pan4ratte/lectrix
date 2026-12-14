@@ -13,9 +13,6 @@ form data and the flattened copy, 2026-12-13 (ADR 0044); job 7, Fill & Sign, 202
   the form field…"), since the appearance writer places one glyph per character, left to
   right. Shaping (HarfBuzz, or a smaller shaper) may come as a second step; ADR 0038 puts
   it off.
-- **Fonts on Linux and macOS:** the fallback fonts for letters the form's font and the
-  standard fonts lack are found through the font index on Windows (ADR 0005), but on Linux
-  and macOS from a list of well-known font files, until the index covers those systems.
 - **The editor types in Helvetica** at the field's size, so text typed in a field whose
   font is Times, Courier or the form's own looks a little different until it is sent and
   drawn by Rust.
@@ -83,21 +80,20 @@ form data and the flattened copy, 2026-12-13 (ADR 0044); job 7, Fill & Sign, 202
   a picture.
 - **Fill & Sign, what it doesn't do yet:** Lectrix writes its items in Acrobat's
   `/excludedFields` container only, never `/fields` with Acrobat's optional content group
-  (Acrobat's own items there are read and changed); items can't be turned or copied and
-  pasted; text doesn't shrink to fit a found field's width, and snaps only to what Find
-  fields finds (a labelled line, a box, a table cell, a checkbox, a row of letter boxes),
-  not to any line on the page. Today's date has the system's short form, with no choice of
-  format. The editor types in Arial (Liberation Sans on Linux) where the item is drawn in
-  Helvetica, and in Courier New for letter boxes, so a line can end a little
-  differently once written; on a page turned on screen, it turns with the page.
-- **Fill & Sign's typed signature** needs a handwriting font installed, found through the
-  installed-font index: Windows has Segoe Script, Segoe Print and Ink Free. On Linux and
-  macOS the index is empty until it covers those systems (ADR 0005, fontconfig and Core
-  Text), so no handwriting font is offered and a typed name is written in a standard serif
-  font; drawn signatures and pictures work everywhere. The list of families Lectrix
-  offers (`fonts::fallback::HANDWRITING`) already names Linux's and macOS's (Purisa, URW
-  Chancery L, Apple Chancery, Snell Roundhand, …). No font is bundled (the user's choice,
-  2026-12-13).
+  (Acrobat's own items there are read and changed): what Acrobat does to put an item there
+  is not known yet. Text snaps to what Find fields finds and to horizontal lines (rules,
+  underscores, dot leaders), not to slanted or vertical ones; a line on a page that has no
+  fields to find is read when the tool is first used on it. The editor types in Arial
+  (Liberation Sans on Linux) where the item is drawn in Helvetica, and in Courier New for
+  letter boxes, both without kerning as the item is written, so a line ends where it will;
+  text in a font Lectrix embeds for letters Helvetica lacks may still end a little
+  differently once written. On a page turned on screen, the editor turns with the page.
+- **Fill & Sign's typed signature** offers the handwriting fonts installed: Segoe Script,
+  Segoe Print and Ink Free on Windows, and on Linux and macOS whatever
+  `fonts::fallback::HANDWRITING` names that the font index finds (ADR 0046), which on most
+  Linux systems is nothing until a font such as Purisa or URW Chancery L is installed; then
+  a typed name is written in a standard serif font. Drawn signatures and pictures work
+  everywhere. No font is bundled (the user's choice, 2026-12-13).
 - **Not checked by a person yet:** form data exchanged with Acrobat both ways, and
   flattened copies in Acrobat, Foxit, Edge and Firefox; fields made in Prepare form in Acrobat's Prepare Form
   (formats, checks and calculations in its Format, Validate and Calculate tabs too),

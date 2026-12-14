@@ -3,7 +3,7 @@
 // puts text or a mark, and a text item's box as it is typed. Every box is in page points,
 // in view space (the page as it is shown, at zoom 1), as Rust has them.
 
-import type { FillSignItem, FillSignKind, FoundField, SignatureInkInput } from '#lib/ipc/index.ts';
+import type { DateFormat, FillSignItem, FillSignKind, FoundField, SignatureInkInput } from '#lib/ipc/index.ts';
 
 export type Box = [number, number, number, number];
 
@@ -127,15 +127,44 @@ export function stepSize(kind: FillSignKind, size: number, direction: 1 | -1): n
 	}
 }
 
-/** Today's date as the system writes it short, for the Date tool. */
-export function todayText(now: Date = new Date(), locale?: string): string {
-	return now.toLocaleDateString(locale, { year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Today's date as Add date writes it: the system's short form with digits, its long form,
+ * or a fixed one (Settings > Forms, or the menu of Add date). */
+export function todayText(now: Date = new Date(), format: DateFormat = 'short', locale?: string): string {
+	const dd = String(now.getDate()).padStart(2, '0');
+	const mm = String(now.getMonth() + 1).padStart(2, '0');
+	const yyyy = String(now.getFullYear()).padStart(4, '0');
+	switch (format) {
+		case 'long':
+			return now.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' });
+		case 'iso':
+			return `${yyyy}-${mm}-${dd}`;
+		case 'dayMonthYearDots':
+			return `${dd}.${mm}.${yyyy}`;
+		case 'dayMonthYear':
+			return `${dd}/${mm}/${yyyy}`;
+		case 'monthDayYear':
+			return `${mm}/${dd}/${yyyy}`;
+		default:
+			return now.toLocaleDateString(locale, { year: 'numeric', month: '2-digit', day: '2-digit' });
+	}
 }
 
-/** What a found field makes of a click: text that fits its line (a comb's characters one to
- * a box), or a mark in its box. */
+/** The date formats Add date offers, in the order shown. */
+export const DATE_FORMATS: readonly DateFormat[] = ['short', 'long', 'iso', 'dayMonthYearDots', 'dayMonthYear', 'monthDayYear'];
+
+/** A date format as menus name it: today's date written in it, and whose form it is. */
+export function dateFormatLabel(format: DateFormat, now: Date = new Date()): string {
+	const sample = todayText(now, format);
+	if (format === 'short') return `${sample} (system, short)`;
+	if (format === 'long') return `${sample} (system, long)`;
+	return sample;
+}
+
+/** What a found field or a line on the page makes of a click: text that fits its line (a
+ * comb's characters one to a box), with `room` points for it to its line's right end (null:
+ * no limit), or a mark in its box. Text on a found field is `detected`. */
 export type Snap =
-	| { kind: 'text'; x: number; y: number; size: number; charSpacing: number }
+	| { kind: 'text'; x: number; y: number; size: number; charSpacing: number; room: number | null; detected: boolean }
 	| { kind: 'mark'; box: Box; side: number };
 
 /** Courier's characters are this many sizes wide; comb text is written in it. */
@@ -163,12 +192,127 @@ export function snapAt(fields: readonly FoundField[], x: number, y: number, tool
 		const cell = w / field.comb;
 		const s = clampNumber(Math.min(size, cell / COURIER_WIDTH, h * 0.7), MIN_TEXT, MAX_TEXT);
 		const charSpacing = Math.max(0, cell - COURIER_WIDTH * s);
-		return { kind: 'text', x: x0 + charSpacing / 2, y: textTop(middle + 0.35 * s, s), size: s, charSpacing };
+		return { kind: 'text', x: x0 + charSpacing / 2, y: textTop(middle + 0.35 * s, s), size: s, charSpacing, room: null, detected: true };
 	}
 	const s = clampNumber(Math.min(size, h * 0.75), MIN_TEXT, MAX_TEXT);
 	// A tall box (several lines) is written from its top; a line's from the middle.
-	const baseline = field.multiline && h > 3 * s ? y0 + FIELD_INSET + ASCENT * s : middle + 0.35 * s;
-	return { kind: 'text', x: x0 + FIELD_INSET, y: textTop(baseline, s), size: s, charSpacing: 0 };
+	const tall = field.multiline && h > 3 * s;
+	const baseline = tall ? y0 + FIELD_INSET + ASCENT * s : middle + 0.35 * s;
+	const room = tall ? null : Math.max(0, w - 2 * FIELD_INSET);
+	return { kind: 'text', x: x0 + FIELD_INSET, y: textTop(baseline, s), size: s, charSpacing: 0, room, detected: true };
+}
+
+/** The found field a text item stands on, as it was snapped there: the room to its right
+ * end from the item's start, and the largest size it allows; null for none. */
+export function fieldUnder(fields: readonly FoundField[], item: FillSignItem): { room: number; size: number } | null {
+	if (item.kind !== 'text' || item.angle !== 0 || item.charSpacing > 0) return null;
+	const [x, y0, , y1] = item.rect;
+	const mid = (y0 + y1) / 2;
+	const field = fields.find(
+		(f) => (f.kind === 'text' || f.kind === 'date') && !f.comb && x >= f.rect[0] - 1 && x <= f.rect[2] && mid >= f.rect[1] - 2 && mid <= f.rect[3] + 2
+	);
+	if (!field) return null;
+	return { room: Math.max(0, field.rect[2] - FIELD_INSET - x), size: clampNumber((field.rect[3] - field.rect[1]) * 0.75, MIN_TEXT, MAX_TEXT) };
+}
+
+/** A line to write on that the page draws: `[x0, x1, y]` in page points. */
+export type WritingLine = readonly [number, number, number];
+
+/** How far above a line a click puts text on it: this many font sizes, and at least this many
+ * points; and how far under it. */
+const LINE_REACH = 1.8;
+const LINE_REACH_MIN = 14;
+const LINE_UNDER = 3;
+/** Text on a line stands this far above it, in points, so its descenders clear the line. */
+const LINE_GAP = 1.5;
+
+/** Text clicked just above a line the page draws (where no field was found): it stands on
+ * the line from the click, with the room left to the line's end. Null for no line there. */
+export function lineSnapAt(lines: readonly WritingLine[], x: number, y: number, size: number): Snap | null {
+	const reach = Math.max(LINE_REACH_MIN, LINE_REACH * size);
+	let best: WritingLine | null = null;
+	for (const line of lines) {
+		const [x0, x1, ly] = line;
+		if (x < x0 - 2 || x > x1 - 4 || y < ly - reach || y > ly + LINE_UNDER) continue;
+		if (!best || Math.abs(ly - y) < Math.abs(best[2] - y)) best = line;
+	}
+	if (!best) return null;
+	const [x0, x1, ly] = best;
+	const left = Math.max(x0, x);
+	// The descenders' depth (Helvetica's is about 0.21 of the size) over the line.
+	const baseline = ly - LINE_GAP - 0.21 * size;
+	return { kind: 'text', x: left, y: textTop(baseline, size), size, charSpacing: 0, room: Math.max(0, x1 - left), detected: false };
+}
+
+/** The smallest font size text is shrunk to, to fit its line. */
+export const MIN_FIT = 6;
+
+/** The font size text of `base` points takes to fit `room` points, its widest line
+ * `widthAt1` points wide at 1 point: `base` if it fits, else smaller by half points, down to
+ * `MIN_FIT` (or `base`, if that is smaller). A null room is no limit. */
+export function fitSize(base: number, widthAt1: number, room: number | null): number {
+	if (room === null || widthAt1 <= 0 || widthAt1 * base <= room) return base;
+	const fit = Math.floor((room / widthAt1) * 2) / 2;
+	return Math.max(Math.min(MIN_FIT, base), Math.min(base, fit));
+}
+
+// ----- turning -----
+
+/** `deg` in (-180, 180]. */
+export function normalAngle(deg: number): number {
+	let d = ((deg % 360) + 360) % 360;
+	if (d > 180) d -= 360;
+	return Math.abs(d) < 1e-9 ? 0 : d;
+}
+
+/** The angle the rotate handle, dragged to (x, y), gives an item centred on (cx, cy) (the
+ * handle stands above an item not turned): with `steps` (Shift) by 15°, else to a tenth of a
+ * degree, settling on a quarter turn within 4° of one. */
+export function handleAngle(cx: number, cy: number, x: number, y: number, steps: boolean): number {
+	const raw = (Math.atan2(y - cy, x - cx) * 180) / Math.PI + 90;
+	if (steps) return normalAngle(Math.round(raw / 15) * 15);
+	const quarter = Math.round(raw / 90) * 90;
+	return normalAngle(Math.abs(raw - quarter) < 4 ? quarter : Math.round(raw * 10) / 10);
+}
+
+/** (x, y) turned by `deg` clockwise round (cx, cy) (page points, y down). */
+export function turnPoint(x: number, y: number, cx: number, cy: number, deg: number): [number, number] {
+	const r = (deg * Math.PI) / 180;
+	const c = Math.cos(r);
+	const s = Math.sin(r);
+	const dx = x - cx;
+	const dy = y - cy;
+	return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+}
+
+export function centreOf(b: Box): [number, number] {
+	return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+}
+
+/** The box shown of a frame turned by `deg` round its centre. */
+export function turnedBox(frame: Box, deg: number): Box {
+	if (!deg) return frame;
+	const [cx, cy] = centreOf(frame);
+	const corners: [number, number][] = [
+		[frame[0], frame[1]],
+		[frame[2], frame[1]],
+		[frame[2], frame[3]],
+		[frame[0], frame[3]]
+	];
+	const pts = corners.map(([x, y]) => turnPoint(x, y, cx, cy, deg));
+	const xs = pts.map((p) => p[0]);
+	const ys = pts.map((p) => p[1]);
+	return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** A frame turned by `deg`, moved by (dx, dy) as far as the box it shows stays on a page
+ * `width` by `height`. */
+export function moveFrame(frame: Box, deg: number, dx: number, dy: number, width: number, height: number): Box {
+	const shown = turnedBox([frame[0] + dx, frame[1] + dy, frame[2] + dx, frame[3] + dy], deg);
+	const kept = clampBox(shown, width, height);
+	const mx = dx + kept[0] - shown[0];
+	const my = dy + kept[1] - shown[1];
+	return [frame[0] + mx, frame[1] + my, frame[2] + mx, frame[3] + my];
 }
 
 /** Where a corner handle drags a box that keeps its shape (text, marks, signatures): the

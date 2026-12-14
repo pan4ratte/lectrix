@@ -21,6 +21,15 @@ export function notifyFillSignRefused() {
 	});
 }
 
+/** Says that the clipboard holds no Fill & Sign items to paste. */
+export function notifyNothingToPaste() {
+	app.notify({
+		kind: 'info',
+		message: 'There are no Fill & Sign items on the clipboard.',
+		suggestion: 'Select text, marks or a signature in Fill & Sign and copy them (Ctrl+C) first.'
+	});
+}
+
 /** Shows the Fill & Sign bar: text, marks and a signature go anywhere on the pages. */
 export async function fillAndSign(tab: DocTab) {
 	if (tab.fillSign) return;

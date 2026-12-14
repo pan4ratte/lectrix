@@ -26,20 +26,67 @@ pub fn system_fonts() -> &'static dyn SystemFonts {
     }
     #[cfg(not(windows))]
     {
-        &NoSystemFonts
+        &ScannedFonts
     }
 }
 
-/// Platforms without a font source yet (fontconfig and Core Text would go here):
-/// non-embedded fonts other than the base 14 render with MuPDF's substitutes.
+/// Linux and macOS (ADR 0046): fontconfig's list where `fc-list` runs, else the font files
+/// of the system's font folders, read for their names (`fonts::scan`).
 #[cfg(not(windows))]
-struct NoSystemFonts;
+struct ScannedFonts;
 
 #[cfg(not(windows))]
-impl SystemFonts for NoSystemFonts {
+impl SystemFonts for ScannedFonts {
     fn installed_faces(&self) -> Result<Vec<FontFace>, String> {
-        Ok(Vec::new())
+        #[cfg(not(target_os = "macos"))]
+        if let Some(faces) = fc_list() {
+            return Ok(faces);
+        }
+        Ok(crate::fonts::scan::scan_dirs(&font_dirs()))
     }
+}
+
+/// The faces fontconfig knows, from its cache through `fc-list`; `None` without it.
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn fc_list() -> Option<Vec<FontFace>> {
+    let out = std::process::Command::new("fc-list")
+        .arg("--format")
+        .arg(crate::fonts::scan::FC_LIST_FORMAT)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let faces = crate::fonts::scan::parse_fc_list(&String::from_utf8_lossy(&out.stdout));
+    (!faces.is_empty()).then_some(faces)
+}
+
+/// The folders fonts are installed in: the system's, then the user's.
+#[cfg(not(windows))]
+fn font_dirs() -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    #[cfg(target_os = "macos")]
+    let (system, user): (&[&str], &[&str]) = (
+        &["/System/Library/Fonts", "/Library/Fonts"],
+        &["Library/Fonts"],
+    );
+    #[cfg(not(target_os = "macos"))]
+    let (system, user): (&[&str], &[&str]) = (
+        &["/usr/share/fonts", "/usr/local/share/fonts"],
+        &[".local/share/fonts", ".fonts"],
+    );
+    let mut dirs: Vec<PathBuf> = system.iter().map(PathBuf::from).collect();
+    #[cfg(not(target_os = "macos"))]
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME") {
+        dirs.push(PathBuf::from(data).join("fonts"));
+    }
+    if let Some(home) = home {
+        dirs.extend(user.iter().map(|d| home.join(d)));
+    }
+    dirs
 }
 
 /// TrueType font files that systems of this platform keep in known places, for text

@@ -62,7 +62,7 @@ pub(crate) struct Applied {
     pub numbered_dests: NumberedDests,
     /// It took the XFA version out of a hybrid form (`forms::xfa`).
     pub xfa_removed: bool,
-    /// The form widgets it made (page, object number).
+    /// The form widgets or Fill & Sign items it made (page, object number).
     pub created_widgets: Vec<(usize, u32)>,
     /// What importing form data did.
     pub form_import: Option<forms::data::ImportReport>,
@@ -689,6 +689,14 @@ impl Operation {
                 ..Applied::default()
             });
         }
+        if let Operation::FillSign { edit } = self {
+            let created = edit.apply(doc)?;
+            return Ok(Applied {
+                created: created.first().map(|c| c.1),
+                created_widgets: created,
+                ..Applied::default()
+            });
+        }
         let created = self.apply_edit(doc)?;
         Ok(Applied {
             created,
@@ -782,8 +790,8 @@ impl Operation {
             | Operation::ResetForm { .. }
             | Operation::PressButton { .. }
             | Operation::EditForm { .. }
-            | Operation::ImportFormData { .. } => Ok(None),
-            Operation::FillSign { edit } => edit.apply(doc),
+            | Operation::ImportFormData { .. }
+            | Operation::FillSign { .. } => Ok(None),
         }
     }
 }

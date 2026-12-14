@@ -13,6 +13,7 @@ import type { Component } from 'svelte';
 import { APP_NAME } from '#lib/config.ts';
 import { MAX_TIP_DELAY_MS } from '#lib/features/annotations/bars.ts';
 import { DPI_PRESETS } from '#lib/features/export/export.ts';
+import { DATE_FORMATS, dateFormatLabel } from '#lib/features/fillsign/fillsign.ts';
 import { QUICK_TOOLS } from '#lib/features/annotations/tools.ts';
 import { LOOKUP_LANGUAGES, LOOKUP_SITES, SYSTEM_LANGUAGE, systemLanguageName, type LookupSite } from '#lib/features/viewer/lookups.ts';
 import { ADJUST_MAX, ADJUST_MIN, ADJUST_STEP, SEPIA_MAX, isAdjusted } from '#lib/features/viewer/adjustments.ts';
@@ -416,7 +417,13 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 					toggle('runFormScripts', 'Run scripts in forms', {
 						description:
 							'A form’s scripts check and format what you type, calculate totals and show or hide fields. They can’t send the form or open files; a web page opens only if you agree.'
-					})
+					}),
+					choice(
+						'fillSignDateFormat',
+						'Date in Fill & Sign',
+						DATE_FORMATS.map((f) => ({ value: f, label: dateFormatLabel(f) })),
+						{ description: 'How Add date writes today’s date. The menu beside Add date in the Fill & Sign bar changes it too.' }
+					)
 				]
 			},
 			{
@@ -722,6 +729,7 @@ export function toInput(d: Draft): SettingsInput {
 		linkPreviews: d.linkPreviews,
 		highlightFields: d.highlightFields,
 		runFormScripts: d.runFormScripts,
+		fillSignDateFormat: d.fillSignDateFormat,
 		presentationTransitions: d.presentationTransitions,
 		presentationTiming: d.presentationTiming,
 		presenterView: d.presenterView,

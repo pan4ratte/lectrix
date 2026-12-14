@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FoundField } from '#lib/ipc/index.ts';
+import type { FillSignItem, FoundField } from '#lib/ipc/index.ts';
 
 import {
 	ASCENT,
 	LINE_HEIGHT,
+	MIN_FIT,
 	clampBox,
 	clickText,
+	fieldUnder,
+	fitSize,
+	handleAngle,
 	initialsOf,
+	lineSnapAt,
 	markBox,
+	moveFrame,
+	normalAngle,
 	padStrokes,
 	scaledBox,
 	shapeBox,
@@ -16,7 +23,9 @@ import {
 	stepSize,
 	strokesPath,
 	textTop,
-	todayText
+	todayText,
+	turnPoint,
+	turnedBox
 } from './fillsign.ts';
 
 function field(kind: FoundField['kind'], rect: [number, number, number, number], extra: Partial<FoundField> = {}): FoundField {
@@ -118,8 +127,17 @@ describe('text', () => {
 	});
 
 	it('writes today’s date in digits', () => {
-		const text = todayText(new Date(2026, 11, 13), 'en-GB');
+		const text = todayText(new Date(2026, 11, 13), 'short', 'en-GB');
 		expect(text).toBe('13/12/2026');
+	});
+
+	it('writes today’s date in the form chosen', () => {
+		const d = new Date(2026, 0, 5);
+		expect(todayText(d, 'iso')).toBe('2026-01-05');
+		expect(todayText(d, 'dayMonthYearDots')).toBe('05.01.2026');
+		expect(todayText(d, 'dayMonthYear')).toBe('05/01/2026');
+		expect(todayText(d, 'monthDayYear')).toBe('01/05/2026');
+		expect(todayText(d, 'long', 'en-GB')).toBe('5 January 2026');
 	});
 
 	it('makes initials of a name', () => {
@@ -167,5 +185,101 @@ describe('drawn signatures', () => {
 				]
 			])
 		).toBe('M0.0 0.0L3.0 4.0');
+	});
+});
+
+describe('lines and fitting', () => {
+	it('puts text clicked above a line the page draws on the line, from the click', () => {
+		const snap = lineSnapAt([[100, 300, 200]], 150, 190, 12);
+		expect(snap?.kind).toBe('text');
+		if (snap?.kind !== 'text') return;
+		expect(snap.x).toBe(150);
+		expect(snap.room).toBe(150);
+		expect(snap.detected).toBe(false);
+		// Its descenders clear the line.
+		const baseline = snap.y + ASCENT * 12;
+		expect(baseline).toBeLessThan(200 - 2);
+		expect(baseline).toBeGreaterThan(200 - 6);
+	});
+
+	it('leaves clicks away from lines alone', () => {
+		expect(lineSnapAt([[100, 300, 200]], 150, 150, 12)).toBeNull();
+		expect(lineSnapAt([[100, 300, 200]], 50, 195, 12)).toBeNull();
+		expect(lineSnapAt([[100, 300, 200]], 150, 210, 12)).toBeNull();
+		// The nearer of two lines.
+		const snap = lineSnapAt(
+			[
+				[100, 300, 200],
+				[100, 300, 215]
+			],
+			150,
+			212,
+			12
+		);
+		expect(snap?.kind === 'text' && snap.room).toBe(150);
+	});
+
+	it('makes text smaller only as far as its line needs, in half points', () => {
+		expect(fitSize(12, 5, 100)).toBe(12);
+		expect(fitSize(12, 10, 100)).toBe(10);
+		expect(fitSize(12, 11, 100)).toBe(9);
+		expect(fitSize(12, 100, 100)).toBe(MIN_FIT);
+		expect(fitSize(4, 100, 100)).toBe(4);
+		expect(fitSize(12, 100, null)).toBe(12);
+	});
+
+	it('gives a found line field room to its end', () => {
+		const snap = snapAt([field('text', [100, 100, 300, 116])], 150, 108, 'text', 12);
+		expect(snap?.kind === 'text' && snap.room).toBe(196);
+		const comb = snapAt([field('text', [100, 100, 200, 116], { comb: 5 })], 150, 108, 'text', 12);
+		expect(comb?.kind === 'text' && comb.room).toBeNull();
+	});
+
+	it('finds the field a text item was put on, to fit it again', () => {
+		const item = { kind: 'text', angle: 0, charSpacing: 0, rect: [102, 100, 160, 116] } as unknown as FillSignItem;
+		const under = fieldUnder([field('text', [100, 100, 300, 116])], item);
+		expect(under?.room).toBe(196);
+		expect(fieldUnder([field('text', [100, 300, 300, 316])], item)).toBeNull();
+	});
+});
+
+describe('turning', () => {
+	it('keeps angles in (-180, 180]', () => {
+		expect(normalAngle(270)).toBe(-90);
+		expect(normalAngle(-180)).toBe(180);
+		expect(normalAngle(360)).toBe(0);
+		expect(normalAngle(45)).toBe(45);
+	});
+
+	it('turns with the handle, settling on quarter turns, by 15° with Shift', () => {
+		// The handle straight above the centre: not turned; to its right: a quarter turn.
+		expect(handleAngle(100, 100, 100, 50, false)).toBe(0);
+		expect(handleAngle(100, 100, 150, 100, false)).toBe(90);
+		expect(handleAngle(100, 100, 150, 97, false)).toBe(90);
+		expect(handleAngle(100, 100, 150, 70, false)).toBeCloseTo(59, 0);
+		expect(handleAngle(100, 100, 150, 70, true)).toBe(60);
+		expect(handleAngle(100, 100, 50, 100, false)).toBe(-90);
+	});
+
+	it('turns points clockwise on the page', () => {
+		const [x, y] = turnPoint(110, 100, 100, 100, 90);
+		expect(x).toBeCloseTo(100);
+		expect(y).toBeCloseTo(110);
+	});
+
+	it('shows a frame turned as its bounding box', () => {
+		const b = turnedBox([0, 0, 40, 10], 90);
+		expect(b[0]).toBeCloseTo(15);
+		expect(b[1]).toBeCloseTo(-15);
+		expect(b[2]).toBeCloseTo(25);
+		expect(b[3]).toBeCloseTo(25);
+		expect(turnedBox([0, 0, 40, 10], 0)).toEqual([0, 0, 40, 10]);
+	});
+
+	it('moves a turned frame as far as what it shows stays on the page', () => {
+		// Turned a quarter, a frame 40 wide shows 40 high: it stops 20 above its centre.
+		const f = moveFrame([0, 30, 40, 40], 90, 0, -100, 500, 500);
+		expect(f[1] + 5).toBeCloseTo(20);
+		expect(moveFrame([10, 10, 50, 20], 0, 5, 5, 500, 500)).toEqual([15, 15, 55, 25]);
 	});
 });

@@ -1681,6 +1681,95 @@ pub fn get_fill_sign_items(
     })
 }
 
+/// Copies Fill & Sign items of document `id` to the system clipboard, for pasting into
+/// any document (section 6.15): their text, if any, is the clipboard's plain text.
+#[tauri::command(async)]
+pub fn copy_fill_sign_items(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: u32,
+    items: Vec<crate::fillsign::FillSignRef>,
+) -> Result<(), AppError> {
+    let page = items.first().map_or(0, |r| r.page);
+    let refs = items.iter().map(|r| (r.page as usize, r.id)).collect();
+    let clip = state.documents.session(id)?.copy_fill_sign(refs)?;
+    let data = crate::fillsign::FillSignClip {
+        doc: id,
+        page,
+        rects: clip
+            .items
+            .iter()
+            .map(|i| {
+                [
+                    i.rect.x0 as f32,
+                    i.rect.y0 as f32,
+                    i.rect.x1 as f32,
+                    i.rect.y1 as f32,
+                ]
+            })
+            .collect(),
+        data: crate::fillsign::base64_encode(&clip.pdf),
+    };
+    let json = serde_json::to_string(&data).map_err(|_| AppError::bad_state())?;
+    let text: Vec<String> = clip.items.into_iter().filter_map(|i| i.text).collect();
+    crate::fieldclip::write(
+        &app,
+        crate::fieldclip::FILL_SIGN_MARK,
+        &json,
+        text.join("\n"),
+    )
+    .map_err(|e| {
+        crate::applog::warn(format!("copy Fill & Sign items: {e}"));
+        AppError::new(
+            "The items couldn’t be copied to the clipboard.",
+            Some("Try again. If another app is using the clipboard, close it first."),
+        )
+    })
+}
+
+/// The Fill & Sign items on the system clipboard, or null when it holds something else.
+#[tauri::command(async)]
+pub fn paste_fill_sign_items() -> Option<crate::fillsign::FillSignClip> {
+    let json = crate::fieldclip::read(crate::fieldclip::FILL_SIGN_MARK)?;
+    let mut clip: crate::fillsign::FillSignClip = serde_json::from_str(&json).ok()?;
+    // What the items are is read from them, not from what the clipboard says of them.
+    let pdf = crate::fillsign::base64_decode(&clip.data)?;
+    let items = pdf_core::fillsign::read_clip(&pdf).ok()?;
+    if items.is_empty() {
+        return None;
+    }
+    clip.rects = items
+        .iter()
+        .map(|i| {
+            [
+                i.rect.x0 as f32,
+                i.rect.y0 as f32,
+                i.rect.x1 as f32,
+                i.rect.y1 as f32,
+            ]
+        })
+        .collect();
+    Some(clip)
+}
+
+/// The lines to write on that page `page` of document `id` draws, where Fill & Sign puts
+/// text clicked on them (section 6.15).
+#[tauri::command(async)]
+pub fn get_writing_lines(
+    state: State<'_, AppState>,
+    id: u32,
+    page: u32,
+) -> Result<crate::fillsign::WritingLines, AppError> {
+    let (lines, revision) = state.documents.session(id)?.writing_lines(page as usize)?;
+    Ok(crate::fillsign::WritingLines {
+        revision,
+        lines: lines
+            .into_iter()
+            .map(|l| [l.x0 as f32, l.x1 as f32, l.y as f32])
+            .collect(),
+    })
+}
+
 /// The signature and initials kept for Fill & Sign.
 #[tauri::command]
 pub fn get_saved_signatures(state: State<'_, AppState>) -> crate::fillsign::SavedSignatures {
@@ -2109,6 +2198,7 @@ fn settings_of(stored: &StoredSettings, platform: &dyn Platform) -> Settings {
         link_previews: stored.link_previews,
         highlight_fields: stored.highlight_fields,
         run_form_scripts: stored.run_form_scripts,
+        fill_sign_date_format: stored.fill_sign_date_format,
         presentation_transitions: stored.presentation_transitions,
         presentation_timing: stored.presentation_timing,
         presenter_view: stored.presenter_view,
@@ -2196,6 +2286,7 @@ pub fn set_settings(
         link_previews: settings.link_previews,
         highlight_fields: settings.highlight_fields,
         run_form_scripts: settings.run_form_scripts,
+        fill_sign_date_format: settings.fill_sign_date_format,
         presentation_transitions: settings.presentation_transitions,
         presentation_timing: settings.presentation_timing,
         presenter_view: settings.presenter_view,

@@ -143,6 +143,7 @@ fn acrobats_items_keep_their_keys_when_changed() {
             page: 0,
             id: mark.id,
             text: "Mark Twain".into(),
+            size: None,
         }))
         .unwrap();
     assert!(change.state.dirty);
@@ -421,7 +422,230 @@ fn empty_text_deletes_and_bad_items_are_refused() {
             page: 0,
             id,
             text: "  ".into(),
+            size: None,
         }))
         .unwrap();
     assert!(items(&session).is_empty());
+}
+
+#[test]
+fn items_turn_round_their_centres_and_stay_turned_when_changed() {
+    let doc = flat_form_document().unwrap();
+    let mut page = doc.find_page(1).unwrap();
+    page.dict_put("Rotate", mupdf::pdf::PdfObject::new_int(270).unwrap())
+        .unwrap();
+    let path = save(&doc, "rotate.pdf");
+    let (session, _) = Session::open(&path, None).unwrap();
+    let add = |item: NewItem| {
+        session
+            .apply(op(FillSignEdit::Add {
+                item,
+                initials: false,
+            }))
+            .unwrap()
+            .created
+            .unwrap()
+    };
+    let mut text = new_item(ItemKind::Text, Rect::new(100.0, 100.0, 100.0, 100.0), 12.0);
+    text.page = 1;
+    text.text = "Turned".into();
+    let id = add(text);
+    let mut line = new_item(ItemKind::Line, Rect::new(100.0, 300.0, 200.0, 310.2), 2.0);
+    line.page = 1;
+    let line = add(line);
+    let before = items(&session);
+    let t0 = before.iter().find(|i| i.id == id).unwrap().clone();
+    assert!(
+        t0.turnable && t0.angle == 0.0 && t0.frame == t0.rect,
+        "{t0:?}"
+    );
+
+    session
+        .apply(op(FillSignEdit::Rotate {
+            items: vec![(1, id, 90.0), (1, line, -30.0)],
+        }))
+        .unwrap();
+    let got = items(&session);
+    let t = got.iter().find(|i| i.id == id).unwrap();
+    assert!(near(t.angle, 90.0) && !t.upright && t.turnable, "{t:?}");
+    // The same frame round the same centre; the box shown is the frame on its side.
+    assert!(
+        near(t.frame.x0, t0.frame.x0) && near(t.frame.y1, t0.frame.y1),
+        "{t:?}"
+    );
+    assert!(near(t.rect.width(), t0.rect.height()), "{t:?}");
+    assert_eq!(t.text.as_deref(), Some("Turned"));
+    let l = got.iter().find(|i| i.id == line).unwrap();
+    assert!(near(l.angle, -30.0) && near(l.size, 2.0), "{l:?}");
+
+    // Retyped, resized and restyled, they keep their turn; the text where it starts.
+    let start = t.rect;
+    session
+        .apply(op(FillSignEdit::SetText {
+            page: 1,
+            id,
+            text: "Turned twice as long".into(),
+            size: None,
+        }))
+        .unwrap();
+    let f = l.frame;
+    session
+        .apply(op(FillSignEdit::SetRects {
+            rects: vec![(1, line, Rect::new(f.x0, f.y0, f.x1 + 50.0, f.y1))],
+            resize: true,
+        }))
+        .unwrap();
+    session
+        .apply(op(FillSignEdit::SetStyle {
+            items: vec![(1, id)],
+            size: Some(18.0),
+            color: Some(Rgb {
+                r: 0.0,
+                g: 0.0,
+                b: 1.0,
+            }),
+        }))
+        .unwrap();
+    let got = items(&session);
+    let t = got.iter().find(|i| i.id == id).unwrap();
+    assert!(near(t.angle, 90.0) && near(t.size, 18.0), "{t:?}");
+    // Turned a quarter clockwise, the text's top-left corner is its box's top-right.
+    assert!(
+        near(t.rect.x1, start.x1) && near(t.rect.y0, start.y0),
+        "{t:?} {start:?}"
+    );
+    let l = got.iter().find(|i| i.id == line).unwrap();
+    assert!(
+        near(l.angle, -30.0) && near(l.frame.width(), f.width() + 50.0),
+        "{l:?}"
+    );
+
+    // Back upright.
+    session
+        .apply(op(FillSignEdit::Rotate {
+            items: vec![(1, id, 0.0)],
+        }))
+        .unwrap();
+    let t = items(&session).into_iter().find(|i| i.id == id).unwrap();
+    assert!(t.upright && t.frame == t.rect, "{t:?}");
+    let out = out_dir("fill_sign").join("rotate-saved.pdf");
+    writing(|| session.save(SaveKind::Full, Some(out.clone())).unwrap());
+    qpdf_check(&out);
+}
+
+#[test]
+fn items_are_copied_and_pasted_into_another_document() {
+    let from = save(&acrobat_fill_sign_document().unwrap(), "copy-from.pdf");
+    let (source, _) = Session::open(&from, None).unwrap();
+    let mut text = new_item(ItemKind::Text, Rect::new(60.0, 60.0, 60.0, 60.0), 12.0);
+    text.text = "Copied".into();
+    let mut signature = new_item(
+        ItemKind::Signature,
+        Rect::new(60.0, 100.0, 60.0, 130.0),
+        0.0,
+    );
+    signature.ink = Some(SignatureInk::Image(SignatureImage {
+        width: 4,
+        height: 2,
+        rgba: [10u8, 20, 120, 255].repeat(8),
+    }));
+    let mut ids = Vec::new();
+    for item in [text, signature] {
+        ids.push(
+            source
+                .apply(op(FillSignEdit::Add {
+                    item,
+                    initials: false,
+                }))
+                .unwrap()
+                .created
+                .unwrap(),
+        );
+    }
+    source
+        .apply(op(FillSignEdit::Rotate {
+            items: vec![(0, ids[1], 45.0)],
+        }))
+        .unwrap();
+    let originals: Vec<Item> = items(&source)
+        .into_iter()
+        .filter(|i| ids.contains(&i.id))
+        .collect();
+    let clip = source
+        .copy_fill_sign(ids.iter().map(|&id| (0, id)).collect())
+        .unwrap();
+    assert_eq!(clip.items.len(), 2);
+    assert_eq!(clip.items[0].text.as_deref(), Some("Copied"));
+    let read = pdf_core::fillsign::read_clip(&clip.pdf).unwrap();
+    assert_eq!(read.len(), 2);
+    assert!(near(read[0].rect.x0, originals[0].rect.x0));
+    assert!(
+        pdf_core::fillsign::read_clip(b"not a clip")
+            .unwrap()
+            .is_empty()
+    );
+
+    // Into a page of another document that is turned, 10 points lower and to the right.
+    let doc = flat_form_document().unwrap();
+    let mut page = doc.find_page(1).unwrap();
+    page.dict_put("Rotate", mupdf::pdf::PdfObject::new_int(90).unwrap())
+        .unwrap();
+    let to = save(&doc, "paste-to.pdf");
+    let (target, _) = Session::open(&to, None).unwrap();
+    let change = target
+        .apply(op(FillSignEdit::Paste {
+            page: 1,
+            clip: clip.pdf.clone(),
+            dx: 10.0,
+            dy: 10.0,
+        }))
+        .unwrap();
+    assert_eq!(change.created_widgets.len(), 2);
+    assert_eq!(change.state.undo_name.as_deref(), Some("Paste 2 items"));
+    let pasted = items(&target);
+    assert_eq!(pasted.len(), 2);
+    for (p, o) in pasted.iter().zip(&originals) {
+        assert_eq!(p.page, 1);
+        assert_eq!(p.kind, o.kind);
+        assert!(near(p.angle, o.angle), "{p:?} {o:?}");
+        assert!(
+            near(p.rect.x0, o.rect.x0 + 10.0) && near(p.rect.y0, o.rect.y0 + 10.0),
+            "{p:?} {o:?}"
+        );
+    }
+    // Still text Lectrix can change.
+    assert_eq!(pasted[0].text.as_deref(), Some("Copied"));
+    target
+        .apply(op(FillSignEdit::SetText {
+            page: 1,
+            id: pasted[0].id,
+            text: "Pasted".into(),
+            size: None,
+        }))
+        .unwrap();
+    let out = out_dir("fill_sign").join("paste-saved.pdf");
+    writing(|| target.save(SaveKind::Full, Some(out.clone())).unwrap());
+    qpdf_check(&out);
+    let (reopened, _) = Session::open(&out, None).unwrap();
+    assert_eq!(items(&reopened).len(), 2);
+}
+
+#[test]
+fn lines_to_write_on_are_found_whether_or_not_fields_are() {
+    let path = save(&flat_form_document().unwrap(), "lines.pdf");
+    let (session, _) = Session::open(&path, None).unwrap();
+    let (lines, _) = session.writing_lines(0).unwrap();
+    let (found, _) = session.find_fields(0..1).unwrap();
+    assert!(!lines.is_empty());
+    // Each text field found on a line has a line to write on under it.
+    for f in found.iter().filter(|f| f.comb.is_none() && !f.multiline) {
+        let [x0, _, x1, y1] = f.rect;
+        if lines
+            .iter()
+            .any(|l| l.x0 <= x0 + 1.0 && l.x1 >= x1 - 1.0 && (l.y - y1).abs() < 4.0)
+        {
+            return;
+        }
+    }
+    panic!("no field sits on a line: {lines:?} {found:?}");
 }

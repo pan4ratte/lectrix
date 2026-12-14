@@ -39,6 +39,7 @@ const STORED: Settings = {
 	linkPreviews: true,
 	highlightFields: true,
 	runFormScripts: true,
+	fillSignDateFormat: 'short',
 	presentationTransitions: true,
 	presentationTiming: false,
 	presenterView: true,

@@ -2792,6 +2792,7 @@ fn fill_sign_command(action: FillSignAction) -> Result<()> {
                     "color": [item.color.r, item.color.g, item.color.b],
                     "charSpacing": item.char_spacing,
                     "upright": item.upright,
+                    "angle": item.angle,
                 });
                 println!("{line}");
             }

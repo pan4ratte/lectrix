@@ -2294,6 +2294,27 @@ pub enum StartLayout {
     OneColumn,
 }
 
+/// How Fill & Sign's Add date writes today's date (section 6.15): the system's short or
+/// long form, or a fixed one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DateFormat {
+    /// The system's short form, with digits ("14/12/2026" or "12/14/2026").
+    #[default]
+    Short,
+    /// The system's long form ("14 December 2026").
+    Long,
+    /// "2026-12-14".
+    Iso,
+    /// "14.12.2026".
+    DayMonthYearDots,
+    /// "14/12/2026".
+    DayMonthYear,
+    /// "12/14/2026".
+    MonthDayYear,
+}
+
 /// A button of the bar shown over selected text (section 6.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -2431,6 +2452,8 @@ pub struct Settings {
     pub highlight_fields: bool,
     /// Whether forms' scripts run (section 6.15, ADR 0039).
     pub run_form_scripts: bool,
+    /// How Fill & Sign's Add date writes today's date (section 6.15).
+    pub fill_sign_date_format: DateFormat,
     /// Whether a presentation plays the transitions the document gives its pages (section
     /// 6.1); otherwise pages change at once.
     pub presentation_transitions: bool,
@@ -2495,6 +2518,7 @@ pub struct SettingsInput {
     pub link_previews: bool,
     pub highlight_fields: bool,
     pub run_form_scripts: bool,
+    pub fill_sign_date_format: DateFormat,
     pub presentation_transitions: bool,
     pub presentation_timing: bool,
     pub presenter_view: bool,

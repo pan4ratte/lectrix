@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-paste-fill-sign-items"
+description = "Enables the paste_fill_sign_items command without any pre-configured scope."
+commands.allow = ["paste_fill_sign_items"]
+
+[[permission]]
+identifier = "deny-paste-fill-sign-items"
+description = "Denies the paste_fill_sign_items command without any pre-configured scope."
+commands.deny = ["paste_fill_sign_items"]

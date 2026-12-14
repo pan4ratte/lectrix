@@ -10,9 +10,11 @@ Nothing has been run interactively there.
   does not report a printer's margins, so pages are fitted inside 12 pt ones, and paper
   sizes are read from the PPD's names (the common ones and PWG names); a printer offering
   only others prints on A4 as far as the preview goes.
-- **Fonts:** no index of installed fonts (ADR 0005). Non-embedded fonts other than the
-  base 14 render with MuPDF's substitutes, and non-embedded CJK text has no glyphs. This
-  needs fontconfig (Linux) and Core Text (macOS) behind the existing `SystemFonts` trait.
+- **Fonts:** the index of installed fonts (ADR 0005) is filled by `fc-list` on Linux and
+  by reading the font folders on macOS (ADR 0046); CI's tests find DejaVu Sans on Ubuntu
+  and Helvetica on macOS, but no document has been looked at there. Fonts macOS downloads
+  on demand are not found, and on Linux without fontconfig only the usual folders are
+  read.
 - **Window:** the title bar follows each platform (ADR 0021): the system's traffic lights
   over its left end on macOS, GTK's button layout in Adwaita's style on Linux, and sheets and
   alerts for dialogs on macOS. None of it has been looked at on a Mac or a Linux desktop:

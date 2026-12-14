@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-fill-sign-items"
+description = "Enables the copy_fill_sign_items command without any pre-configured scope."
+commands.allow = ["copy_fill_sign_items"]
+
+[[permission]]
+identifier = "deny-copy-fill-sign-items"
+description = "Denies the copy_fill_sign_items command without any pre-configured scope."
+commands.deny = ["copy_fill_sign_items"]

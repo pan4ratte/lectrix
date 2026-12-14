@@ -4,6 +4,7 @@
 // changed by a double-click, the check mark moved with the arrow keys, the cross deleted
 // and the deletion undone; Done, saved, and the file has the items as Acrobat writes them.
 // A drawn signature and a picture's, kept for next time, are there again after a restart.
+// Items turned, copied and pasted; the date in the form picked from Add date's menu.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -262,4 +263,61 @@ test('a drawn signature and initials from a picture are kept for next time', asy
 		await launched.stop();
 	}
 	assert.equal(items(path).filter((i) => i.kind === 'signature').length, 2);
+});
+
+test('items are turned, copied and pasted, and the date written in the form picked', async () => {
+	const path = sample('fill-sign-turned.pdf', 2);
+	const { browser, stop } = await launch([path]);
+	try {
+		await waitForDocument(browser);
+		await openFillSign(browser);
+
+		// The date as ISO, picked from Add date's menu (which picks the tool too).
+		await (await browser.$('[data-fill-date-format]')).click();
+		await (await browser.$('[data-fill-date="iso"]')).click();
+		assert.equal(await (await browser.$('[data-fill-tool="date"]')).getAttribute('aria-pressed'), 'true');
+		await click(browser, await pagePoint(browser, 0, 100, 150));
+		await waitForKinds(browser, ['text'], 'the date was not written');
+
+		// Picked (Add date picks what it placed), turned a quarter clockwise from the bar.
+		await (await browser.$('[data-fill-tool="select"]')).click();
+		await click(browser, await pagePoint(browser, 0, 105, 150));
+		await (await browser.$('[data-fill-rotate]')).click();
+		await browser.waitUntil(async () => (await (await browser.$('[data-fill-item]')).getAttribute('data-fill-angle')) === '90', {
+			timeoutMsg: 'Rotate did not turn the date'
+		});
+		// The round handle is there to turn it further.
+		assert.ok(await (await browser.$('[data-fill-turn]')).isDisplayed(), 'the item picked has no rotate handle');
+
+		// Copied and pasted: a second one, turned too, a little lower and to the right. (Let go
+		// and picked again, so the keys go to the pages, not the bar's button: a click on text
+		// already picked would open it for typing.)
+		await click(browser, await pagePoint(browser, 0, 300, 250));
+		await browser.waitUntil(async () => !(await (await browser.$('[data-fill-item]')).getAttribute('class')).includes('fill-item-picked'), {
+			timeoutMsg: 'a click beside the date did not let it go'
+		});
+		const centre = await browser.execute(() => {
+			const r = document.querySelector('[data-fill-item]').getBoundingClientRect();
+			return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+		});
+		await click(browser, centre);
+		await browser.keys(['Control', 'c']);
+		await browser.keys(['Control', 'v']);
+		await waitForKinds(browser, ['text', 'text'], 'Paste did not add the copy');
+		const angles = await browser.execute(() => [...document.querySelectorAll('[data-fill-item]')].map((e) => e.dataset.fillAngle));
+		assert.deepEqual(angles, ['90', '90']);
+		await (await (await browser.$('[data-fill-sign-bar]')).$('button=Done')).click();
+		await save(browser);
+	} finally {
+		await stop();
+	}
+
+	const saved = items(path);
+	assert.equal(saved.length, 2);
+	for (const item of saved) {
+		assert.match(item.text ?? '', /^\d{4}-\d{2}-\d{2}$/, `the date is ISO: ${JSON.stringify(item)}`);
+		assert.ok(Math.abs(item.angle - 90) < 0.01, `the item is turned: ${JSON.stringify(item)}`);
+	}
+	const [a, b] = saved.map((i) => i.rect).sort((p, q) => p[0] - q[0]);
+	assert.ok(Math.abs(b[0] - a[0] - 12) < 0.5 && Math.abs(b[1] - a[1] - 12) < 0.5, `pasted 12 points lower and to the right: ${JSON.stringify(saved)}`);
 });

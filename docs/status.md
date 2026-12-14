@@ -63,7 +63,7 @@ CI builds the app and runs the tests on both without failing the job; nothing ha
 interactively there. In full: [platform-gaps.md](status/platform-gaps.md).
 
 - **Printing** through CUPS is built but not run.
-- **Fonts:** no index of installed fonts (ADR 0005); non-embedded CJK text has no glyphs.
+- **Fonts:** installed fonts are listed with `fc-list` on Linux and by reading the font folders on macOS (ADR 0046), not yet run there.
 - **Window:** the title bar, menu bar, sheets, the selection handed to the system, tabs between windows and full screen are not looked at there.
 - **Show in folder** and **touchpad pinch on Linux** are built, not tried; pinch on macOS is unhandled.
 - **Scrolling on Linux** is held to 60 fps by GTK 3 and WebKitGTK (reported upstream).
@@ -100,14 +100,13 @@ and 7 (Fill & Sign). In full:
 In full: [forms.md](status/forms.md).
 
 - **Arabic, Hebrew and Indic text** can't be filled in (no shaping yet).
-- **Fallback fonts on Linux and macOS** come from a list of well-known files.
 - **The field editor** types in Helvetica; a list box's clickable rows can be a border's width off.
 - **Scripts:** focus, blur and document save, print and close actions don't run; MuPDF has part of Acrobat's JavaScript API.
 - **Prepare form:** no button icons; fields don't move across pages; copied fields paste only into Lectrix.
 - **Formats and calculations:** masks are checked when sent, not per key; a sum of a group's name leaves the group out; no time picker.
 - **Form data and the flattened copy:** imports aren't checked by the form's scripts; a push button or rare annotation without an appearance isn't drawn into the copy; no progress for the copy.
 - **Finding fields:** not measured on real forms without fields nor against Acrobat's; scans wait for OCR; can add a stray field on maps or tables of words.
-- **Fill & Sign:** Acrobat's handling of Lectrix's items (a vector signature above all) not yet checked by a person; no `/fields` container, no turning or copying items, no fit-to-field shrinking; typed signatures need an installed handwriting font, which Linux and macOS can't offer until the font index covers them.
+- **Fill & Sign:** Acrobat's handling of Lectrix's items (a vector signature and turned items above all) not yet checked by a person; no `/fields` container; snapping only to horizontal lines; typed signatures need an installed handwriting font, which most Linux systems lack.
 - **Not yet checked by a person** in Acrobat (its Prepare Form, form data and flattened copies too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
 
 ## Planned translation

@@ -326,6 +326,10 @@ enum Command {
     FillSignItems {
         reply: Reply<(Vec<crate::fillsign::Item>, u64)>,
     },
+    CopyFillSign {
+        items: Vec<(usize, u32)>,
+        reply: Reply<crate::fillsign::Clip>,
+    },
     FormValues {
         reply: Reply<Vec<forms::data::FieldData>>,
     },
@@ -761,6 +765,11 @@ impl Session {
         self.call(|reply| Command::FillSignItems { reply })
     }
 
+    /// Fill & Sign items copied, for pasting into any document (`fillsign::copy_items`).
+    pub fn copy_fill_sign(&self, items: Vec<(usize, u32)>) -> Result<crate::fillsign::Clip> {
+        self.call(|reply| Command::CopyFillSign { items, reply })
+    }
+
     /// Every field's value, as form data exports them (section 6.15, `forms::data`).
     pub fn form_values(&self) -> Result<Vec<forms::data::FieldData>> {
         self.call(|reply| Command::FormValues { reply })
@@ -813,6 +822,19 @@ impl Session {
             out.extend(forms::find::find_fields(&list, page, &existing)?);
         }
         Ok((out, revision))
+    }
+
+    /// Fill & Sign (section 6.15): the lines to write on that page `page` draws, and the
+    /// revision they were read at. Looked at on the caller's thread, as [`Self::find_fields`].
+    pub fn writing_lines(&self, page: usize) -> Result<(Vec<forms::find::WritingLine>, u64)> {
+        let (list, revision) = self.call(|reply| Command::DisplayList {
+            page,
+            hidden: Vec::new(),
+            part: Part::PageOnly,
+            cache: false,
+            reply,
+        })?;
+        Ok((forms::find::writing_lines(&list)?, revision))
     }
 
     /// What each page asks of a presentation, its transition and display duration
@@ -1106,6 +1128,9 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::FillSignItems { reply } => {
                 let items = crate::fillsign::items(&actor.doc);
                 let _ = reply.send(items.map(|items| (items, actor.revision())));
+            }
+            Command::CopyFillSign { items, reply } => {
+                let _ = reply.send(crate::fillsign::copy_items(&actor.doc, &items));
             }
             Command::FormValues { reply } => {
                 let _ = reply.send(forms::data::read_values(&actor.doc));

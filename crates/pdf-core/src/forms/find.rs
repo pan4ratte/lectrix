@@ -72,6 +72,36 @@ pub fn find_fields(list: &DisplayList, page: usize, existing: &[[f64; 4]]) -> Re
     Ok(propose(page, &bounds, &ink, &text, existing))
 }
 
+/// A line to write on that a page draws, a run of underscores or a dot leader, from `x0`
+/// to `x1` at `y` (view space at zoom 1): where Fill & Sign puts text clicked on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WritingLine {
+    pub x0: f64,
+    pub x1: f64,
+    pub y: f64,
+}
+
+/// Every line to write on of a page, from its content's display list, whether or not
+/// [`find_fields`] makes a field of it.
+pub fn writing_lines(list: &DisplayList) -> Result<Vec<WritingLine>> {
+    let b = list.bounds();
+    let bounds = Rect::new(b.x0.into(), b.y0.into(), b.x1.into(), b.y1.into());
+    let ink = read_ink(list, &bounds)?;
+    let text = read_text(list)?;
+    let mut rules = text.rules;
+    if !ink.full {
+        rules.extend(merged_rules(&ink.h));
+    }
+    Ok(rules
+        .into_iter()
+        .map(|r| WritingLine {
+            x0: r.x0,
+            x1: r.x1,
+            y: r.y,
+        })
+        .collect())
+}
+
 // ----- What the page draws -----
 
 /// A horizontal (`pos` its y, `a..b` its x) or vertical line.

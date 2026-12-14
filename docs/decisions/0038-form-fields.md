@@ -66,7 +66,8 @@ MuPDF, PDFium and pdf.js:
   suite checks it) and in Acrobat (the manual checklist), in scripts MuPDF could not draw.
 - Arabic, Hebrew and Indic values can't be written yet (a known gap in
   [docs/status/forms.md](../status/forms.md)); on Linux and macOS the fallback fonts are a
-  list of well-known files until the font index covers those systems.
+  list of well-known files until the font index covers those systems (since ADR 0046, it
+  does; the files stay as a last resort).
 - Embedding a subset adds a few kilobytes per filled field that needs one.
 - The interop harness now has PDFium set up forms (`init_forms`), as Chrome and Edge do,
   and pdf.js read its standard fonts from a path, which it couldn't from a `file://` URL

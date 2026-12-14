@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::ipc::{
-    AnnotationSort, Appearance, CompareSettings, CompressSettings, ExportPreferences,
+    AnnotationSort, Appearance, CompareSettings, CompressSettings, DateFormat, ExportPreferences,
     ImagesPreferences, PageAdjustments, PaneLayout, PrintPreferences, QuickTool, ScrollMode,
     StartLayout, ToolbarDock, ToolbarPosition, ToolbarStyle, ToolbarVisibility, ViewState,
     WebLookup,
@@ -262,6 +262,9 @@ pub struct StoredSettings {
     /// ADR 0039).
     #[serde(default = "yes")]
     pub run_form_scripts: bool,
+    /// How Fill & Sign's Add date writes today's date.
+    #[serde(default)]
+    pub fill_sign_date_format: DateFormat,
     /// Whether a presentation plays the document's page transitions.
     #[serde(default = "yes")]
     pub presentation_transitions: bool,
@@ -359,6 +362,7 @@ impl Default for StoredSettings {
             link_previews: true,
             highlight_fields: true,
             run_form_scripts: true,
+            fill_sign_date_format: DateFormat::Short,
             presentation_transitions: true,
             presentation_timing: true,
             presenter_view: true,
@@ -975,6 +979,7 @@ mod tests {
             link_previews: false,
             highlight_fields: false,
             run_form_scripts: false,
+            fill_sign_date_format: DateFormat::Iso,
             presentation_transitions: false,
             presentation_timing: false,
             presenter_view: false,

@@ -6,7 +6,7 @@
 import { tools } from '#lib/features/annotations/state.svelte.ts';
 import { pageDefaults } from '#lib/features/viewer/adjustments.svelte.ts';
 import { normalizeAdjustments } from '#lib/features/viewer/adjustments.ts';
-import { setSettings, toAppError, type Settings } from '#lib/ipc/index.ts';
+import { setSettings, toAppError, type DateFormat, type Settings } from '#lib/ipc/index.ts';
 import { setShortcuts } from '#lib/shortcuts.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import { applyAppearance } from '#lib/theme.ts';
@@ -29,6 +29,18 @@ export async function toggleFieldHighlight() {
 	if (!s) return;
 	try {
 		applySettings(await setSettings(toInput({ ...toDraft(s), highlightFields: !s.highlightFields })));
+	} catch (e) {
+		app.showError(toAppError(e));
+	}
+}
+
+/** How Fill & Sign's Add date writes the date, chosen from its menu (section 6.15): stored as
+ * Settings' Forms > Date in Fill & Sign is. */
+export async function setFillSignDateFormat(format: DateFormat) {
+	const s = app.settings;
+	if (!s || s.fillSignDateFormat === format) return;
+	try {
+		applySettings(await setSettings(toInput({ ...toDraft(s), fillSignDateFormat: format })));
 	} catch (e) {
 		app.showError(toAppError(e));
 	}

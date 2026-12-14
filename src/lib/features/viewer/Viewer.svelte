@@ -2532,12 +2532,30 @@
 					{@const fill = tab.fillSign}
 					{@const picked = fill.selection.length}
 					{@const text = picked === 1 && fill.selection[0]!.kind === 'text' && fill.selection[0]!.text !== null ? fill.selection[0]! : null}
+					{@const turnable = fill.editable && fill.selection.some((i) => i.turnable)}
 					<!-- Fill & Sign (section 6.15): for the items picked. -->
 					<ContextMenu.Item class="menu-item" disabled={!text || !fill.editable} onSelect={() => text && fill.editText(text)}>
 						Edit text<span class="menu-shortcut">Enter</span>
 					</ContextMenu.Item>
+					<ContextMenu.Separator class="menu-separator" />
+					<ContextMenu.Item class="menu-item" disabled={!picked || !fill.editable} onSelect={() => void fill.cut()} data-fill-cut>
+						Cut<span class="menu-shortcut">Ctrl+X</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!picked} onSelect={() => void fill.copy()} data-fill-copy>
+						Copy<span class="menu-shortcut">{app.shortcut('copy')}</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!fill.editable} onSelect={() => void fill.paste(menuPage)} data-fill-paste>
+						Paste<span class="menu-shortcut">Ctrl+V</span>
+					</ContextMenu.Item>
 					<ContextMenu.Item class="menu-item" disabled={!picked || !fill.editable} onSelect={() => void fill.remove()}>
 						Delete<span class="menu-shortcut">Del</span>
+					</ContextMenu.Item>
+					<ContextMenu.Separator class="menu-separator" />
+					<ContextMenu.Item class="menu-item" disabled={!turnable} onSelect={() => void fill.rotateBy(90)} data-fill-rotate-cw>
+						Rotate 90° clockwise
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!turnable} onSelect={() => void fill.rotateBy(-90)}>
+						Rotate 90° counter-clockwise
 					</ContextMenu.Item>
 					<ContextMenu.Separator class="menu-separator" />
 					<ContextMenu.Item class="menu-item" disabled={!fill.items.length} onSelect={() => fill.selectAll()}>

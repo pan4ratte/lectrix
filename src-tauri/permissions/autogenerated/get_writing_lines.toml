@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-writing-lines"
+description = "Enables the get_writing_lines command without any pre-configured scope."
+commands.allow = ["get_writing_lines"]
+
+[[permission]]
+identifier = "deny-get-writing-lines"
+description = "Denies the get_writing_lines command without any pre-configured scope."
+commands.deny = ["get_writing_lines"]

@@ -219,7 +219,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					undo,
 					redo,
 					separator,
-					command('copy', 'Copy', !!tab && copiesSelection(tab)),
+					command('copy', 'Copy', !!tab && (copiesSelection(tab) || !!tab.fillSign?.selection.length)),
 					command('copyPageImage', 'Copy page as image', copiesPage),
 					command('find', 'Find…', reading),
 					separator,

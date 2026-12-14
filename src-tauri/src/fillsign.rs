@@ -84,6 +84,18 @@ pub struct FillSignItem {
     pub char_spacing: f32,
     /// It stands upright on the page as shown.
     pub upright: bool,
+    /// How far it is turned on the page as shown, in degrees clockwise, in (-180, 180].
+    pub angle: f32,
+    /// Its box before it was turned, round the same centre (`rect` when not turned).
+    pub frame: [f32; 4],
+    /// It can be turned, and resized in its own frame (not slanted or mirrored).
+    pub turnable: bool,
+    /// It was put on a field found on the page.
+    pub detected: bool,
+}
+
+fn rect4(r: Rect) -> [f32; 4] {
+    [r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32]
 }
 
 impl From<core::Item> for FillSignItem {
@@ -92,17 +104,16 @@ impl From<core::Item> for FillSignItem {
             page: u32::try_from(i.page).unwrap_or(u32::MAX),
             id: i.id,
             kind: i.kind.into(),
-            rect: [
-                i.rect.x0 as f32,
-                i.rect.y0 as f32,
-                i.rect.x1 as f32,
-                i.rect.y1 as f32,
-            ],
+            rect: rect4(i.rect),
             text: i.text,
             size: i.size as f32,
             color: hex(i.color),
             char_spacing: i.char_spacing as f32,
             upright: i.upright,
+            angle: i.angle as f32,
+            frame: rect4(i.frame),
+            turnable: i.turnable,
+            detected: i.detected,
         }
     }
 }
@@ -159,6 +170,13 @@ impl SignatureInkInput {
     }
 }
 
+pub fn nothing_to_paste() -> AppError {
+    AppError::new(
+        "There are no Fill & Sign items on the clipboard.",
+        Some("Copy text, marks or a signature in Fill & Sign first."),
+    )
+}
+
 fn bad_picture() -> AppError {
     AppError::new(
         "The signature's picture couldn't be read.",
@@ -207,6 +225,41 @@ pub struct FillSignRect {
     pub rect: [f64; 4],
 }
 
+/// An item and the angle it is turned to, in degrees clockwise.
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FillSignAngle {
+    pub page: u32,
+    pub id: u32,
+    pub angle: f64,
+}
+
+/// Items on the clipboard (`paste_fill_sign_items`), to paste with `FillSignEditInput::Paste`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FillSignClip {
+    /// The document and page they were copied from (the document's id in this Lectrix;
+    /// another Lectrix's may be the same number).
+    pub doc: u32,
+    pub page: u32,
+    /// Where each was, in page points of that page.
+    pub rects: Vec<[f32; 4]>,
+    /// The items themselves: a small PDF, in base64.
+    pub data: String,
+}
+
+/// The lines to write on of a page (`get_writing_lines`), `[x0, x1, y]` in page points.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WritingLines {
+    #[ts(type = "number")]
+    pub revision: u64,
+    pub lines: Vec<[f32; 3]>,
+}
+
 /// A change of Fill & Sign items, one undo step.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -217,16 +270,29 @@ pub enum FillSignEditInput {
         /// Initials rather than a signature (the step's name).
         initials: bool,
     },
-    /// A text item's text; empty deletes it.
+    /// A text item's text, and its font size if that changes too; empty deletes it.
     SetText {
         page: u32,
         id: u32,
         text: String,
+        size: Option<f64>,
     },
     /// Items moved (`resize` false) or one resized.
     SetRects {
         rects: Vec<FillSignRect>,
         resize: bool,
+    },
+    /// Items turned round their centres to these angles.
+    Rotate {
+        items: Vec<FillSignAngle>,
+    },
+    /// The clipboard's items (`FillSignClip::data`) on `page`, moved by (`dx`, `dy`) page
+    /// points from where they were.
+    Paste {
+        page: u32,
+        data: String,
+        dx: f64,
+        dy: f64,
     },
     /// Items' size (a signature's: its height) or colour.
     SetStyle {
@@ -264,10 +330,16 @@ impl FillSignEditInput {
                 },
                 initials,
             },
-            FillSignEditInput::SetText { page, id, text } => core::FillSignEdit::SetText {
+            FillSignEditInput::SetText {
+                page,
+                id,
+                text,
+                size,
+            } => core::FillSignEdit::SetText {
                 page: page as usize,
                 id,
                 text,
+                size,
             },
             FillSignEditInput::SetRects { rects, resize } => core::FillSignEdit::SetRects {
                 rects: rects
@@ -275,6 +347,18 @@ impl FillSignEditInput {
                     .map(|r| (r.page as usize, r.id, rect(r.rect)))
                     .collect(),
                 resize,
+            },
+            FillSignEditInput::Rotate { items } => core::FillSignEdit::Rotate {
+                items: items
+                    .into_iter()
+                    .map(|r| (r.page as usize, r.id, r.angle))
+                    .collect(),
+            },
+            FillSignEditInput::Paste { page, data, dx, dy } => core::FillSignEdit::Paste {
+                page: page as usize,
+                clip: base64_decode(&data).ok_or_else(nothing_to_paste)?,
+                dx,
+                dy,
             },
             FillSignEditInput::SetStyle { items, size, color } => core::FillSignEdit::SetStyle {
                 items: refs(items),

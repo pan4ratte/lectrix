@@ -675,11 +675,39 @@ input[type='color'],
 	outline-offset: 2px;
 	resize: none;
 	white-space: pre;
+	/* Spaced as Rust writes the text: no kerning or ligatures, which the page has none of. */
+	font-kerning: none;
+	font-variant-ligatures: none;
+	font-feature-settings:
+		'kern' 0,
+		'liga' 0,
+		'clig' 0;
+	/* Turned with its item, round the corner its first line starts from. */
+	transform-origin: 0 0;
 }
 .fill-ghost {
 	position: absolute;
 	opacity: 0.7;
 	pointer-events: none;
+}
+/* The handle that turns the item picked: a round knob on a short stem above its top edge,
+   turned with it. */
+.fill-rotate-handle {
+	position: absolute;
+	width: 10px;
+	height: 10px;
+	margin: -5px 0 0 -5px;
+	border: 1.5px solid var(--lectrix-accent);
+	border-radius: 50%;
+	background: var(--lectrix-surface-raised);
+	cursor: grab;
+}
+.fill-rotate-stem {
+	position: absolute;
+	width: 0;
+	border-left: 1px solid var(--lectrix-accent);
+	pointer-events: none;
+	transform-origin: 0 100%;
 }
 
 /* The signature dialog: the typed name in each handwriting font, one row each, the one

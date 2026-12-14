@@ -211,9 +211,11 @@ formats and calculations ADR 0041, finding fields ADR 0042, form data and the fl
     they are Acrobat's. Text in Helvetica or Courier (WinAnsi) where they have it, else an
     installed font embedded as a subset (rule 2's fallback), each line in `/P BMC`; no
     `/AssetID` or `/FieldOwner` on a signature. A container's `/BBox` is the union of what
-    it draws, plus a point, after every change. A move or a scale changes only an item's
-    `/Matrix`; a change of its text, size or colour draws it anew in the same object, its
-    other keys kept; a delete takes its `Do` out of its container. Acrobat's own items,
+    it draws, plus a point, after every change. A move, a scale or a turn changes only an
+    item's `/Matrix`; a change of its text, size or colour draws it anew in the same
+    object, turned as it was, its other keys kept; a delete takes its `Do` out of its
+    container. A pasted item is a copy of the item's XObject and all it uses, placed by its
+    `/Matrix` and added to `/excludedFields`. Acrobat's own items,
     `/fields` and its optional content included, are read and changed alike, never
     rewritten whole. The catalog gets `/ADBE_FillSignInfo << /Version 100 >>`. Placing and
     changing items needs permission bit 6.

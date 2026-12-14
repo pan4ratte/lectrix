@@ -620,6 +620,21 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       forbids changes: the bar says so, with Unlock (**Debug > Notifications > Fill & Sign
       not allowed** and **Characters Fill & Sign can’t write** show the notices). On a page
       turned with `/Rotate`, text and signatures stand upright as the page is shown.
+- [ ] Fill & Sign, turning, copying and fitting: on a scanned or printed form with
+      underlined blanks but no fields (and on `flat.pdf`), click just above a line with
+      Add text: the text sits on the line, starting where you clicked. In a found field,
+      type past its width: the text gets smaller down to 6 pt, then runs on. Pick each
+      date form from the date tool's menu and place it; **Settings > Viewing > Forms > Date
+      in Fill & Sign** shows the last one picked, and a restart keeps it. Turn a text, a
+      check mark and a signature by the round handle above them (Shift steps by 15°) and
+      by **Rotate 90°** in the bar and the context menu; move, resize and retype a turned
+      text, and undo each step. Select several items, Ctrl+C and Ctrl+V: the copies land
+      a little lower right; paste into another document and onto a page with `/Rotate 90`;
+      Ctrl+X removes them. Save; in Acrobat the turned items show turned, and its Fill &
+      Sign moves and deletes them (note whether it can resize or retype them). On Linux and
+      macOS, with a handwriting font installed (Purisa, URW Chancery L; Apple Chancery on
+      macOS), **Add signature… > Type** offers it, and a PDF using a non-embedded font such
+      as Arial or a CJK font shows it in an installed font.
 
 ## Full screen
 

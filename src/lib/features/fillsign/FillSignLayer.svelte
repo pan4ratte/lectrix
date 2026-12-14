@@ -6,27 +6,38 @@
 	// and initials follow the pointer until placed. A click on an item picks it (Ctrl or
 	// Shift adds it), a drag moves the items picked, a picked item's handles resize it, a
 	// double-click on text types in it, and a drag beside the items with Select frames those
-	// to pick. The page's own form fields stay above the pages' clicks, to be filled in.
+	// to pick, and the round handle above an item picked alone turns it. Text clicked on a
+	// line the page draws stands on it, and text on a line or a found field gets smaller as
+	// it is typed rather than run past its end. The page's own form fields stay above the
+	// pages' clicks, to be filled in.
 	import { untrack } from 'svelte';
 
 	import { unturnPoint } from '#lib/features/annotations/geometry.ts';
 	import type { Rotation } from '#lib/features/viewer/layout.ts';
 	import type { FillSignItem } from '#lib/ipc/index.ts';
+	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 	import {
 		ASCENT,
 		DEFAULTS,
 		MIN_DRAG,
+		centreOf,
 		clampBox,
 		clickText,
+		fitSize,
+		handleAngle,
 		itemKey,
 		kindLabel,
+		lineSnapAt,
 		markBox,
+		moveFrame,
 		scaledBox,
 		shapeBox,
 		snapAt,
 		todayText,
+		turnPoint,
+		turnedBox,
 		type Box,
 		type FillTool
 	} from './fillsign.ts';
@@ -73,7 +84,11 @@
 		| { kind: 'place'; start: [number, number]; at: [number, number] }
 		| { kind: 'marquee'; start: [number, number]; box: Box | null; add: boolean; before: string[] }
 		| { kind: 'move'; start: [number, number]; client: [number, number]; moved: boolean; item: FillSignItem; from: { item: FillSignItem; box: Box }[] }
-		| { kind: 'resize'; item: FillSignItem; box: Box; handle: Handle; start: [number, number] };
+		| { kind: 'resize'; item: FillSignItem; box: Box; angle: number; handle: Handle; start: [number, number] }
+		| { kind: 'turn'; item: FillSignItem; centre: [number, number]; angle: number };
+
+	/** How far above an item's top edge its rotate handle stands, in CSS pixels. */
+	const TURN_REACH = 22;
 
 	let gesture = $state<Gesture | null>(null);
 	/** The last click on an item, for a double-click. */
@@ -141,7 +156,12 @@
 
 	function onHandleDown(event: PointerEvent, item: FillSignItem, handle: Handle) {
 		if (event.button !== 0 || !fill.editable) return;
-		begin(event, { kind: 'resize', item, box: fill.boxOf(item), handle, start: pointAt(event) });
+		begin(event, { kind: 'resize', item, box: fill.boxOf(item), angle: fill.angleOf(item), handle, start: pointAt(event) });
+	}
+
+	function onTurnDown(event: PointerEvent, item: FillSignItem) {
+		if (event.button !== 0 || !fill.editable) return;
+		begin(event, { kind: 'turn', item, centre: centreOf(fill.boxOf(item)), angle: fill.angleOf(item) });
 	}
 
 	function onMove(event: PointerEvent) {
@@ -157,7 +177,7 @@
 				const [x0, y0] = g.start;
 				const box: Box = [Math.min(x0, x), Math.min(y0, y), Math.max(x0, x), Math.max(y0, y)];
 				gesture = { ...g, box };
-				const hit = items.filter((i) => intersects(fill.boxOf(i), box)).map(itemKey);
+				const hit = items.filter((i) => intersects(turnedBox(fill.boxOf(i), fill.angleOf(i)), box)).map(itemKey);
 				fill.select(g.add ? [...g.before, ...hit] : hit);
 				break;
 			}
@@ -170,12 +190,18 @@
 					if (Math.abs(dx) > Math.abs(dy)) dy = 0;
 					else dx = 0;
 				}
-				dragged = new Map(g.from.map(({ item, box }) => [itemKey(item), clampBox([box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy], width, height)]));
+				dragged = new Map(g.from.map(({ item, box }) => [itemKey(item), moveFrame(box, fill.angleOf(item), dx, dy, width, height)]));
 				break;
 			}
 			case 'resize':
-				dragged = new Map([[itemKey(g.item), resized(g.item, g.box, g.handle, x, y, x - g.start[0], y - g.start[1])]]);
+				dragged = new Map([[itemKey(g.item), resizedFrame(g, x, y)]]);
 				break;
+			case 'turn': {
+				const angle = handleAngle(g.centre[0], g.centre[1], x, y, event.shiftKey);
+				gesture = { ...g, angle };
+				turned = angle;
+				break;
+			}
 		}
 	}
 
@@ -184,12 +210,19 @@
 		if (!g) return;
 		gesture = null;
 		layer?.releasePointerCapture(event.pointerId);
+		// Two clicks on an item make a double-click only with nothing else between them.
+		if (g.kind !== 'move' || g.moved) lastClick = null;
 		switch (g.kind) {
 			case 'place':
 				void place(fill.tool, g.start, g.at);
 				break;
 			case 'marquee':
 				break;
+			case 'turn': {
+				turned = null;
+				void fill.rotate([{ item: g.item, angle: g.angle }]);
+				break;
+			}
 			case 'move':
 			case 'resize': {
 				if (g.kind === 'move' && !g.moved) {
@@ -219,6 +252,7 @@
 	function onCancel() {
 		gesture = null;
 		dragged = null;
+		turned = null;
 	}
 
 	function onLeave() {
@@ -238,30 +272,51 @@
 		return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 	}
 
-	/** `b` with handle `h` dragged to (x, y), or by (dx, dy): text, marks and signatures keep
-	 * their shape; a line only gets longer or shorter. */
-	function resized(item: FillSignItem, b: Box, h: Handle, x: number, y: number, dx: number, dy: number): Box {
+	/** `b` with handle `h` dragged to (x, y), or by (dx, dy), in the item's own frame (not
+	 * turned): text, marks and signatures keep their shape; a line only gets longer or
+	 * shorter. Kept on the page when the item isn't turned. */
+	function resized(item: FillSignItem, b: Box, h: Handle, x: number, y: number, dx: number, dy: number, kept: boolean): Box {
+		const [w, ht] = kept ? [width, height] : [Infinity, Infinity];
+		const lo = kept ? 0 : -Infinity;
 		if (item.kind !== 'line' && item.kind !== 'oval' && (h === 'nw' || h === 'ne' || h === 'se' || h === 'sw')) {
 			const s = scaledBox(b, h, x, y, MIN_SIZE);
-			return s[0] < 0 || s[1] < 0 || s[2] > width || s[3] > height ? b : s;
+			return s[0] < lo || s[1] < lo || s[2] > w || s[3] > ht ? b : s;
 		}
 		let [x0, y0, x1, y1] = b;
-		if (h.includes('w')) x0 = Math.max(0, Math.min(x1 - MIN_SIZE, x0 + dx));
-		if (h.includes('e')) x1 = Math.min(width, Math.max(x0 + MIN_SIZE, x1 + dx));
-		if (h.includes('n')) y0 = Math.max(0, Math.min(y1 - MIN_SIZE, y0 + dy));
-		if (h.includes('s')) y1 = Math.min(height, Math.max(y0 + MIN_SIZE, y1 + dy));
+		if (h.includes('w')) x0 = Math.max(lo, Math.min(x1 - MIN_SIZE, x0 + dx));
+		if (h.includes('e')) x1 = Math.min(w, Math.max(x0 + MIN_SIZE, x1 + dx));
+		if (h.includes('n')) y0 = Math.max(lo, Math.min(y1 - MIN_SIZE, y0 + dy));
+		if (h.includes('s')) y1 = Math.min(ht, Math.max(y0 + MIN_SIZE, y1 + dy));
 		return [x0, y0, x1, y1];
 	}
 
-	function handleAt(b: Box, h: Handle): [number, number] {
-		const x = h.includes('w') ? b[0] : h.includes('e') ? b[2] : (b[0] + b[2]) / 2;
-		const y = h.includes('n') ? b[1] : h.includes('s') ? b[3] : (b[1] + b[3]) / 2;
-		return [x, y];
+	/** The frame a resize gives its item, the pointer at (x, y): worked out in the item's own
+	 * frame, then turned back, so the corner or side opposite the handle stays put. */
+	function resizedFrame(g: Extract<Gesture, { kind: 'resize' }>, x: number, y: number): Box {
+		if (!g.angle) return resized(g.item, g.box, g.handle, x, y, x - g.start[0], y - g.start[1], true);
+		const [cx, cy] = centreOf(g.box);
+		const [lx, ly] = turnPoint(x, y, cx, cy, -g.angle);
+		const [sx, sy] = turnPoint(g.start[0], g.start[1], cx, cy, -g.angle);
+		const local = resized(g.item, g.box, g.handle, lx, ly, lx - sx, ly - sy, false);
+		const [lcx, lcy] = centreOf(local);
+		const [ncx, ncy] = turnPoint(lcx, lcy, cx, cy, g.angle);
+		const hw = (local[2] - local[0]) / 2;
+		const hh = (local[3] - local[1]) / 2;
+		return [ncx - hw, ncy - hh, ncx + hw, ncy + hh];
 	}
 
-	function handleCursor(h: Handle): string {
+	/** Where handle `h` of frame `b` turned by `angle` is. */
+	function handleAt(b: Box, h: Handle, angle: number): [number, number] {
+		const x = h.includes('w') ? b[0] : h.includes('e') ? b[2] : (b[0] + b[2]) / 2;
+		const y = h.includes('n') ? b[1] : h.includes('s') ? b[3] : (b[1] + b[3]) / 2;
+		const [cx, cy] = centreOf(b);
+		return turnPoint(x, y, cx, cy, angle);
+	}
+
+	function handleCursor(h: Handle, angle: number): string {
 		const order: Handle[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
-		const turned = order[(order.indexOf(h) + rotation / 45) % 8]!;
+		const steps = Math.round((rotation + angle) / 45);
+		const turned = order[(((order.indexOf(h) + steps) % 8) + 8) % 8]!;
 		return turned === 'n' || turned === 's'
 			? 'ns-resize'
 			: turned === 'e' || turned === 'w'
@@ -295,19 +350,21 @@
 			await fill.add({ ...base, kind: 'signature', rect: box, size: h, ink: made }, tool === 'initials');
 			return;
 		}
-		const snap = snapAt(await fill.fieldsOn(index), x, y, tool, size);
+		const [fields, lines] = await Promise.all([fill.fieldsOn(index), tool === 'text' || tool === 'date' ? fill.linesOn(index) : []]);
+		const snap = snapAt(fields, x, y, tool, size) ?? (tool === 'text' || tool === 'date' ? lineSnapAt(lines, x, y, size) : null);
 		if (tool === 'text' || tool === 'date') {
 			if (snap?.kind === 'mark' && tool === 'text') {
 				await fill.add({ ...base, kind: 'check', rect: snap.box, size: snap.side, detected: true });
 				return;
 			}
-			const at = snap?.kind === 'text' ? snap : { ...clickText(x, y, size), size, charSpacing: 0 };
-			const detected = snap?.kind === 'text';
+			const at = snap?.kind === 'text' ? snap : { ...clickText(x, y, size), size, charSpacing: 0, room: null, detected: false };
 			if (tool === 'date') {
-				await fill.add({ ...base, kind: 'text', rect: [at.x, at.y, at.x, at.y], size: at.size, charSpacing: at.charSpacing, detected, text: todayText() });
+				const text = todayText(new Date(), app.settings?.fillSignDateFormat ?? 'short');
+				const s = at.charSpacing > 0 ? at.size : fitSize(at.size, widthAt1(text, false), at.room);
+				await fill.add({ ...base, kind: 'text', rect: [at.x, at.y, at.x, at.y], size: s, charSpacing: at.charSpacing, detected: at.detected, text });
 				return;
 			}
-			fill.type({ key: null, page: index, x: at.x, y: at.y, size: at.size, charSpacing: at.charSpacing, detected, text: '' });
+			fill.type({ key: null, page: index, x: at.x, y: at.y, size: at.size, room: at.charSpacing > 0 ? null : at.room, charSpacing: at.charSpacing, detected: at.detected, text: '' });
 			return;
 		}
 		// A check mark, a cross or a dot: in the box found there, or centred on the click.
@@ -330,9 +387,17 @@
 			ctx ??= document.createElement('canvas').getContext('2d');
 			if (!ctx) return text.length * 50;
 			ctx.font = font;
+			// As Rust writes it: without kerning.
+			ctx.fontKerning = 'none';
 			return ctx.measureText(text).width;
 		};
 	})();
+
+	/** How wide the widest line of `text` is at 1 point, in the font it is written in. */
+	function widthAt1(text: string, comb: boolean): number {
+		const font = `100px ${comb ? MONO : SANS}`;
+		return Math.max(...text.split('\n').map((l) => measure(l, font) / 100));
+	}
 
 	/** The editor's size in page points: its widest line (and room for the caret), and its
 	 * lines. */
@@ -343,6 +408,15 @@
 		const font = `100px ${comb ? MONO : SANS}`;
 		const widest = Math.max(...lines.map((l) => (measure(l, font) / 100) * editing.size + l.length * editing.charSpacing));
 		return { w: widest + editing.size * 1.2, h: lines.length * editing.size };
+	});
+
+	// Text typed on a line or a field: as large as it was placed, smaller while it would run
+	// past the line's end.
+	$effect(() => {
+		const e = editing;
+		if (!e || e.room === null || e.charSpacing > 0) return;
+		const size = fitSize(e.base, widthAt1(e.text, false), e.room);
+		if (Math.abs(size - e.size) > 0.01) untrack(() => (e.size = size));
 	});
 
 	/** The item being typed in: focused once, its text all there to change. */
@@ -368,6 +442,13 @@
 	$effect(() => {
 		if (!signing) untrack(() => (hover = null));
 	});
+
+	/** The angle the item being turned is shown at, while its handle is dragged. */
+	let turned = $state<number | null>(null);
+
+	function angleOf(item: FillSignItem): number {
+		return gesture?.kind === 'turn' && gesture.item.id === item.id && turned !== null ? turned : fill.angleOf(item);
+	}
 </script>
 
 <svelte:window onkeydowncapture={onKey} />
@@ -392,6 +473,7 @@
 <div class="pointer-events-none absolute inset-0 z-[2]" data-fill-sign>
 	{#each items as item (itemKey(item))}
 		{@const b = boxOf(item)}
+		{@const a = angleOf(item)}
 		{@const picked = fill.isSelected(item)}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
@@ -402,7 +484,9 @@
 			style:top="{b[1] * k}px"
 			style:width="{(b[2] - b[0]) * k}px"
 			style:height="{(b[3] - b[1]) * k}px"
+			style:transform={a ? `rotate(${a}deg)` : undefined}
 			data-fill-item="{index}:{item.id}"
+			data-fill-angle={a || undefined}
 			data-fill-kind={item.kind}
 			onpointerdown={(event) => onItemDown(event, item)}
 			onpointermove={onMove}
@@ -418,14 +502,39 @@
 
 	{#if alone && fill.editable && !editing}
 		{@const b = boxOf(alone)}
+		{@const a = angleOf(alone)}
+		{#if alone.turnable}
+			{@const [cx, cy] = centreOf(b)}
+			{@const knob = turnPoint(cx, b[1] - TURN_REACH / k, cx, cy, a)}
+			<div
+				class="fill-rotate-stem"
+				style:left="{cx * k}px"
+				style:top="{b[1] * k - TURN_REACH}px"
+				style:height="{TURN_REACH}px"
+				style:transform-origin="0 {TURN_REACH + ((b[3] - b[1]) / 2) * k}px"
+				style:transform={a ? `rotate(${a}deg)` : undefined}
+			></div>
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="fill-rotate-handle pointer-events-auto"
+				style:left="{knob[0] * k}px"
+				style:top="{knob[1] * k}px"
+				data-fill-turn
+				data-tip="Drag to turn (Shift: by 15°)"
+				onpointerdown={(event) => onTurnDown(event, alone)}
+				onpointermove={onMove}
+				onpointerup={onUp}
+				onpointercancel={onCancel}
+			></div>
+		{/if}
 		{#each handlesOf(alone) as h (h)}
-			{@const at = handleAt(b, h)}
+			{@const at = handleAt(b, h, a)}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="design-handle pointer-events-auto"
 				style:left="{at[0] * k}px"
 				style:top="{at[1] * k}px"
-				style:cursor={handleCursor(h)}
+				style:cursor={handleCursor(h, a)}
 				data-fill-handle={h}
 				onpointerdown={(event) => onHandleDown(event, alone, h)}
 				onpointermove={onMove}
@@ -476,7 +585,8 @@
 		<textarea
 			class="fill-editor pointer-events-auto"
 			style:left="{editing.x * k}px"
-			style:top="{(editing.y + lead) * k}px"
+			style:top="{editing.y * k}px"
+			style:transform="{editing.angle ? `rotate(${editing.angle}deg) ` : ''}translateY({lead * k}px)"
 			style:width="{editorSize.w * k}px"
 			style:height="{editorSize.h * k}px"
 			style:font-family={comb ? MONO : SANS}

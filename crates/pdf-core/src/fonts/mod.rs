@@ -13,6 +13,7 @@
 
 pub mod fallback;
 pub mod index;
+pub mod scan;
 pub mod sfnt;
 
 use std::collections::HashMap;
@@ -358,6 +359,27 @@ mod tests {
                 .cjk(CjkFontOrdering::AdobeJapan, false)
                 .is_some()
         );
+    }
+
+    /// Linux's fonts, from fontconfig (ADR 0046): CI's runners have DejaVu.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn installed_linux_fonts_are_found() {
+        let index = installed_fonts();
+        assert!(!index.is_empty(), "no installed fonts found");
+        let face = index.best_match("DejaVu Sans", true, false).unwrap();
+        assert_eq!(face.weight, 700, "{face:?}");
+        assert!(index.by_postscript("DejaVuSans").is_some());
+    }
+
+    /// macOS's fonts, read from its font folders (ADR 0046).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn installed_macos_fonts_are_found() {
+        let index = installed_fonts();
+        assert!(index.len() > 50, "only {} faces", index.len());
+        assert!(index.best_match("Helvetica", false, false).is_some());
+        assert!(index.lookup("Times New Roman", true, false).is_some());
     }
 
     #[test]
