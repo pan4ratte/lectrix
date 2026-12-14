@@ -600,6 +600,26 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       unchanged (no unsaved changes). Open the copy in Acrobat, Edge, Firefox and Foxit:
       it looks the same, nothing can be filled in, and Acrobat closes it without asking to
       save. A document without fields or annotations says it has nothing to flatten.
+- [ ] Fill & Sign: `pdf-cli forms gen-flat flat.pdf`, then **Document > Fill & Sign** (and
+      the start screen's **Fill & Sign** card): the bar shows with Add text picked. Click on
+      a labelled line and type two lines; click the date tool on another line; click a
+      checkbox's square with Check mark, and a box-per-letter row with Add text and type
+      letters (one to a box); put a cross, a dot, a line dragged and an oval anywhere.
+      Change the colour and size of one, move it with the mouse and the arrow keys, resize
+      it by a corner, double-click text to change it, delete one and undo. **Sign > Add
+      signature…**: type a name (each installed handwriting font shows it), draw one, and
+      take one from a phone photo of a signature on paper (its paper goes transparent);
+      place each, and initials too. With Keep for next time ticked they are there after a
+      restart; Remove forgets them. Save; open in Acrobat: everything shows where it was,
+      and Acrobat's **Fill & Sign** can move, resize, edit and delete Lectrix's text, marks
+      and signatures as its own (note any it can't, a drawn signature above all), and
+      closes the file without asking to save. Edge, Firefox and Foxit show and print it
+      all. Then the other way: fill and sign a file in Acrobat's Fill & Sign, open it in
+      Lectrix's: every item is listed (its count in the bar) and can be moved, retyped,
+      recoloured and deleted, and Acrobat still opens it fine. A document whose security
+      forbids changes: the bar says so, with Unlock (**Debug > Notifications > Fill & Sign
+      not allowed** and **Characters Fill & Sign can’t write** show the notices). On a page
+      turned with `/Rotate`, text and signatures stand upright as the page is shown.
 
 ## Full screen
 

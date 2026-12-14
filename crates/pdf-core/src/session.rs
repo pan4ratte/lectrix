@@ -323,6 +323,9 @@ enum Command {
     FormDesign {
         reply: Reply<(forms::design::FormDesign, u64)>,
     },
+    FillSignItems {
+        reply: Reply<(Vec<crate::fillsign::Item>, u64)>,
+    },
     FormValues {
         reply: Reply<Vec<forms::data::FieldData>>,
     },
@@ -752,6 +755,12 @@ impl Session {
         self.call(|reply| Command::FormDesign { reply })
     }
 
+    /// The Fill & Sign items of every page, Lectrix's and Acrobat's (`fillsign`), and the
+    /// revision they were read at.
+    pub fn fill_sign_items(&self) -> Result<(Vec<crate::fillsign::Item>, u64)> {
+        self.call(|reply| Command::FillSignItems { reply })
+    }
+
     /// Every field's value, as form data exports them (section 6.15, `forms::data`).
     pub fn form_values(&self) -> Result<Vec<forms::data::FieldData>> {
         self.call(|reply| Command::FormValues { reply })
@@ -1093,6 +1102,10 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::FormDesign { reply } => {
                 let design = forms::design::form_design(&actor.doc);
                 let _ = reply.send(design.map(|d| (d, actor.revision())));
+            }
+            Command::FillSignItems { reply } => {
+                let items = crate::fillsign::items(&actor.doc);
+                let _ = reply.send(items.map(|items| (items, actor.revision())));
             }
             Command::FormValues { reply } => {
                 let _ = reply.send(forms::data::read_values(&actor.doc));

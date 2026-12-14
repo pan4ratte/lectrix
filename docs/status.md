@@ -89,10 +89,10 @@ for scans comes next. In full: [planned-tools.md](status/planned-tools.md).
 ## Planned forms
 
 Filling in forms and creating and editing their fields, with JavaScript, hybrid XFA, form
-data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. Jobs
-1 (filling in), 2 (JavaScript), 3 (Prepare form), 4 (formats, validation and
-calculations), 5 (finding fields automatically) and 6 (form data and the flattened copy)
-are built; job 7 (Fill & Sign) comes next. In full:
+data, a flattened copy and Fill & Sign, in seven jobs; dynamic XFA gets a banner only. All
+seven are built: 1 (filling in), 2 (JavaScript), 3 (Prepare form), 4 (formats, validation
+and calculations), 5 (finding fields automatically), 6 (form data and the flattened copy)
+and 7 (Fill & Sign). In full:
 [planned-forms.md](status/planned-forms.md).
 
 ## Forms
@@ -107,6 +107,7 @@ In full: [forms.md](status/forms.md).
 - **Formats and calculations:** masks are checked when sent, not per key; a sum of a group's name leaves the group out; no time picker.
 - **Form data and the flattened copy:** imports aren't checked by the form's scripts; a push button or rare annotation without an appearance isn't drawn into the copy; no progress for the copy.
 - **Finding fields:** not measured on real forms without fields nor against Acrobat's; scans wait for OCR; can add a stray field on maps or tables of words.
+- **Fill & Sign:** Acrobat's handling of Lectrix's items (a vector signature above all) not yet checked by a person; no `/fields` container, no turning or copying items, no fit-to-field shrinking; typed signatures need an installed handwriting font, which Linux and macOS can't offer until the font index covers them.
 - **Not yet checked by a person** in Acrobat (its Prepare Form, form data and flattened copies too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
 
 ## Planned translation

@@ -328,6 +328,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 			command('organizePages', tab?.organize ? 'Finish organizing pages' : 'Organize pages', hasDoc),
 			command('insertPages', 'Insert pages from file…', hasDoc && !!tab?.flags.canAssemble),
 			command('prepareForm', tab?.prepare ? 'Finish preparing form' : 'Prepare form', hasDoc),
+			command('fillSign', tab?.fillSign ? 'Finish Fill & Sign' : 'Fill & Sign', hasDoc),
 			separator,
 			command('addBookmark', 'Add bookmark', reading && !!tab?.canEditBookmarks),
 			separator,

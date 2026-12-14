@@ -1656,6 +1656,10 @@ pub enum OperationInput {
     ImportFormData {
         values: Vec<crate::forms::FormDataField>,
     },
+    /// Place, change or delete Fill & Sign items (section 6.15, ADR 0045).
+    FillSign {
+        edit: crate::fillsign::FillSignEditInput,
+    },
 }
 
 impl OperationInput {
@@ -1786,6 +1790,9 @@ impl OperationInput {
             },
             OperationInput::ImportFormData { values } => Op::ImportFormData {
                 values: values.into_iter().map(Into::into).collect(),
+            },
+            OperationInput::FillSign { edit } => Op::FillSign {
+                edit: edit.into_core()?,
             },
             OperationInput::UpdateAnnotation { page, id, edit } => Op::UpdateAnnotation {
                 page: page as usize,
@@ -2721,6 +2728,12 @@ impl From<pdf_core::Error> for AppError {
                 format!("Lectrix can’t write these characters into the form field: {chars}"),
                 Some(
                     "Form fields can’t hold Arabic, Hebrew or Indic text in Lectrix yet. For other characters, install a font that has them and try again.",
+                ),
+            ),
+            E::UnwritableItemText(chars) => AppError::new(
+                format!("Lectrix can’t write these characters on the page: {chars}"),
+                Some(
+                    "Lectrix can’t write Arabic, Hebrew or Indic text yet. For other characters, install a font that has them and try again.",
                 ),
             ),
             // The script's own alert has said why; the field goes back to its value.

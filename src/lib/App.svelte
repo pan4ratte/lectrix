@@ -53,6 +53,9 @@
 	import { dispatchPinch } from '#lib/features/viewer/pinch.ts';
 	import { insertDropped, leaveOrganize } from '#lib/features/organize/actions.ts';
 	import FieldsPane from '#lib/features/forms/FieldsPane.svelte';
+	import { leaveFillSign } from '#lib/features/fillsign/actions.ts';
+	import FillSignBar from '#lib/features/fillsign/FillSignBar.svelte';
+	import SignatureDialog from '#lib/features/fillsign/SignatureDialog.svelte';
 	import { leavePrepare } from '#lib/features/forms/mode.ts';
 	import PrepareBar from '#lib/features/forms/PrepareBar.svelte';
 	import OrganizeBar from '#lib/features/organize/OrganizeBar.svelte';
@@ -172,6 +175,16 @@
 			else if (prepare.tool !== 'select') prepare.tool = 'select';
 			else if (prepare.selected.length) prepare.select([]);
 			else leavePrepare(tab);
+			return;
+		}
+		if (event.key === 'Escape' && !inInput && tab?.fillSign) {
+			if (event.target instanceof Element && event.target.closest('[role=menu], [role=dialog], [role=alertdialog]')) return;
+			// One step back at a time (section 6.15): the tool, the items picked, then back to
+			// reading.
+			const fill = tab.fillSign;
+			if (fill.tool !== 'select') fill.tool = 'select';
+			else if (fill.selected.length) fill.select([]);
+			else void leaveFillSign(tab);
 			return;
 		}
 		if (event.key === 'Escape' && !inInput && tab) {
@@ -304,6 +317,14 @@
 		if (!prepare) return;
 		void prepare.tab.state.revision;
 		void prepare.refresh();
+	});
+
+	// Fill & Sign shows the items as they are at each revision (an edit, an undo).
+	$effect(() => {
+		const fill = app.active?.fillSign;
+		if (!fill) return;
+		void fill.tab.state.revision;
+		void fill.refresh();
 	});
 
 	// Files dropped on a grid of pages are for it, not for tabs: Rust opens them accordingly.
@@ -476,7 +497,7 @@
 <!-- The annotation toolbar docked at a side of the pages (Settings), from the view bar down.
      It goes as full screen starts, sliding away with the other bars, and comes back so. -->
 {#snippet toolDock(side: 'left' | 'right')}
-	{#if app.active && toolDockSide === side && !app.active.prepare}
+	{#if app.active && toolDockSide === side && !app.active.prepare && !app.active.fillSign}
 		<div
 			class={[
 				'tool-dock',
@@ -543,6 +564,8 @@
 										<ViewBar tab={app.active} />
 										{#if app.active.prepare}
 											<PrepareBar tab={app.active} prepare={app.active.prepare} />
+										{:else if app.active.fillSign}
+											<FillSignBar tab={app.active} fill={app.active.fillSign} />
 										{/if}
 									{/if}
 								{/key}
@@ -580,7 +603,7 @@
 							{@render toolDock('left')}
 							<div class={['flex min-h-0 min-w-0 flex-1 flex-col', sliding ? 'viewer-covers' : 'relative']} {@attach dropTarget}>
 								<Viewer tab={app.active} />
-								{#if floatingTools && !app.active.prepare}
+								{#if floatingTools && !app.active.prepare && !app.active.fillSign}
 									<AnnotationToolbar tab={app.active} />
 								{/if}
 								<AnnotationPropertiesDialog tab={app.active} />
@@ -639,6 +662,7 @@
 {/if}
 <DialogHost />
 <ScriptDialog />
+<SignatureDialog />
 <PasswordDialog />
 <Toasts />
 <PanelDragGhost />

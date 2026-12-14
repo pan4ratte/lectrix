@@ -1363,6 +1363,89 @@ def form_data_and_flattened(report: Report, work: Path, filled: Path, cleared: P
             save_diff(work / f"flat-diff-p{page}-{engine}.png", after, before)
 
 
+# Fill & Sign (ADR 0045): an item of each kind placed as the app places it, in view space
+# (the page as shown), on a plain page and on one turned 90 degrees with an offset CropBox.
+FILL_SIGN_ITEMS = [
+    "text:1:72,72,72,72:14:Jane Doe\\nMain Street 12",
+    "check:1:72,140,86,154:14",
+    "x:1:110,140,124,154:14",
+    "dot:1:150,140,164,154:14",
+    "line:1:72,180,272,190:2",
+    "roundrect:1:300,170,400,200:2",
+]
+
+
+def signature_png(path: Path) -> None:
+    """A dark wave on white paper, as a photographed signature: Lectrix makes the paper
+    transparent."""
+    import struct
+    import zlib
+
+    w, h = 240, 80
+    img = np.full((h, w, 3), 250, dtype=np.uint8)
+    for x in range(30, 210):
+        y = int(h / 2 + np.sin(x / 12) * h / 4)
+        img[max(0, y - 2):y + 2, x] = 30
+    raw = b"".join(b"\x00" + img[y].tobytes() for y in range(h))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+def fill_sign(report: Report, work: Path) -> None:
+    """Fill & Sign items of every kind, a signature from a picture among them, placed
+    through `pdf-cli fill-sign add` on a plain page and on a turned one: qpdf finds nothing
+    wrong, Lectrix reads every item back where it was placed, every engine draws each, and
+    the engines agree on what each shows. Neither PDFium nor pdf.js finds a field or an
+    annotation in them: they are the page's content."""
+    cli = pdf_cli()
+    picture = work / "signature.png"
+    signature_png(picture)
+    items = FILL_SIGN_ITEMS + [f"signature:1:300,230,300,260:30:{picture}"]
+    for name, options in (("plain", []), ("turned", ["--rotate", "90", "--crop", "20,30,590,760"])):
+        base = work / f"fill-sign-{name}.pdf"
+        run([cli, "gen", str(base), "--pages", "1", *options])
+        placed = work / f"fill-sign-{name}-placed.pdf"
+        run([cli, "fill-sign", "add", str(base), str(placed), *[f"--item={i}" for i in items]])
+        qpdf_check(placed, report)
+        listed = [json.loads(line) for line in run([cli, "fill-sign", "list", str(placed)]).stdout.splitlines() if line.strip()]
+        kinds = sorted(i["kind"] for i in listed)
+        report.check(kinds == sorted(i.split(":")[0] for i in items), f"{placed.name}: every item read back ({kinds})")
+        for engine, info in (("pdfium", info_pdfium(placed)), ("pdfjs", info_pdfjs(placed))):
+            annots = info.get("annots", info.get("annotations", []))
+            report.check(not info["fields"] and not annots, f"{placed.name}: {engine} finds no field or annotation")
+        _, view_width = page_transform(placed, 0)
+        renders = {}
+        for engine, fn in ENGINES.items():
+            for which, pdf in (("before", base), ("after", placed)):
+                renders[(engine, which)] = load(fn(pdf, 1, True, work / f"fill-sign-{name}-{engine}-{which}.png"))
+        for item in listed:
+            label = f"{placed.name}: {item['kind']}"
+            dark = {}
+            for engine in ENGINES:
+                before, after = renders[(engine, "before")], renders[(engine, "after")]
+                k = after.shape[1] / view_width
+                x0, y0, x1, y1 = (int(item["rect"][0] * k), int(item["rect"][1] * k), int(np.ceil(item["rect"][2] * k)), int(np.ceil(item["rect"][3] * k)))
+                changed = np.abs(after[y0:y1, x0:x1] - before[y0:y1, x0:x1]).max(axis=2) > CHANGE_THRESHOLD
+                ok = report.check(changed.sum() >= MIN_CHANGED_PIXELS, f"{label} drawn in {engine}")
+                if not ok:
+                    save_diff(work / f"fill-sign-{name}-{item['kind']}-{engine}.png", after[y0:y1, x0:x1], before[y0:y1, x0:x1])
+                dark[engine] = changed.sum() / max(1, changed.size)
+            names = list(dark)
+            for i in range(len(names)):
+                for j in range(i + 1, len(names)):
+                    da, db = dark[names[i]], dark[names[j]]
+                    ratio = max(da, db) / max(min(da, db), 1e-9)
+                    report.check(min(da, db) > 0 and ratio <= COVERAGE_RATIO_LIMIT, f"{label}: {names[i]} vs {names[j]} agree (ink ratio {ratio:.2f})")
+
+
 def forms(report: Report) -> None:
     """The sample form (pdf-cli gen-form: every field type, a turned field, a page turned
     90 degrees with an offset CropBox, a field with a widget on each page) filled in as the
@@ -1371,13 +1454,14 @@ def forms(report: Report) -> None:
     cleared, and the engines read the defaults back. Last, the form with scripts is filled
     in with them on, and its calculated values read back and drawn alike. And every kind
     of field made as Prepare form makes it (made_fields), formats and calculations made
-    as Prepare form makes them (made_calculations), and form data and the flattened copy
-    (form_data_and_flattened)."""
+    as Prepare form makes them (made_calculations), form data and the flattened copy
+    (form_data_and_flattened), and Fill & Sign's items (fill_sign)."""
     work = OUT / "forms"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     made_fields(report, work)
     made_calculations(report, work)
+    fill_sign(report, work)
     cli = pdf_cli()
     original = work / "form.pdf"
     run([cli, "gen-form", str(original)])

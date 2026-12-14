@@ -6,12 +6,12 @@ Planned 2026-12-03. Filling in forms and creating and editing their fields, to A
 bar where an open-source approach can reach it, in seven jobs. **Jobs 1 (filling in,
 2026-12-03, af04177), 2 (JavaScript, 2026-12-04, e4c71e7), 3 (Prepare form, 2026-12-09,
 b40f208), 4 (Format, Validate and Calculate, 2026-12-10, ca7a3b0), 5 (finding fields
-automatically, 2026-12-10, bb3b99d) and 6 (form data and the flattened copy, 2026-12-13)
-are built; job 7 (Fill & Sign) is next.** What is built is
+automatically, 2026-12-10, bb3b99d), 6 (form data and the flattened copy, 2026-12-13,
+cf3ed18) and 7 (Fill & Sign, 2026-12-13) are built: the plan is done.** What is built is
 described by AGENTS.md section 5.5 (the form rules), [docs/spec/forms.md](../spec/forms.md)
 (section 6.15), ADR 0038 (who draws appearances), ADR 0039 (scripts), ADR 0040 (Prepare
 form), ADR 0041 (formats and calculations), ADR 0042 (finding fields), ADR 0044 (form data and
-the flattened copy) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
+the flattened copy), ADR 0045 (Fill & Sign) and [docs/interop-profile.md](../interop-profile.md), "Forms"; its gaps are in
 [forms.md](forms.md).
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -155,6 +155,27 @@ action in a form made in Lectrix is kept for the apps its readers use), and dyna
   `flatten`, `src/lib/features/forms/formdata.test.ts`, the form data test in
   `tests/e2e/specs/forms.test.mjs`.
 
+## What job 7 left to build on
+
+- **pdf-core:** `fillsign/` (`mod.rs`: `ItemKind`, `Item`, `NewItem`, `SignatureInk`,
+  `FillSignEdit` and its `apply`, `items`, `page_items`, `has_items`; the container chain
+  and Acrobat's keys; `draw.rs`: marks, lines, ovals, strokes, pictures; `text.rs`: an
+  item's text read back from its content through its fonts, Acrobat's hash; `image.rs`: a
+  picture of a signature made one), `forms::appearance::text_run` (a line of text in the
+  standard fonts or installed ones, for anything else that writes text into a page),
+  `fonts::fallback::family_face` and `handwriting_families`; operation `FillSign`;
+  `Session::fill_sign_items`; `testgen::acrobat_fill_sign_document` with
+  `ACROBAT_FILL_SIGN_ITEMS` (Acrobat's structure, rebuilt without the user's signature).
+- **IPC and app:** `get_fill_sign_items`, `get_saved_signatures`, `keep_signature`,
+  `pick_signature_image`, `signature_fonts`; `OperationInput::FillSign`
+  (`FillSignEditInput`); `src-tauri/src/fillsign.rs` (`SignatureStore`, `signatures.json`).
+- **Frontend:** `src/lib/features/fillsign/` (`state.svelte.ts` `FillSignState`,
+  `actions.ts`, `fillsign.ts`, `signatures.svelte.ts`, `FillSignBar`, `FillSignLayer` in
+  PageView under FieldLayer, `SignatureDialog`, `InkPreview`).
+- **Tests:** `crates/pdf-core/tests/fill_sign.rs`, `pdf-cli fill-sign list`, `add` and
+  `gen-acrobat`, the Fill & Sign part of the interop `forms` suite,
+  `src/lib/features/fillsign/fillsign.test.ts`, `tests/e2e/specs/fill-sign.test.mjs`.
+
 ## Form rules for the jobs to come
 
 The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "Forms"
@@ -245,10 +266,16 @@ The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "
    by Lectrix in one undo step; a flattened copy, the fields (and, as an option, the
    annotations) drawn into the pages, written as a copy.
 
-7. **Fill & Sign** (next) for forms without fields: text, ✓, ✗, ● and the date placed anywhere,
-   and a drawn or typed signature (not a digital one). How Acrobat writes them (FreeText
-   and stamps, or something else) is read from a file it makes here (Acrobat DC is
-   installed) before Lectrix's form is chosen and shown to the user.
+7. **Built 2026-12-13. Fill & Sign** for forms without fields: text, the date, ✓, ✗, ●, a
+   line and an oval placed anywhere (on a found field's line or boxes when clicked there),
+   moved, resized, retyped, recoloured and deleted; a signature and initials typed, drawn
+   or from a picture, kept on this computer if asked. ADR 0045. Acrobat's own form was read
+   from a file Acrobat DC made here: items drawn into the page content with its private
+   `/ADBE_FillSign` data, not annotations. The user decided (2026-12-13): written as
+   Acrobat writes them; drawn, typed and picture signatures; installed fonts only for typed
+   ones (none bundled); the signature and initials kept locally, removable. The plan as it
+   was: text, ✓, ✗, ● and the date placed anywhere, and a drawn or typed signature (not a
+   digital one), in the form Acrobat writes, read from a file it makes here first.
 
 ## Tests and corpus
 

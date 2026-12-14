@@ -12,6 +12,7 @@ import { togglePresentation } from '#lib/features/presentation/actions.ts';
 import { clearForm } from '#lib/features/forms/actions.ts';
 import { exportFormDataOf, flattenedCopy, importFormData } from '#lib/features/forms/data.ts';
 import { togglePrepare } from '#lib/features/forms/mode.ts';
+import { toggleFillSign } from '#lib/features/fillsign/actions.ts';
 import { toggleFieldHighlight, toggleTheme } from '#lib/features/settings/apply.ts';
 import { insertFromFile, toggleOrganize } from '#lib/features/organize/actions.ts';
 import { openProperties } from '#lib/features/properties/actions.ts';
@@ -109,8 +110,9 @@ function zoom(direction: 1 | -1) {
  * and a document that can be changed: one open for reading only says how to change that. */
 function useTool(tool: Tool) {
 	return withTab((t) => {
-		// The grid of pages being organized has no annotation tools, nor does Prepare form.
-		if (t.organize || t.prepare) return;
+		// The grid of pages being organized has no annotation tools, nor do Prepare form and
+		// Fill & Sign.
+		if (t.organize || t.prepare || t.fillSign) return;
 		if (editsDocument(tool) && refuseIfLocked(t)) return;
 		tools.tool = tool;
 	});
@@ -298,6 +300,8 @@ export const commands = {
 	clearForm: reading((t) => clearForm(t)),
 	/** Form fields shown as boxes to make, move and change (section 6.15), and back. */
 	prepareForm: withTab((t) => togglePrepare(t)),
+	/** Text, marks and a signature put anywhere on the pages (section 6.15), and back. */
+	fillSign: withTab((t) => toggleFillSign(t)),
 	toggleFieldHighlight: () => void toggleFieldHighlight(),
 	documentProperties: withTab((t) => openProperties(t)),
 	toolSelect: useTool('select'),

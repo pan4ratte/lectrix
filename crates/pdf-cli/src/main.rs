@@ -345,6 +345,11 @@ enum Command {
         #[command(subcommand)]
         action: FormsAction,
     },
+    /// Fill & Sign items: list them, place them (section 6.15, ADR 0045).
+    FillSign {
+        #[command(subcommand)]
+        action: FillSignAction,
+    },
     /// Generate the sample form (`testgen::form_document`): every field type on two pages.
     /// With `--scripts`, the form with scripts (`testgen::form_scripts_document`).
     GenForm {
@@ -532,6 +537,30 @@ enum FormsAction {
         #[arg(long)]
         scripts: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum FillSignAction {
+    /// Print every Fill & Sign item, Lectrix's and Acrobat's, as JSON lines: page
+    /// (1-based), id, kind (Acrobat's subtype), rectangle in view space, text, size,
+    /// colour, character spacing.
+    List { input: PathBuf },
+    /// Place items as Fill & Sign does, one journal step each, and save incrementally.
+    /// Item: KIND:PAGE:X0,Y0,X1,Y1:SIZE[:TEXT], PAGE 1-based, the rectangle in view space;
+    /// KIND one of text, check, x, dot, line, roundrect, signature. Text: TEXT at the
+    /// rectangle's top-left corner, SIZE its font size (`\n` a line break). A mark: a
+    /// square of side SIZE. A line or oval: the rectangle, SIZE its stroke. A signature:
+    /// TEXT a picture file, made a signature as the app makes it, at the rectangle's
+    /// top-left corner and its height.
+    Add {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long = "item", required = true)]
+        items: Vec<String>,
+    },
+    /// Generate a page with Fill & Sign items as Acrobat writes them
+    /// (`testgen::acrobat_fill_sign_document`).
+    GenAcrobat { out: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -1915,6 +1944,7 @@ fn run(command: Command) -> Result<()> {
         }
         Command::Annot { action } => annot_command(action)?,
         Command::Forms { action } => forms_command(action)?,
+        Command::FillSign { action } => fill_sign_command(action)?,
         Command::GenForm { out, scripts } => {
             let doc = if scripts {
                 testgen::form_scripts_document()?
@@ -2743,6 +2773,117 @@ fn format_spec(spec: &str) -> Result<pdf_core::forms::format::FieldFormat> {
         "mask" => FieldFormat::Special(SpecialFormat::Mask(rest(1))),
         _ => return Err(bad()),
     })
+}
+
+fn fill_sign_command(action: FillSignAction) -> Result<()> {
+    use pdf_core::fillsign::{self, FillSignEdit, ItemKind, NewItem, SignatureInk};
+    match action {
+        FillSignAction::List { input } => {
+            let doc = open(&input)?;
+            for item in fillsign::items(&doc)? {
+                let r = item.rect;
+                let line = serde_json::json!({
+                    "page": item.page + 1,
+                    "id": item.id,
+                    "kind": item.kind.subtype(),
+                    "rect": [r.x0, r.y0, r.x1, r.y1],
+                    "text": item.text,
+                    "size": item.size,
+                    "color": [item.color.r, item.color.g, item.color.b],
+                    "charSpacing": item.char_spacing,
+                    "upright": item.upright,
+                });
+                println!("{line}");
+            }
+        }
+        FillSignAction::GenAcrobat { out } => {
+            save::save_atomic(
+                &testgen::acrobat_fill_sign_document()?,
+                SaveKind::Full,
+                None,
+                &out,
+            )?;
+            println!("wrote {}", out.display());
+        }
+        FillSignAction::Add { input, out, items } => {
+            if same_file(&input, &out) {
+                return Err(Error::InvalidArgument(
+                    "write to a new file; pdf-cli never modifies its input".into(),
+                ));
+            }
+            let (session, _) = Session::open(&input, None)?;
+            let result = (|| {
+                for spec in &items {
+                    let parts: Vec<&str> = spec.splitn(5, ':').collect();
+                    let [kind, page, rect, size, rest @ ..] = parts.as_slice() else {
+                        return Err(Error::InvalidArgument(format!(
+                            "item {spec:?}: write KIND:PAGE:X0,Y0,X1,Y1:SIZE[:TEXT]"
+                        )));
+                    };
+                    let kind = ItemKind::from_subtype(kind.as_bytes())
+                        .ok_or_else(|| Error::InvalidArgument(format!("no item kind {kind:?}")))?;
+                    let page: usize = page
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|p| p.checked_sub(1))
+                        .ok_or_else(|| {
+                            Error::InvalidArgument(format!("item {spec:?}: a page from 1"))
+                        })?;
+                    let numbers: Vec<f64> = rect
+                        .split(',')
+                        .map(|v| v.trim().parse::<f64>())
+                        .collect::<std::result::Result<_, _>>()
+                        .map_err(|_| {
+                            Error::InvalidArgument(format!("item {spec:?}: four numbers"))
+                        })?;
+                    let [x0, y0, x1, y1] = numbers.as_slice() else {
+                        return Err(Error::InvalidArgument(format!(
+                            "item {spec:?}: four numbers"
+                        )));
+                    };
+                    let size: f64 = size
+                        .parse()
+                        .map_err(|_| Error::InvalidArgument(format!("item {spec:?}: a size")))?;
+                    let text = rest.first().copied().unwrap_or_default();
+                    let ink = match kind {
+                        ItemKind::Signature => Some(SignatureInk::Image(
+                            fillsign::image::from_file(&std::fs::read(text)?)?,
+                        )),
+                        _ => None,
+                    };
+                    let item = NewItem {
+                        page,
+                        kind,
+                        rect: Rect::new(*x0, *y0, *x1, *y1),
+                        text: text.replace("\\n", "\n"),
+                        size,
+                        color: pdf_core::annot::Rgb::BLACK,
+                        char_spacing: 0.0,
+                        detected: false,
+                        ink,
+                    };
+                    let op = Operation::FillSign {
+                        edit: FillSignEdit::Add {
+                            item,
+                            initials: false,
+                        },
+                    };
+                    let label = op.name();
+                    let change = session.apply(op)?;
+                    println!(
+                        "{label}: page {}, id {}",
+                        page + 1,
+                        change.created.unwrap_or(0)
+                    );
+                }
+                session.save(SaveKind::Incremental, Some(out.clone()))
+            })();
+            session.close();
+            result?;
+            println!("wrote {}", out.display());
+        }
+    }
+    Ok(())
 }
 
 fn add_fields(input: &Path, out: &Path, specs: &[String]) -> Result<()> {

@@ -59,6 +59,7 @@
 	import SelectionBar from '#lib/features/annotations/SelectionBar.svelte';
 	import { copyArea, copyPage, openExport, saveArea } from '#lib/features/export/actions.ts';
 	import SnapshotBar from '#lib/features/export/SnapshotBar.svelte';
+	import { leaveFillSign } from '#lib/features/fillsign/actions.ts';
 	import { MAX_STRING_PX, Stabilizer, constrainEnd, shapeStrokes, type ShapeKind } from '#lib/features/annotations/pen.ts';
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import {
@@ -1246,6 +1247,12 @@
 			if (!target.closest('[data-form-design]')) tab.prepare.select([]);
 			return;
 		}
+		if (tab.fillSign && !target.closest('[data-form-field]')) {
+			// Fill & Sign's layer takes the pages' clicks, but for the form's fields (section
+			// 6.15); one beside the pages lets go of the items picked.
+			if (!target.closest('[data-fill-sign]')) tab.fillSign.select([]);
+			return;
+		}
 		if (target.closest('[data-annotation-editor], [data-floating-bar], [data-annotation-panel]')) return;
 		if (target.closest('[data-form-field]')) {
 			// A form field takes the click (section 6.15); nothing else stays selected.
@@ -1558,8 +1565,9 @@
 			dragTo(event.clientX, event.clientY);
 			return;
 		}
-		// Prepare form's boxes have cursors of their own, and no links or annotations to point at.
-		if (tab.prepare) return;
+		// Prepare form's boxes and Fill & Sign's layer have cursors of their own, and no links or
+		// annotations to point at.
+		if (tab.prepare || tab.fillSign) return;
 		if (cursorFrame) return;
 		cursorFrame = requestAnimationFrame(() => {
 			cursorFrame = 0;
@@ -2174,8 +2182,8 @@
 		menuPoint = scroller
 			? { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop }
 			: null;
-		// Prepare form's menu is for its fields (section 6.15).
-		if (tab.prepare) return;
+		// Prepare form's menu is for its fields, Fill & Sign's for its items (section 6.15).
+		if (tab.prepare || tab.fillSign) return;
 		// A right-click on an annotation selects it (unless text is selected, so Copy
 		// selection still acts on the text); from the keyboard, the menu is for what is
 		// already selected. Selected so, it opens neither its comment nor (while the menu
@@ -2520,6 +2528,23 @@
 						Select all fields<span class="menu-shortcut">Ctrl+A</span>
 					</ContextMenu.Item>
 					<ContextMenu.Item class="menu-item" disabled={!picked} onSelect={() => prepare.focusProperties()}>Properties</ContextMenu.Item>
+				{:else if tab.fillSign}
+					{@const fill = tab.fillSign}
+					{@const picked = fill.selection.length}
+					{@const text = picked === 1 && fill.selection[0]!.kind === 'text' && fill.selection[0]!.text !== null ? fill.selection[0]! : null}
+					<!-- Fill & Sign (section 6.15): for the items picked. -->
+					<ContextMenu.Item class="menu-item" disabled={!text || !fill.editable} onSelect={() => text && fill.editText(text)}>
+						Edit text<span class="menu-shortcut">Enter</span>
+					</ContextMenu.Item>
+					<ContextMenu.Item class="menu-item" disabled={!picked || !fill.editable} onSelect={() => void fill.remove()}>
+						Delete<span class="menu-shortcut">Del</span>
+					</ContextMenu.Item>
+					<ContextMenu.Separator class="menu-separator" />
+					<ContextMenu.Item class="menu-item" disabled={!fill.items.length} onSelect={() => fill.selectAll()}>
+						Select all items<span class="menu-shortcut">Ctrl+A</span>
+					</ContextMenu.Item>
+					<ContextMenu.Separator class="menu-separator" />
+					<ContextMenu.Item class="menu-item" onSelect={() => void leaveFillSign(tab)}>Done</ContextMenu.Item>
 				{:else}
 				{#if contextAnnotation}
 					{@const caps = capabilities(contextAnnotation, tab.flags.canAnnotate)}

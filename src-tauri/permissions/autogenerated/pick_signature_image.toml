@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-signature-image"
+description = "Enables the pick_signature_image command without any pre-configured scope."
+commands.allow = ["pick_signature_image"]
+
+[[permission]]
+identifier = "deny-pick-signature-image"
+description = "Denies the pick_signature_image command without any pre-configured scope."
+commands.deny = ["pick_signature_image"]

@@ -1667,6 +1667,104 @@ pub fn get_form_design(
     Ok(crate::forms::FormDesign::new(design, revision))
 }
 
+/// Every Fill & Sign item of document `id`, Lectrix's and Acrobat's (section 6.15, ADR
+/// 0045).
+#[tauri::command(async)]
+pub fn get_fill_sign_items(
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<crate::fillsign::FillSignItems, AppError> {
+    let (items, revision) = state.documents.session(id)?.fill_sign_items()?;
+    Ok(crate::fillsign::FillSignItems {
+        revision,
+        items: items.into_iter().map(Into::into).collect(),
+    })
+}
+
+/// The signature and initials kept for Fill & Sign.
+#[tauri::command]
+pub fn get_saved_signatures(state: State<'_, AppState>) -> crate::fillsign::SavedSignatures {
+    state.signatures.get()
+}
+
+/// Keeps a signature or initials for the next document, or forgets them (`ink` null).
+#[tauri::command]
+pub fn keep_signature(
+    state: State<'_, AppState>,
+    slot: crate::fillsign::SignatureSlot,
+    ink: Option<crate::fillsign::SignatureInkInput>,
+) -> Result<crate::fillsign::SavedSignatures, AppError> {
+    // A picture that can't be read back isn't kept.
+    if let Some(ink) = &ink {
+        ink.clone().into_core()?;
+    }
+    let saved = state.signatures.set(slot, ink.clone())?;
+    crate::applog::info(format!(
+        "{} {}",
+        if ink.is_some() {
+            "kept the"
+        } else {
+            "removed the kept"
+        },
+        match slot {
+            crate::fillsign::SignatureSlot::Signature => "signature",
+            crate::fillsign::SignatureSlot::Initials => "initials",
+        }
+    ));
+    Ok(saved)
+}
+
+/// Shows the Open dialog for a picture of a signature and makes the picture picked a
+/// signature (its paper transparent, cropped, scaled down). None if the user cancels.
+#[tauri::command(async)]
+pub fn pick_signature_image(
+    window: WebviewWindow,
+) -> Result<Option<crate::fillsign::SignaturePicture>, AppError> {
+    const KINDS: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff"];
+    let picked = match scripted_answer() {
+        Some(answer) => answer.and_then(|paths| paths.into_iter().next()),
+        None => window
+            .app_handle()
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Signature from a picture")
+            .add_filter("Pictures", KINDS)
+            .blocking_pick_file()
+            .map(picked_path)
+            .transpose()?,
+    };
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(&path).map_err(pdf_core::Error::from)?;
+    let image = pdf_core::fillsign::image::from_file(&bytes).map_err(|e| {
+        crate::applog::warn(format!("signature picture {}: {e}", path.display()));
+        match e {
+            pdf_core::Error::InvalidArgument(reason) if reason.contains("no signature") => AppError::new(
+                "Lectrix found no signature on that picture.",
+                Some("Pick a picture of your signature in dark ink on light paper, or with a transparent background."),
+            ),
+            _ => AppError::new(
+                "Lectrix can’t read that picture.",
+                Some("Pick a PNG or JPEG picture of your signature."),
+            ),
+        }
+    })?;
+    let png = pdf_core::fillsign::image::to_png(&image)?;
+    Ok(Some(crate::fillsign::SignaturePicture {
+        png: crate::fillsign::base64_encode(&png),
+        width: image.width,
+        height: image.height,
+    }))
+}
+
+/// The installed handwriting fonts a typed signature can be written in.
+#[tauri::command(async)]
+pub fn signature_fonts() -> Vec<String> {
+    pdf_core::fonts::fallback::handwriting_families("AaBbCc")
+}
+
 /// Shows the Open dialog for form data (FDF, XFDF) and reads the file picked (section
 /// 6.15): its values, which `importFormData` then fills in. None if the user cancels.
 #[tauri::command(async)]

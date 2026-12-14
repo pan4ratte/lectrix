@@ -1,0 +1,233 @@
+<script lang="ts">
+	// The bar under the view bar while a document is filled in and signed (section 6.15,
+	// Fill & Sign): Select, then the tools that put text, today's date, a check mark, a cross,
+	// a dot, a line and an oval on the pages (each stays picked until another is, or Esc),
+	// Sign with the signature and the initials, then the colour and the size of the items
+	// picked (or of what comes next), Delete, and at the end Done, which goes back to reading.
+	import {
+		AArrowDown,
+		AArrowUp,
+		CalendarDays,
+		Check,
+		Dot,
+		Ellipse,
+		LockOpen,
+		Minus,
+		MousePointer2,
+		PenLine,
+		Signature,
+		Trash,
+		Type,
+		X
+	} from '@lucide/svelte';
+	import { DropdownMenu } from 'bits-ui';
+	import type { Component } from 'svelte';
+
+	import ColorPicker from '#lib/features/annotations/ColorPicker.svelte';
+	import { toolMark } from '#lib/features/annotations/toolMark.ts';
+	import { unlockDocument } from '#lib/features/unprotect/actions.ts';
+	import type { SignatureSlot } from '#lib/ipc/index.ts';
+	import { isTextInput } from '#lib/shortcuts.ts';
+	import type { DocTab } from '#lib/stores/doc.svelte.ts';
+
+	import { leaveFillSign } from './actions.ts';
+	import type { FillTool } from './fillsign.ts';
+	import InkPreview from './InkPreview.svelte';
+	import { signatures } from './signatures.svelte.ts';
+	import type { FillSignState } from './state.svelte.ts';
+
+	let { tab, fill }: { tab: DocTab; fill: FillSignState } = $props();
+
+	type Icon = Component<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true' }>;
+	const TOOLS: readonly { tool: FillTool; label: string; tip: string; icon: Icon }[] = [
+		{ tool: 'text', label: 'Add text', tip: 'Add text: click on a page and type', icon: Type },
+		{ tool: 'date', label: 'Add date', tip: 'Add today’s date: click on a page', icon: CalendarDays },
+		{ tool: 'check', label: 'Add check mark', tip: 'Check mark: click on a page', icon: Check },
+		{ tool: 'cross', label: 'Add cross', tip: 'Cross: click on a page', icon: X },
+		{ tool: 'dot', label: 'Add dot', tip: 'Dot: click on a page', icon: Dot },
+		{ tool: 'line', label: 'Add line', tip: 'Line: click, or drag across, on a page', icon: Minus },
+		{ tool: 'oval', label: 'Add oval', tip: 'Oval: click, or drag around, on a page', icon: Ellipse }
+	];
+
+	const picked = $derived(fill.selection.length);
+	const usable = $derived(fill.editable && picked > 0);
+	const count = $derived(fill.items.length === 1 ? '1 item' : `${fill.items.length.toLocaleString()} items`);
+	/** The colour shown: the one item picked, or what comes next. */
+	const shownColor = $derived(picked === 1 && fill.selection[0]!.kind !== 'signature' ? fill.selection[0]!.color : fill.color);
+	const signing = $derived(fill.tool === 'signature' || fill.tool === 'initials');
+
+	function pick(tool: FillTool) {
+		if (tool !== 'select' && fill.refuse()) return;
+		fill.tool = tool;
+	}
+
+	/** Places the signature or initials: made first if there are none. */
+	function sign(slot: SignatureSlot) {
+		if (fill.refuse()) return;
+		if (signatures.of(slot)) fill.tool = slot;
+		else signatures.make(slot, () => (fill.tool = slot));
+	}
+
+	/** Keys for the items, wherever the focus is but in a box being typed in, a menu or a
+	 * dialog: the arrows, Ctrl+A and Enter only while it is on the pages. */
+	function onKey(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
+		const target = event.target as HTMLElement;
+		if (isTextInput(target) || target.closest('[role=menu], [role=dialog], [role=alertdialog], [role=listbox]')) return;
+		const onPages = target === document.body || target.closest('.viewer-scroll') !== null;
+		const ctrl = event.ctrlKey || event.metaKey;
+		let handled = true;
+		if ((event.key === 'Delete' || event.key === 'Backspace') && !ctrl && fill.selection.length) {
+			if (fill.editable) void fill.remove();
+		} else if (onPages && event.key.startsWith('Arrow') && !ctrl && !event.altKey && fill.selection.length) {
+			const step = event.shiftKey ? 10 : 1;
+			const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+			const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+			if (fill.editable) void fill.nudge(dx, dy);
+		} else if (onPages && ctrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
+			fill.selectAll();
+		} else if (onPages && event.key === 'Enter' && !ctrl && fill.selection.length === 1 && fill.selection[0]!.kind === 'text') {
+			fill.editText(fill.selection[0]!);
+		} else {
+			handled = false;
+		}
+		if (handled) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+	}
+
+	const SLOTS: readonly { slot: SignatureSlot; name: string; Name: string }[] = [
+		{ slot: 'signature', name: 'signature', Name: 'Signature' },
+		{ slot: 'initials', name: 'initials', Name: 'Initials' }
+	];
+</script>
+
+<svelte:window onkeydowncapture={onKey} />
+
+{#snippet rule()}
+	<span class="mx-1 h-5 w-px bg-line" aria-hidden="true"></span>
+{/snippet}
+
+<div
+	class="flex min-h-[40px] shrink-0 flex-wrap items-center justify-center gap-x-1 gap-y-1 border-b border-line bg-chrome px-2 py-1 text-sm text-fg-muted"
+	role="toolbar"
+	aria-label="Fill & Sign"
+	data-fill-sign-bar
+>
+	<span class="tool-group flex items-center gap-0.5" {@attach toolMark}>
+		<span class="tool-mark" aria-hidden="true" hidden></span>
+		<button
+			type="button"
+			class="icon-button tool-button"
+			aria-pressed={fill.tool === 'select'}
+			aria-label="Select items"
+			data-tip="Select, move and resize (Esc)"
+			onclick={() => pick('select')}
+			data-fill-tool="select"
+		>
+			<MousePointer2 size={18} aria-hidden="true" />
+		</button>
+		{#each TOOLS as t (t.tool)}
+			<button
+				type="button"
+				class="icon-button tool-button"
+				aria-pressed={fill.tool === t.tool}
+				aria-label={t.label}
+				data-tip={t.tip}
+				aria-disabled={!fill.editable}
+				onclick={() => pick(t.tool)}
+				data-fill-tool={t.tool}
+			>
+				<!-- Lucide's dot is a point: drawn wider, it is a dot to see. -->
+				<t.icon size={18} strokeWidth={t.tool === 'dot' ? 6 : undefined} aria-hidden="true" />
+			</button>
+		{/each}
+	</span>
+	{@render rule()}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger
+			class="bar-button"
+			aria-pressed={signing}
+			aria-label="Sign"
+			data-tip="Put your signature or initials on a page"
+			data-fill-sign
+		>
+			<Signature size={16} aria-hidden="true" />Sign
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Portal>
+			<DropdownMenu.Content class="menu-content min-w-[220px]" sideOffset={4}>
+				{#each SLOTS as s, i (s.slot)}
+					{@const ink = signatures.of(s.slot)}
+					{#if i > 0}<DropdownMenu.Separator class="menu-separator" />{/if}
+					{#if ink}
+						<DropdownMenu.Item
+							class="menu-item h-auto py-1.5"
+							disabled={!fill.editable}
+							onSelect={() => sign(s.slot)}
+							aria-label="Place {s.name}"
+							data-fill-place={s.slot}
+						>
+							<span class="flex h-[32px] max-w-[200px] items-center overflow-hidden text-fg">
+								<InkPreview {ink} height={28} />
+							</span>
+						</DropdownMenu.Item>
+						<DropdownMenu.Item class="menu-item gap-2" onSelect={() => signatures.make(s.slot, () => (fill.tool = s.slot))}>
+							<PenLine size={16} aria-hidden="true" />Change {s.name}…
+						</DropdownMenu.Item>
+						<DropdownMenu.Item class="menu-item gap-2" onSelect={() => void signatures.clear(s.slot)} data-fill-forget={s.slot}>
+							<Trash size={16} aria-hidden="true" />Remove {s.name}
+						</DropdownMenu.Item>
+					{:else}
+						<DropdownMenu.Item class="menu-item gap-2" disabled={!fill.editable} onSelect={() => sign(s.slot)} data-fill-make={s.slot}>
+							{#if s.slot === 'signature'}<Signature size={16} aria-hidden="true" />{:else}<PenLine size={16} aria-hidden="true" />{/if}
+							Add {s.name}…
+						</DropdownMenu.Item>
+					{/if}
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Portal>
+	</DropdownMenu.Root>
+	{@render rule()}
+	<ColorPicker color={shownColor} opacity={null} label="Colour" oncolor={(c) => void fill.setColor(c)} />
+	<button
+		type="button"
+		class="icon-button"
+		aria-label="Smaller"
+		data-tip="Smaller"
+		disabled={!fill.editable}
+		onclick={() => void fill.stepSize(-1)}
+		data-fill-smaller
+	>
+		<AArrowDown size={18} aria-hidden="true" />
+	</button>
+	<button
+		type="button"
+		class="icon-button"
+		aria-label="Larger"
+		data-tip="Larger"
+		disabled={!fill.editable}
+		onclick={() => void fill.stepSize(1)}
+		data-fill-larger
+	>
+		<AArrowUp size={18} aria-hidden="true" />
+	</button>
+	<button type="button" class="icon-button" aria-label="Delete items picked" data-tip="Delete (Del)" disabled={!usable} onclick={() => void fill.remove()}>
+		<Trash size={16} aria-hidden="true" />
+	</button>
+	{@render rule()}
+	<span class="px-1 tabular-nums" aria-live="polite" data-fill-count>
+		{#if picked > 0}{picked.toLocaleString()} of {fill.items.length.toLocaleString()} picked{:else}{count}{/if}
+	</span>
+	{#if !fill.editable && !tab.readOnly}
+		{@render rule()}
+		<span role="note">Its security settings don’t allow changes.</span>
+		<button type="button" class="button h-[28px] gap-1" onclick={() => void unlockDocument(tab)}>
+			<LockOpen size={16} aria-hidden="true" />Unlock…
+		</button>
+	{/if}
+	{@render rule()}
+	<button type="button" class="button button-primary h-[28px]" data-tip="Back to reading (Esc)" onclick={() => void leaveFillSign(tab)}>
+		Done
+	</button>
+</div>

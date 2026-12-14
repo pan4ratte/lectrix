@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-keep-signature"
+description = "Enables the keep_signature command without any pre-configured scope."
+commands.allow = ["keep_signature"]
+
+[[permission]]
+identifier = "deny-keep-signature"
+description = "Denies the keep_signature command without any pre-configured scope."
+commands.deny = ["keep_signature"]

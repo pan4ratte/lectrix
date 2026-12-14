@@ -189,6 +189,61 @@ pub fn candidates(look: Look, text: &str) -> Vec<Arc<Face>> {
     out
 }
 
+/// The regular face of the installed family `family` (any case), if it is a TrueType font
+/// that may be embedded and subset: a typed signature's font (Fill & Sign).
+pub fn family_face(family: &str) -> Option<Arc<Face>> {
+    let entry = installed_fonts().best_match(family, false, false)?;
+    load(&entry.path, entry.index)
+}
+
+/// Families of installed fonts that look handwritten, for typed signatures (Fill & Sign),
+/// in the order they are offered: those of `HANDWRITING` that are installed and can be
+/// embedded and that have the letters of `sample`.
+pub fn handwriting_families(sample: &str) -> Vec<String> {
+    HANDWRITING
+        .iter()
+        .filter(|family| {
+            family_face(family).is_some_and(|face| {
+                face.sfnt()
+                    .is_some_and(|s| sample.chars().all(|c| s.glyph_index(c).is_some()))
+            })
+        })
+        .map(|family| (*family).to_owned())
+        .collect()
+}
+
+/// Handwriting and script fonts of Windows, Office, macOS and Linux distributions, those
+/// most installed first.
+const HANDWRITING: &[&str] = &[
+    "Segoe Script",
+    "Segoe Print",
+    "Ink Free",
+    "Gabriola",
+    "Monotype Corsiva",
+    "Lucida Handwriting",
+    "Brush Script MT",
+    "Freestyle Script",
+    "Bradley Hand ITC",
+    "Kristen ITC",
+    "Mistral",
+    "Vladimir Script",
+    "Edwardian Script ITC",
+    "French Script MT",
+    "Snell Roundhand",
+    "Apple Chancery",
+    "Bradley Hand",
+    "Noteworthy",
+    "Caveat",
+    "Marck Script",
+    "Bad Script",
+    "Dancing Script",
+    "Kalam",
+    "Z003",
+    "URW Chancery L",
+    "TeX Gyre Chorus",
+    "Purisa",
+];
+
 /// For each character of `text`, the first of `faces` that has a glyph for it, with the
 /// glyph; `None` for a character none has. Spaces and line breaks are looked up too.
 pub fn assign(faces: &[Arc<Face>], text: &str) -> Vec<Option<(usize, u16)>> {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-signature-fonts"
+description = "Enables the signature_fonts command without any pre-configured scope."
+commands.allow = ["signature_fonts"]
+
+[[permission]]
+identifier = "deny-signature-fonts"
+description = "Denies the signature_fonts command without any pre-configured scope."
+commands.deny = ["signature_fonts"]

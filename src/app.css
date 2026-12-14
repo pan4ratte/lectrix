@@ -649,6 +649,103 @@ input[type='color'],
 	box-shadow: 0 4px 12px var(--lectrix-page-shadow);
 	white-space: nowrap;
 }
+/* Fill & Sign (section 6.15): an item is a faint box over its drawing until it is
+   hovered or picked; the text being typed, on an all but opaque white (pages are white in
+   both appearances), over the item it changes; a signature follows the pointer, faded. */
+.fill-item {
+	position: absolute;
+	border-radius: 2px;
+}
+.fill-item:hover {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lectrix-accent) 70%, transparent);
+}
+.fill-item-picked,
+.fill-item-picked:hover {
+	box-shadow: inset 0 0 0 1.5px var(--lectrix-accent);
+	background: color-mix(in srgb, var(--lectrix-accent) 8%, transparent);
+}
+.fill-editor {
+	position: absolute;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: rgb(255 255 255 / 0.92);
+	outline: 1.5px dashed var(--lectrix-accent);
+	outline-offset: 2px;
+	resize: none;
+	white-space: pre;
+}
+.fill-ghost {
+	position: absolute;
+	opacity: 0.7;
+	pointer-events: none;
+}
+
+/* The signature dialog: the typed name in each handwriting font, one row each, the one
+   chosen in the accent; the pad drawn on, white as a page, with a line to sign on. */
+.signature-fonts {
+	display: flex;
+	max-height: 196px;
+	flex-direction: column;
+	gap: 2px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding: 2px;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-control);
+}
+.signature-font {
+	display: flex;
+	min-height: 46px;
+	align-items: center;
+	padding: 0 10px;
+	overflow: hidden;
+	border-radius: 4px;
+	cursor: pointer;
+}
+.signature-font:hover {
+	background: var(--lectrix-hover);
+}
+.signature-font:has(input:checked) {
+	background: var(--lectrix-row-selected);
+	box-shadow: inset 0 0 0 1.5px var(--lectrix-accent);
+}
+.signature-font:has(input:focus-visible) {
+	outline: 2px solid var(--lectrix-focus);
+	outline-offset: -2px;
+}
+.signature-sample {
+	color: var(--lectrix-fg);
+	font-size: 22px;
+}
+.signature-pad {
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-control);
+	background: rgb(255 255 255);
+	color: rgb(20 20 20);
+	cursor: crosshair;
+	touch-action: none;
+}
+.signature-pad-line {
+	stroke: rgb(0 0 0 / 0.2);
+	stroke-width: 1;
+	stroke-dasharray: 4 4;
+}
+.signature-picture {
+	display: flex;
+	min-height: 110px;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-control);
+	/* A light check, so a picture's transparent paper shows as such. */
+	background: repeating-conic-gradient(rgb(0 0 0 / 0.06) 0 25%, rgb(255 255 255) 0 50%) 0 0 / 12px 12px;
+}
+
 /* A row of the Fields pane's list, and of a dropdown's items in its properties. */
 .fields-row {
 	display: flex;

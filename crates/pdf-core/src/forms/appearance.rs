@@ -169,7 +169,6 @@ fn shape(
     if !shaping.is_empty() {
         return Err(Error::UnwritableText(dedup(&shaping)));
     }
-    let wanted: Vec<char> = text.chars().filter(|c| *c != '\n').collect();
     let simple_items = |font: &FieldFont| -> Option<Vec<Option<Glyph>>> {
         let FieldFont::Simple { map, codes, .. } = font else {
             return None;
@@ -227,9 +226,15 @@ fn shape(
         }
     }
     // Installed fonts.
-    let faces = fallback::candidates(look, text);
+    shape_installed(&fallback::candidates(look, text), text)
+}
+
+/// Lays `text` out in the first of `faces` that has each character (installed fonts,
+/// embedded as subsets).
+fn shape_installed(faces: &[Arc<Face>], text: &str) -> Result<Shaped> {
+    let wanted: Vec<char> = text.chars().filter(|c| *c != '\n').collect();
     let wanted_text: String = wanted.iter().collect();
-    let assigned = fallback::assign(&faces, &wanted_text);
+    let assigned = fallback::assign(faces, &wanted_text);
     let missing: String = wanted
         .iter()
         .zip(&assigned)
@@ -385,7 +390,7 @@ fn border_width(widget: &PdfObject) -> Result<f64> {
     Ok(1.0)
 }
 
-fn color_op(c: Rgb, stroke: bool) -> String {
+pub(crate) fn color_op(c: Rgb, stroke: bool) -> String {
     let (r, g, b) = (f64::from(c.r), f64::from(c.g), f64::from(c.b));
     if (r - g).abs() < 1e-6 && (g - b).abs() < 1e-6 {
         format!("{} {}\n", num(r), if stroke { "G" } else { "g" })
@@ -401,7 +406,7 @@ fn color_op(c: Rgb, stroke: bool) -> String {
 }
 
 /// A number as content streams write it: at most 4 decimals, no trailing zeros.
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     let s = format!("{:.4}", if v.abs() < 5e-5 { 0.0 } else { v });
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".into() } else { s.into() }
@@ -900,26 +905,7 @@ pub fn write_shown(
 
     let (lines, size, highlights) = layout(&shaped, &content, &frame, align, da.size)?;
 
-    // Fonts: subsets for embedded ones, resource names for all.
-    let mut new_ids: Vec<HashMap<u16, u16>> = vec![HashMap::new(); shaped.fonts.len()];
-    let mut resources = doc.new_dict()?;
-    for (i, font) in shaped.fonts.iter().enumerate() {
-        let obj = match font {
-            FieldFont::Simple { resource, .. } => resource.clone(),
-            FieldFont::Embedded { face } => {
-                let mut used: Vec<(u16, char)> = Vec::new();
-                for g in shaped.items.iter().flatten().filter(|g| g.font == i) {
-                    if !used.iter().any(|(c, _)| *c == g.code) {
-                        used.push((g.code, g.ch));
-                    }
-                }
-                let (obj, ids) = embed(doc, face, &used)?;
-                new_ids[i] = ids;
-                obj
-            }
-        };
-        resources.dict_put(format!("F{i}").as_str(), obj)?;
-    }
+    let (resources, new_ids) = font_resources(doc, &shaped)?;
 
     let mut body = String::new();
     body += "/Tx BMC\nq\n";
@@ -967,6 +953,113 @@ pub fn write_shown(
     ap.dict_put("N", normal)?;
     widget.dict_put("AP", ap)?;
     Ok(())
+}
+
+/// The fonts of `shaped` as a resource dictionary's `/Font` (`/F0`, `/F1`…), embedded fonts
+/// as subsets of the glyphs used; with each font's new glyph ids (empty for simple fonts).
+fn font_resources(
+    doc: &mut PdfDocument,
+    shaped: &Shaped,
+) -> Result<(PdfObject, Vec<HashMap<u16, u16>>)> {
+    let mut new_ids: Vec<HashMap<u16, u16>> = vec![HashMap::new(); shaped.fonts.len()];
+    let mut resources = doc.new_dict()?;
+    for (i, font) in shaped.fonts.iter().enumerate() {
+        let obj = match font {
+            FieldFont::Simple { resource, .. } => resource.clone(),
+            FieldFont::Embedded { face } => {
+                let mut used: Vec<(u16, char)> = Vec::new();
+                for g in shaped.items.iter().flatten().filter(|g| g.font == i) {
+                    if !used.iter().any(|(c, _)| *c == g.code) {
+                        used.push((g.code, g.ch));
+                    }
+                }
+                let (obj, ids) = embed(doc, face, &used)?;
+                new_ids[i] = ids;
+                obj
+            }
+        };
+        resources.dict_put(format!("F{i}").as_str(), obj)?;
+    }
+    Ok((resources, new_ids))
+}
+
+/// One line of text set by [`text_run`].
+pub(crate) struct RunLine {
+    /// Its operators: the font set where it changes (from the first line's first glyph
+    /// on), then the glyphs (`Tj`).
+    pub ops: String,
+    /// Its width in points, the character spacing after each character included.
+    pub width: f64,
+}
+
+/// Text set line by line for a drawing of Lectrix's own (Fill & Sign, `crate::fillsign`):
+/// in `first` where it has the characters (a typed signature's font), else as a form
+/// field's text is set in a font of `look` (the standard font when Windows-1252 has the
+/// text, else installed fonts, embedded as subsets). Returns the fonts (a resource
+/// dictionary's `/Font`: `/F0`, `/F1`…) and the lines. Text that needs shaping, or a
+/// character no font has, is refused (`Error::UnwritableText`).
+pub(crate) fn text_run(
+    doc: &mut PdfDocument,
+    text: &str,
+    look: Look,
+    first: Option<Arc<Face>>,
+    size: f64,
+    char_spacing: f64,
+) -> Result<(PdfObject, Vec<RunLine>)> {
+    let text = clean(text);
+    let shaped = match first {
+        Some(face) => {
+            let shaping: String = text.chars().filter(|c| needs_shaping(*c)).collect();
+            if !shaping.is_empty() {
+                return Err(Error::UnwritableText(dedup(&shaping)));
+            }
+            let mut faces = vec![face];
+            for f in fallback::candidates(look, &text) {
+                if !faces.iter().any(|g| Arc::ptr_eq(g, &f)) {
+                    faces.push(f);
+                }
+            }
+            shape_installed(&faces, &text)?
+        }
+        None => {
+            let name = match look {
+                Look::Sans => "Helvetica",
+                Look::Serif => "Times-Roman",
+                Look::Mono => "Courier",
+            };
+            shape(doc, None, Some(name), &text)?
+        }
+    };
+    let (resources, new_ids) = font_resources(doc, &shaped)?;
+    let mut lines = Vec::new();
+    let mut current: Option<usize> = None;
+    for line in shaped.items.split(Option::is_none) {
+        let glyphs: Vec<Glyph> = line.iter().flatten().copied().collect();
+        let mut ops = String::new();
+        let mut start = 0;
+        while start < glyphs.len() {
+            let font = glyphs[start].font;
+            let mut end = start;
+            while end < glyphs.len() && glyphs[end].font == font {
+                end += 1;
+            }
+            if current != Some(font) {
+                let _ = writeln!(ops, "/F{font} {} Tf", num(size));
+                current = Some(font);
+            }
+            let _ = writeln!(
+                ops,
+                "{}Tj",
+                encode(&shaped.fonts[font], &glyphs[start..end], &new_ids[font])
+            );
+            start = end;
+        }
+        lines.push(RunLine {
+            ops,
+            width: width_of(&glyphs) * size + char_spacing * glyphs.len() as f64,
+        });
+    }
+    Ok((resources, lines))
 }
 
 /// Writes the appearance of a signature field that holds no signature: its background and
@@ -1068,7 +1161,7 @@ fn mark_metrics(mark: u8) -> (f64, f64) {
 }
 
 /// Four Bézier curves round a circle at (`cx`, `cy`) of radius `r`.
-fn circle(cx: f64, cy: f64, r: f64) -> String {
+pub(crate) fn circle(cx: f64, cy: f64, r: f64) -> String {
     let k = r * 0.552_284_75;
     format!(
         "{x1} {cy} m {x1} {u} {v} {y1} {cx} {y1} c {w} {y1} {x0} {u} {x0} {cy} c {x0} {d} {w} {y0} {cx} {y0} c {v} {y0} {x1} {d} {x1} {cy} c\n",

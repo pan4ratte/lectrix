@@ -19,6 +19,8 @@ export async function prepareForm(tab: DocTab) {
 	if (field instanceof HTMLElement && isTextInput(field)) field.blur();
 	if (fullscreen.on) await fullscreen.leave().catch(() => {});
 	if (tab.organize) leaveOrganize(tab);
+	// Fill & Sign is left for it (the text being typed is written first, on blur above).
+	tab.fillSign = null;
 	tools.tool = 'select';
 	tab.draft = null;
 	tab.selection = null;

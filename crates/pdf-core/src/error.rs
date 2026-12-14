@@ -40,6 +40,9 @@ pub enum Error {
     UnwritableText(String),
     /// The field's keystroke or validate script refused the value (it has told the user
     /// why through its own alert, ADR 0039).
+    /// Fill & Sign text with characters Lectrix can't write (shaping, or no font).
+    #[error("these characters can't be written on the page: {0}")]
+    UnwritableItemText(String),
     #[error("the form's script refused the value")]
     ScriptRefused,
     /// A name a field can't be given (Prepare form): the reason, in plain words for the

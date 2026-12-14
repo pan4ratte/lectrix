@@ -1739,3 +1739,303 @@ fn code_named_cff(codes: &[u8]) -> Vec<u8> {
     font.extend(private);
     font
 }
+
+/// What [`acrobat_fill_sign_document`]'s items are, as Acrobat DC wrote them (2026-12-13):
+/// subtype, text (for text items) and where the item's box is in view space, about.
+pub const ACROBAT_FILL_SIGN_ITEMS: &[(&str, Option<&str>)] = &[
+    ("text", Some("Mark")),
+    ("x", None),
+    ("check", None),
+    ("dot", None),
+    ("text", Some("13.12.2026")),
+    ("text", Some("Some long comment\nthat has a second line")),
+    ("signature", None),
+    ("text", Some("123456")),
+    ("roundrect", None),
+    ("text", Some("An address in orange")),
+    ("line", None),
+];
+
+/// A one-page document with Fill & Sign items as Acrobat DC writes them (read from a file
+/// it made, 2026-12-13; ADR 0045): drawn into the page's content in a container
+/// (`/ADBE_FillSign /Subtype /page`) of two (`/excludedFields`, and `/fields` with optional
+/// content), each item a form XObject with Acrobat's `/ADBE_FillSign` keys, in the order of
+/// [`ACROBAT_FILL_SIGN_ITEMS`]. Text in Helvetica (Acrobat embeds Arial), the comb text in
+/// Courier, the signature a 2 × 2 picture with a soft mask.
+pub fn acrobat_fill_sign_document() -> Result<PdfDocument> {
+    let mut doc = PdfDocument::new();
+    let helv = doc.new_object_from_str(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    )?;
+    let helv = doc.add_object(&helv)?;
+    let courier = doc.new_object_from_str(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
+    )?;
+    let courier = doc.add_object(&courier)?;
+
+    let stream = |doc: &mut PdfDocument, dict: &str, content: &str| -> Result<PdfObject> {
+        let d = doc.new_object_from_str(dict)?;
+        Ok(doc.add_stream(
+            &Buffer::from_copied_bytes(content.as_bytes())?,
+            Some(&d),
+            false,
+        )?)
+    };
+    let text_item = |doc: &mut PdfDocument,
+                     font: &PdfObject,
+                     size: f64,
+                     color: [f64; 3],
+                     extra: &str,
+                     at: (f64, f64),
+                     lines: &[&str],
+                     width: f64|
+     -> Result<PdfObject> {
+        let joined = lines.join("\n");
+        let hash = crate::fillsign::acrobat_hash(&joined);
+        let n = lines.len() as f64;
+        let mut content = String::from("0 TL\nq\nBT\n");
+        for (i, line) in lines.iter().enumerate() {
+            content += "/P BMC \n";
+            if i == 0 {
+                content += &format!(
+                    "{} {} {} rg\n0 i \n/TT0 {size} Tf\n{extra} Tc 0 Tw 0 Ts 100 Tz 0 Tr 1 0 0 1 0 0 Tm\n",
+                    color[0], color[1], color[2]
+                );
+            } else {
+                content += &format!("0 -{size} TD\n");
+            }
+            content += &format!("({line})Tj\nEMC \n");
+        }
+        content += "ET\nQ\n";
+        let spacing = if extra == "0" {
+            String::new()
+        } else {
+            format!("/CharSpacing {extra} ")
+        };
+        let dict = format!(
+            "<< /Type /XObject /Subtype /Form /FormType 1 \
+             /BBox [0 {} {width} {}] /Matrix [1 0 0 1 {} {}] \
+             /Resources << /ProcSet [/PDF /Text] >> \
+             /ADBE_FillSign << /Type /FillSignData /Subtype /text /AutoWidth true /DetectedField true \
+             {spacing}/FieldColor [{} {} {}] /Size [{width} {}] /Text {hash} >> >>",
+            -0.325 * size - (n - 1.0) * size,
+            1.04 * size,
+            at.0,
+            at.1,
+            color[0],
+            color[1],
+            color[2],
+            1.365 * size + (n - 1.0) * size,
+        );
+        let item = stream(doc, &dict, &content)?;
+        let mut fonts = doc.new_dict()?;
+        fonts.dict_put("TT0", font.clone())?;
+        item.get_dict("Resources")?
+            .ok_or_else(|| crate::Error::InvalidArgument("no resources".into()))?
+            .dict_put("Font", fonts)?;
+        Ok(item)
+    };
+    let shape =
+        |doc: &mut PdfDocument, subtype: &str, bbox: [f64; 4], at: (f64, f64), content: &str| {
+            stream(
+                doc,
+                &format!(
+                    "<< /Type /XObject /Subtype /Form /FormType 1 /BBox [{} {} {} {}] \
+                 /Matrix [1 0 0 1 {} {}] /Resources << >> \
+                 /ADBE_FillSign << /Type /FillSignData /Subtype /{subtype} /DetectedField true \
+                 /FieldColor [0 0 0] >> >>",
+                    bbox[0], bbox[1], bbox[2], bbox[3], at.0, at.1
+                ),
+                content,
+            )
+        };
+
+    let mut items = vec![
+        text_item(
+            &mut doc,
+            &helv,
+            12.0,
+            [0.0; 3],
+            "0",
+            (96.9341, 701.922),
+            &["Mark"],
+            27.336,
+        )?,
+        shape(
+            &mut doc,
+            "x",
+            [0.0, 0.0, 10.7984, 10.7983],
+            (59.5165, 489.646),
+            "0 TL\nq\nq\n1 0 0 1 1.0798 1.0798 cm\n0 0 0 RG\n1.08 w 1 J \n0 0 m\n8.639 8.639 l\n8.639 0 m\n0 8.639 l\nS\nQ\nQ\n",
+        )?,
+        shape(
+            &mut doc,
+            "check",
+            [0.0, 0.0, 10.7984, 10.7983],
+            (159.715, 489.646),
+            "0 TL\nq\nq\n1 0 0 1 1.0798 5.3992 cm\n0 0 0 RG\n1.08 w 1 J \n0 0 m\n2.52 -4.319 l\n8.639 4.319 l\nS\nQ\nQ\n",
+        )?,
+        shape(
+            &mut doc,
+            "dot",
+            [0.0, 0.0, 10.7984, 10.5472],
+            (134.603, 457.753),
+            "0 TL\nq\nq\n1 0 0 1 8.6387 5.2736 cm\n0 0 0 rg\n0 0 m\n0 1.747 -1.45 3.164 -3.24 3.164 c\n-5.029 3.164 -6.479 1.747 -6.479 0 c\n-6.479 -1.747 -5.029 -3.164 -3.24 -3.164 c\n-1.45 -3.164 0 -1.789 0 0 c\nh\nf\nQ\nQ\n",
+        )?,
+        text_item(
+            &mut doc,
+            &helv,
+            12.0,
+            [0.0; 3],
+            "0",
+            (330.0, 701.922),
+            &["13.12.2026"],
+            60.048,
+        )?,
+        text_item(
+            &mut doc,
+            &helv,
+            12.0,
+            [0.0; 3],
+            "0",
+            (103.714, 156.229),
+            &["Some long comment", "that has a second line"],
+            130.0,
+        )?,
+    ];
+    // The signature: a picture in a unit square, scaled by the matrix (Acrobat's).
+    let mask = stream(
+        &mut doc,
+        "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 >>",
+        "\u{0}\u{7f}\u{7f}\u{0}",
+    )?;
+    let mut picture = stream(
+        &mut doc,
+        "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 >>",
+        "\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}\u{0}",
+    )?;
+    picture.dict_put("SMask", mask)?;
+    let signature = stream(
+        &mut doc,
+        "<< /Type /XObject /Subtype /Form /FormType 1 /BBox [0 1 1 0] \
+         /Matrix [41.1013 0 0 45.7047 76.1323 293.266] /Resources << /ProcSet [/PDF /ImageC] >> \
+         /ADBE_FillSign << /Type /FillSignData /Subtype /signature /AssetID (GlobalSignatureAsset1) \
+         /FieldColor [0 0 0] /FieldOwner <00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff> >> >>",
+        "0 TL\nq\nq\n/Im0 Do\nQ\nQ\n",
+    )?;
+    let mut images = doc.new_dict()?;
+    images.dict_put("Im0", picture)?;
+    signature
+        .get_dict("Resources")?
+        .ok_or_else(|| crate::Error::InvalidArgument("no resources".into()))?
+        .dict_put("XObject", images)?;
+    items.push(signature);
+    items.push(text_item(
+        &mut doc,
+        &courier,
+        14.0,
+        [0.0; 3],
+        "5.5793",
+        (131.0, 526.0),
+        &["123456"],
+        83.8756,
+    )?);
+    items.push(shape(&mut doc, "roundrect", [0.0, 0.0, 62.53, 27.6237], (252.631, 482.363),
+        "0 TL\nq\nq\n1 0 0 1 3 13.8119 cm\n0 0 0 RG\n3 w 1 J \n0 0 m\n0 -10.812 0 -10.812 10.812 -10.812 c\n45.718 -10.812 l\n56.53 -10.812 56.53 -10.812 56.53 0 c\n56.53 0 l\n56.53 10.812 56.53 10.812 45.718 10.812 c\n10.812 10.812 l\n0 10.812 0 10.812 0 0 c\n0 0 l\nS\nQ\nQ\n")?);
+    let orange = text_item(
+        &mut doc,
+        &helv,
+        9.0,
+        [1.0, 0.439209, 0.00784302],
+        "0",
+        (104.217, 675.0),
+        &["An address in orange"],
+        90.0,
+    )?;
+    let line = shape(
+        &mut doc,
+        "line",
+        [0.0, 0.0, 260.165, 15.3186],
+        (54.7452, 220.0),
+        "0 TL\nq\nq\n1 0 0 1 3 7.6593 cm\n0 0 0 RG\n3 w 1 J \n0 0 m\n254.165 0 l\nS\nQ\nQ\n",
+    )?;
+    items.push(line);
+
+    // The containers: `excludedFields` draws all but the orange text, which `fields` draws
+    // inside the "Adobe Fill & Sign" optional content.
+    let container = |doc: &mut PdfDocument,
+                     subtype: &str,
+                     children: Vec<PdfObject>,
+                     oc: Option<PdfObject>|
+     -> Result<PdfObject> {
+        let mut content = String::from("0 TL\nq\n");
+        let mut xobjects = doc.new_dict()?;
+        for (i, child) in children.into_iter().enumerate() {
+            content += &format!("q\n0 Tc 0 Tw 0 Ts 100 Tz 0 Tr /Fm{i} Do\nQ\n");
+            xobjects.dict_put(format!("Fm{i}").as_str(), child)?;
+        }
+        content += "Q\n";
+        let mut c = stream(
+            doc,
+            &format!(
+                "<< /Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 612 792] /Matrix [1 0 0 1 0 0] \
+                 /Resources << >> /ADBE_FillSign << /Type /FillSignData /Subtype /{subtype} >> >>"
+            ),
+            &content,
+        )?;
+        c.get_dict("Resources")?
+            .ok_or_else(|| crate::Error::InvalidArgument("no resources".into()))?
+            .dict_put("XObject", xobjects)?;
+        if let Some(oc) = oc {
+            c.dict_put("OC", oc)?;
+        }
+        Ok(c)
+    };
+    let ocg = doc.new_object_from_str("<< /Type /OCG /Name (Adobe Fill & Sign) >>")?;
+    let ocg = doc.add_object(&ocg)?;
+    let mut ocmd = doc.new_object_from_str("<< /Type /OCMD >>")?;
+    ocmd.dict_put("OCGs", ocg.clone())?;
+    let ocmd = doc.add_object(&ocmd)?;
+    let excluded = container(&mut doc, "excludedFields", items, None)?;
+    let fields = container(&mut doc, "fields", vec![orange], Some(ocmd))?;
+    let page_container = container(&mut doc, "page", vec![excluded, fields], None)?;
+
+    let content = "BT /F1 16 Tf 50 750 Td (Application form) Tj ET\n\
+                   BT /F1 10 Tf 60 700 Td (Name:) Tj ET\n\
+                   60 100 390 70 re S\n\
+                   /ADBE_FillSign BMC \nq\n1 w \n/Fm0 Do\nQ\nEMC \n";
+    let content = doc.add_stream(&Buffer::from_copied_bytes(content.as_bytes())?, None, false)?;
+    let mut fonts = doc.new_dict()?;
+    fonts.dict_put("F1", helv)?;
+    let mut xobjects = doc.new_dict()?;
+    xobjects.dict_put("Fm0", page_container)?;
+    let mut resources = doc.new_dict()?;
+    resources.dict_put("Font", fonts)?;
+    resources.dict_put("XObject", xobjects)?;
+    let mut page = doc.new_dict()?;
+    page.dict_put("Type", PdfObject::new_name("Page")?)?;
+    page.dict_put(
+        "MediaBox",
+        objects::rect_array(&doc, Rect::new(0.0, 0.0, 612.0, 792.0))?,
+    )?;
+    page.dict_put("Resources", resources)?;
+    page.dict_put("Contents", content)?;
+    let page = doc.add_object(&page)?;
+    doc.insert_page(0, &page)?;
+
+    let mut catalog = doc.catalog()?;
+    let info = doc.new_object_from_str("<< /Version 100 >>")?;
+    catalog.dict_put("ADBE_FillSignInfo", info)?;
+    let mut properties = doc.new_object_from_str("<< /D << /Order [] /RBGroups [] >> >>")?;
+    let mut on = doc.new_array()?;
+    on.array_push(ocg.clone())?;
+    properties
+        .get_dict("D")?
+        .ok_or_else(|| crate::Error::InvalidArgument("no default configuration".into()))?
+        .dict_put("ON", on)?;
+    let mut groups = doc.new_array()?;
+    groups.array_push(ocg)?;
+    properties.dict_put("OCGs", groups)?;
+    catalog.dict_put("OCProperties", properties)?;
+    Ok(doc)
+}

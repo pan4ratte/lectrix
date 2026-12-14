@@ -243,6 +243,10 @@ pub enum Operation {
     ImportFormData {
         values: Vec<forms::data::FieldData>,
     },
+    /// Places, changes or deletes Fill & Sign items (section 6.15, ADR 0045).
+    FillSign {
+        edit: crate::fillsign::FillSignEdit,
+    },
 }
 
 impl Operation {
@@ -296,6 +300,7 @@ impl Operation {
             Operation::PressButton { .. } => "Press button".into(),
             Operation::EditForm { edit } => edit.name(),
             Operation::ImportFormData { .. } => "Import form data".into(),
+            Operation::FillSign { edit } => edit.name(),
             Operation::SetDescription { .. } => "Change properties".into(),
         }
     }
@@ -333,6 +338,7 @@ impl Operation {
                 Some(l) => format!("Delete {l}"),
                 None => self.name(),
             },
+            Operation::FillSign { edit } => edit.step_name(doc),
             _ => self.name(),
         }
     }
@@ -350,6 +356,7 @@ impl Operation {
                 | Operation::AddReply { .. }
                 | Operation::RepairAnnotations
                 | Operation::EditForm { .. }
+                | Operation::FillSign { .. }
         )
     }
 
@@ -410,7 +417,8 @@ impl Operation {
             | Operation::ResetForm { .. }
             | Operation::PressButton { .. }
             | Operation::EditForm { .. }
-            | Operation::ImportFormData { .. } => false,
+            | Operation::ImportFormData { .. }
+            | Operation::FillSign { .. } => false,
         }
     }
 
@@ -442,7 +450,8 @@ impl Operation {
             | Operation::ResetForm { .. }
             | Operation::PressButton { .. }
             | Operation::EditForm { .. }
-            | Operation::ImportFormData { .. } => OutlineEffect::None,
+            | Operation::ImportFormData { .. }
+            | Operation::FillSign { .. } => OutlineEffect::None,
         }
     }
 
@@ -583,6 +592,13 @@ impl Operation {
                 Error::InvalidArgument("there are no values to import".into()),
             ),
             Operation::ImportFormData { .. } => Ok(()),
+            Operation::FillSign { edit } => {
+                edit.validate()?;
+                match edit.pages().into_iter().find(|p| *p >= page_count) {
+                    Some(bad) => Err(Error::PageOutOfRange(bad)),
+                    None => Ok(()),
+                }
+            }
         }
     }
 
@@ -767,6 +783,7 @@ impl Operation {
             | Operation::PressButton { .. }
             | Operation::EditForm { .. }
             | Operation::ImportFormData { .. } => Ok(None),
+            Operation::FillSign { edit } => edit.apply(doc),
         }
     }
 }

@@ -37,6 +37,7 @@ import {
 	sameAdjustments
 } from '#lib/features/viewer/adjustments.ts';
 import type { ComparePane } from '#lib/features/compare/compare.svelte.ts';
+import type { FillSignState } from '#lib/features/fillsign/state.svelte.ts';
 import type { PrepareState } from '#lib/features/forms/prepare.svelte.ts';
 import type { OrganizeState } from '#lib/features/organize/organize.svelte.ts';
 import { NavHistory, type ViewPosition } from '#lib/features/viewer/history.ts';
@@ -927,6 +928,9 @@ export class DocTab {
 	/** The form's fields are being prepared (section 6.15): shown as boxes to make, move and
 	 * change, not filled in. Null while the document is read. */
 	prepare = $state<PrepareState | null>(null);
+	/** Text, marks and a signature are put on the pages (section 6.15, Fill & Sign): its bar
+	 * is on screen, and the pages' clicks place and pick them. Null while the document is read. */
+	fillSign = $state<FillSignState | null>(null);
 
 	selection = $state<{ anchor: Caret; focus: Caret } | null>(null);
 	/** The text cursor a click with the Select tool or a markup tool put in the text (section

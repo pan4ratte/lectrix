@@ -5,7 +5,8 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 Job 1, filling in, was built 2026-12-03 (ADR 0038); job 2, scripts, 2026-12-04 (ADR 0039);
 job 3, Prepare form, 2026-12-09 (ADR 0040); job 4, formats, checks and calculations in
 Prepare form, 2026-12-10 (ADR 0041); job 5, finding fields, 2026-12-10 (ADR 0042); job 6,
-form data and the flattened copy, 2026-12-13 (ADR 0044).
+form data and the flattened copy, 2026-12-13 (ADR 0044); job 7, Fill & Sign, 2026-12-13
+(ADR 0045).
 
 - **Scripts that need shaping can't be filled in:** Arabic, Hebrew, Indic and South-East
   Asian text is refused with a plain message ("Lectrix can't write these characters into
@@ -74,6 +75,29 @@ form data and the flattened copy, 2026-12-13 (ADR 0044).
   with JSON in it), so they paste only into Lectrix; Acrobat gets their names as text. A
   pasted field with "another action" (submit, a named action) gets none: only the actions
   Lectrix writes are copied.
+- **Fill & Sign, what Acrobat makes of Lectrix's items:** written as Acrobat writes them
+  (ADR 0045), but not yet opened in Acrobat by a person: whether its Fill & Sign moves,
+  edits and deletes Lectrix's text and marks, and a signature without its `/AssetID` and
+  `/FieldOwner`, drawn as vector strokes where Acrobat writes a picture (the manual
+  checklist, "Forms"). If Acrobat won't take strokes, a drawn signature is to be written as
+  a picture.
+- **Fill & Sign, what it doesn't do yet:** Lectrix writes its items in Acrobat's
+  `/excludedFields` container only, never `/fields` with Acrobat's optional content group
+  (Acrobat's own items there are read and changed); items can't be turned or copied and
+  pasted; text doesn't shrink to fit a found field's width, and snaps only to what Find
+  fields finds (a labelled line, a box, a table cell, a checkbox, a row of letter boxes),
+  not to any line on the page. Today's date has the system's short form, with no choice of
+  format. The editor types in Arial (Liberation Sans on Linux) where the item is drawn in
+  Helvetica, and in Courier New for letter boxes, so a line can end a little
+  differently once written; on a page turned on screen, it turns with the page.
+- **Fill & Sign's typed signature** needs a handwriting font installed, found through the
+  installed-font index: Windows has Segoe Script, Segoe Print and Ink Free. On Linux and
+  macOS the index is empty until it covers those systems (ADR 0005, fontconfig and Core
+  Text), so no handwriting font is offered and a typed name is written in a standard serif
+  font; drawn signatures and pictures work everywhere. The list of families Lectrix
+  offers (`fonts::fallback::HANDWRITING`) already names Linux's and macOS's (Purisa, URW
+  Chancery L, Apple Chancery, Snell Roundhand, …). No font is bundled (the user's choice,
+  2026-12-13).
 - **Not checked by a person yet:** form data exchanged with Acrobat both ways, and
   flattened copies in Acrobat, Foxit, Edge and Firefox; fields made in Prepare form in Acrobat's Prepare Form
   (formats, checks and calculations in its Format, Validate and Calculate tabs too),

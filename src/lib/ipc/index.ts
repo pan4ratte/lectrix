@@ -118,6 +118,22 @@ export type { FormFont } from './generated/FormFont';
 export type { NewFieldInput } from './generated/NewFieldInput';
 export type { NewFieldKind } from './generated/NewFieldKind';
 export type { RectChange } from './generated/RectChange';
+export type { FillSignEditInput } from './generated/FillSignEditInput';
+export type { FillSignItem } from './generated/FillSignItem';
+export type { FillSignItems } from './generated/FillSignItems';
+import type { FillSignItems } from './generated/FillSignItems';
+export type { FillSignKind } from './generated/FillSignKind';
+export type { FillSignRect } from './generated/FillSignRect';
+export type { FillSignRef } from './generated/FillSignRef';
+export type { NewFillSignItem } from './generated/NewFillSignItem';
+export type { SavedSignatures } from './generated/SavedSignatures';
+import type { SavedSignatures } from './generated/SavedSignatures';
+export type { SignatureInkInput } from './generated/SignatureInkInput';
+import type { SignatureInkInput } from './generated/SignatureInkInput';
+export type { SignaturePicture } from './generated/SignaturePicture';
+import type { SignaturePicture } from './generated/SignaturePicture';
+export type { SignatureSlot } from './generated/SignatureSlot';
+import type { SignatureSlot } from './generated/SignatureSlot';
 export type { TabOrder } from './generated/TabOrder';
 export type { TextAlign } from './generated/TextAlign';
 export type { Visibility } from './generated/Visibility';
@@ -526,6 +542,17 @@ export const getFormDesign = (id: number) => invoke<FormDesign>('get_form_design
  * most 16), none where the form has one. */
 export const findFormFields = (id: number, start: number, count: number) =>
 	invoke<FoundFields>('find_form_fields', { id, start, count });
+/** Every Fill & Sign item of the document, Lectrix's and Acrobat's (ADR 0045). */
+export const getFillSignItems = (id: number) => invoke<FillSignItems>('get_fill_sign_items', { id });
+/** The signature and initials kept for Fill & Sign. */
+export const getSavedSignatures = () => invoke<SavedSignatures>('get_saved_signatures');
+/** Keeps a signature or initials for the next document, or forgets them (`ink` null). */
+export const keepSignature = (slot: SignatureSlot, ink: SignatureInkInput | null) =>
+	invoke<SavedSignatures>('keep_signature', { slot, ink });
+/** The Open dialog for a picture of a signature, made a signature; null if cancelled. */
+export const pickSignatureImage = () => invoke<SignaturePicture | null>('pick_signature_image');
+/** The installed handwriting fonts a typed signature can be written in. */
+export const signatureFonts = () => invoke<string[]>('signature_fonts');
 /** The Open dialog for form data (FDF, XFDF) and the values of the file picked; null if
  * cancelled. */
 export const pickFormData = () => invoke<FormDataFile | null>('pick_form_data');

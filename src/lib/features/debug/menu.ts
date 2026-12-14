@@ -95,6 +95,8 @@ export function debugMenu(): AppMenu {
 				item('flatten-question', 'Flattened copy: what to draw in', () => rehearseForms('flattenQuestion')),
 				item('flattened', 'Flattened copy saved', () => rehearseForms('flattened')),
 				item('nothing-to-flatten', 'Nothing to flatten', () => rehearseForms('nothingToFlatten')),
+				item('fill-sign-refused', 'Fill & Sign not allowed', () => rehearseForms('fillSignRefused')),
+				item('unwritable-on-page', 'Characters Fill & Sign can’t write', () => rehearseForms('unwritableOnPage')),
 				item('script-refused', 'Form script asked for what Lectrix refuses', () => rehearseScripts('refused'))
 			]),
 			submenu('Form scripts', [

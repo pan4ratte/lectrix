@@ -8,6 +8,7 @@ import { notifyLookupShortened } from '#lib/features/annotations/actions.ts';
 import { showUpdated } from '#lib/features/changelog/announce.ts';
 import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/changelog/changelog.ts';
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
+import { notifyFillSignRefused } from '#lib/features/fillsign/actions.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
 import {
 	notifyFieldsFound,
@@ -196,6 +197,8 @@ export function rehearseForms(
 		| 'flattenQuestion'
 		| 'flattened'
 		| 'nothingToFlatten'
+		| 'fillSignRefused'
+		| 'unwritableOnPage'
 ) {
 	const name = app.active?.name ?? 'Application.pdf';
 	if (what === 'imported')
@@ -235,6 +238,13 @@ export function rehearseForms(
 	else if (what === 'refused') notifyFillRefused();
 	else if (what === 'changeRefused') notifyFormChangeRefused();
 	else if (what === 'noFieldsToPaste') notifyNoFieldsToPaste();
+	else if (what === 'fillSignRefused') notifyFillSignRefused();
+	else if (what === 'unwritableOnPage')
+		app.showError({
+			message: 'Lectrix can’t write these characters on the page: שלום',
+			suggestion: 'Lectrix can’t write Arabic, Hebrew or Indic text yet. For other characters, install a font that has them and try again.',
+			code: 'general'
+		});
 	else
 		app.showError({
 			message: 'Lectrix can’t write these characters into the form field: مرحبا',

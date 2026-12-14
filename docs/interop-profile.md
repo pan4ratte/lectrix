@@ -196,13 +196,34 @@ formats and calculations ADR 0041, finding fields ADR 0042, form data and the fl
     a signature field's frame, Repair annotations' for annotations), never MuPDF's. The
     catalog loses `/AcroForm`, `/Perms` and `/NeedsRendering`, and a PDF/A claim. The copy
     keeps the document's encryption and is written in full, unused objects dropped.
+16. **Fill & Sign items** (ADR 0045) are not annotations: each is a form XObject drawn into
+    the page's content, written as Acrobat's Fill & Sign writes it, so every reader shows
+    and prints it and Acrobat can change it as its own. The page's content gets a last
+    stream `/ADBE_FillSign BMC q 1 w /FmN Do Q EMC`, after the page's own `q` balance is
+    closed, in a new `/Contents` array, with the page's own `/Resources` (a copy of
+    inherited or shared ones); `/FmN` is a container (`/ADBE_FillSign /Subtype /page`)
+    holding `/excludedFields`, which draws the items with `q 0 Tc 0 Tw 0 Ts 100 Tz 0 Tr
+    /FmN Do Q`. Each item has Acrobat's `/ADBE_FillSign << /Type /FillSignData /Subtype …
+    >>` (`/text`, `/check`, `/x`, `/dot`, `/line`, `/roundrect`, `/signature`, initials
+    too) with `/FieldColor`, and for text `/AutoWidth`, `/Size`, `/Text` (Java's
+    `String.hashCode` of the text, lines joined by `\n`), `/CharSpacing` in boxes and
+    `/DetectedField` on a found field; these are the only private keys Lectrix writes, and
+    they are Acrobat's. Text in Helvetica or Courier (WinAnsi) where they have it, else an
+    installed font embedded as a subset (rule 2's fallback), each line in `/P BMC`; no
+    `/AssetID` or `/FieldOwner` on a signature. A container's `/BBox` is the union of what
+    it draws, plus a point, after every change. A move or a scale changes only an item's
+    `/Matrix`; a change of its text, size or colour draws it anew in the same object, its
+    other keys kept; a delete takes its `Do` out of its container. Acrobat's own items,
+    `/fields` and its optional content included, are read and changed alike, never
+    rewritten whole. The catalog gets `/ADBE_FillSignInfo << /Version 100 >>`. Placing and
+    changing items needs permission bit 6.
 
 Where it is enforced: `crates/pdf-core/src/forms/` (`read.rs`, `fill.rs`, `appearance.rs`,
 `xfa.rs`, `script.rs`; Tab order in `read.rs`; Prepare form in `create.rs`, `edit.rs`,
-`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`; finding fields in `find.rs`; form data in `data.rs`), `flatten.rs`,
+`tree.rs` and `design.rs`; formats and calculations in `format.rs` and `aform.js`; finding fields in `find.rs`; form data in `data.rs`), `flatten.rs`, `fillsign/` (Fill & Sign),
 `ffi/scripts.c` and `fonts/sfnt.rs` (the TrueType subsetter);
 tested in `crates/pdf-core/tests/forms.rs`, `form_scripts.rs`, `form_design.rs` and
-`form_formats.rs`, `form_find.rs` and `form_data.rs`
+`form_formats.rs`, `form_find.rs`, `form_data.rs` and `fill_sign.rs` (Acrobat's items, from a copy of a file Acrobat made, read back, changed and kept; every kind placed, read back and undone; items on turned pages upright)
 (`qpdf --check` on every output; a fill writes only the keys above; formatted and
 calculated values drawn by Lectrix; FDF and XFDF round trips; a flattened copy printing
 as the form did, without what doesn't print) and the harness's `forms` suite: every field type of `pdf-cli gen-form` filled

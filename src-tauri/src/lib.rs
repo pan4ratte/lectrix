@@ -11,6 +11,7 @@ mod compress;
 mod documents;
 mod export;
 mod fieldclip;
+mod fillsign;
 mod forms;
 mod images;
 mod ipc;
@@ -106,6 +107,8 @@ pub struct AppState {
     images: images::Images,
     /// Form scripts' alerts waiting for answers and web pages for consent (ADR 0039).
     form_scripts: scripts::FormScripts,
+    /// The signature and initials kept for Fill & Sign (section 6.15).
+    signatures: fillsign::SignatureStore,
 }
 
 impl AppState {
@@ -394,6 +397,10 @@ pub fn run() {
                     .ok()
                     .map(|d| d.join("state.json"))
             };
+            // Kept signatures (Fill & Sign) beside the state file, on this computer only.
+            let signatures_file = store_file
+                .as_ref()
+                .map(|f| f.with_file_name("signatures.json"));
             let compress_folder = compress::folder(recovery_dir(app.handle()).as_deref());
             let recovery = Recovery::new(recovery_dir(app.handle()));
             let recovering = recovery.enabled();
@@ -430,6 +437,7 @@ pub fn run() {
                 export: export::Export::default(),
                 images: images::Images::default(),
                 form_scripts: scripts::FormScripts::default(),
+                signatures: fillsign::SignatureStore::load(signatures_file),
             });
             app.manage(menu::Menus::default());
             app.manage(audience::Audiences::default());
@@ -591,6 +599,11 @@ pub fn run() {
             commands::get_page_text,
             commands::get_page_presentation,
             commands::get_form_design,
+            commands::get_fill_sign_items,
+            commands::get_saved_signatures,
+            commands::keep_signature,
+            commands::pick_signature_image,
+            commands::signature_fonts,
             commands::find_form_fields,
             commands::pick_form_data,
             commands::export_form_data,

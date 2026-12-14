@@ -15,6 +15,7 @@
 	import { HANDLES, handlePoint, outlineQuads, textBoxFrame } from '#lib/features/annotations/geometry.ts';
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import { capabilities, isMarkupTool } from '#lib/features/annotations/tools.ts';
+	import FillSignLayer from '#lib/features/fillsign/FillSignLayer.svelte';
 	import DesignLayer from '#lib/features/forms/DesignLayer.svelte';
 	import FieldLayer from '#lib/features/forms/FieldLayer.svelte';
 	import { pageUrl, type Annotation, type PageSize } from '#lib/ipc/index.ts';
@@ -676,11 +677,18 @@
 		{/if}
 
 		<!-- Form fields (section 6.15): over the page's drawing of them, under a text box being
-		     typed; while the form is prepared, as boxes to move and change, on every page. -->
+		     typed; while the form is prepared, as boxes to move and change, on every page; with
+		     Fill & Sign's items. -->
 		{#if tab.prepare}
 			<DesignLayer {tab} prepare={tab.prepare} {index} {k} {rotation} width={size.width} height={size.height} />
-		{:else if hasFields}
-			<FieldLayer {tab} {index} {k} />
+		{:else}
+			<!-- Fill & Sign takes the page's clicks under its fields, and its items over them. -->
+			{#if tab.fillSign}
+				<FillSignLayer {tab} fill={tab.fillSign} {index} {k} {rotation} width={size.width} height={size.height} />
+			{/if}
+			{#if hasFields}
+				<FieldLayer {tab} {index} {k} />
+			{/if}
 		{/if}
 
 		{#if textDraft}

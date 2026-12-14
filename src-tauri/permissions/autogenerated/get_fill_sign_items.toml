@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-fill-sign-items"
+description = "Enables the get_fill_sign_items command without any pre-configured scope."
+commands.allow = ["get_fill_sign_items"]
+
+[[permission]]
+identifier = "deny-get-fill-sign-items"
+description = "Denies the get_fill_sign_items command without any pre-configured scope."
+commands.deny = ["get_fill_sign_items"]
