@@ -1854,6 +1854,13 @@ pub fn signature_fonts() -> Vec<String> {
     pdf_core::fonts::fallback::handwriting_families("AaBbCc")
 }
 
+/// The installed fonts Fill & Sign's text can be written in, by family, sorted: those that
+/// may be embedded, with Latin letters (section 6.15). Found once a run.
+#[tauri::command(async)]
+pub fn fill_sign_fonts() -> Vec<String> {
+    pdf_core::fonts::fallback::text_families().to_vec()
+}
+
 /// Shows the Open dialog for form data (FDF, XFDF) and reads the file picked (section
 /// 6.15): its values, which `importFormData` then fills in. None if the user cancels.
 #[tauri::command(async)]

@@ -607,6 +607,7 @@ pub fn run() {
             commands::keep_signature,
             commands::pick_signature_image,
             commands::signature_fonts,
+            commands::fill_sign_fonts,
             commands::find_form_fields,
             commands::pick_form_data,
             commands::export_form_data,

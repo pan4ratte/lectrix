@@ -410,3 +410,16 @@ export function initialsOf(name: string): string {
 		.toLocaleUpperCase()
 		.slice(0, 4);
 }
+
+/** What Smaller and Larger change (section 6.15): text's size, a stroke's width, or the
+ * size of marks and signatures; for the text being typed, the items picked (several kinds:
+ * each by its own, shown as sizes), or what the tool places next. */
+export function sizeKind(typing: boolean, picked: readonly { kind: string }[], tool: FillTool): 'text' | 'stroke' | 'scale' {
+	const of = (kind: string) => (kind === 'text' || kind === 'date' ? 'text' : kind === 'line' || kind === 'oval' ? 'stroke' : 'scale');
+	if (typing) return 'text';
+	if (picked.length) {
+		const kinds = new Set(picked.map((i) => of(i.kind)));
+		return kinds.size === 1 ? [...kinds][0]! : 'scale';
+	}
+	return of(tool);
+}

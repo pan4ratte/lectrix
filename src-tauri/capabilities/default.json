@@ -92,6 +92,7 @@
     "allow-keep-signature",
     "allow-pick-signature-image",
     "allow-signature-fonts",
+    "allow-fill-sign-fonts",
     "allow-find-form-fields",
     "allow-pick-form-data",
     "allow-export-form-data",

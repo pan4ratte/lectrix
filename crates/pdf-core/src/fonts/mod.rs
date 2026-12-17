@@ -88,7 +88,7 @@ const UNRESOLVABLE_ALIASES: [(&str, &str); 31] = [
     ("Symbol,Bold", "Symbol"),
 ];
 
-fn strip_subset_prefix(name: &str) -> &str {
+pub(crate) fn strip_subset_prefix(name: &str) -> &str {
     match name.split_once('+') {
         Some((prefix, rest))
             if prefix.len() == 6 && prefix.bytes().all(|b| b.is_ascii_uppercase()) =>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fill-sign-fonts"
+description = "Enables the fill_sign_fonts command without any pre-configured scope."
+commands.allow = ["fill_sign_fonts"]
+
+[[permission]]
+identifier = "deny-fill-sign-fonts"
+description = "Denies the fill_sign_fonts command without any pre-configured scope."
+commands.deny = ["fill_sign_fonts"]

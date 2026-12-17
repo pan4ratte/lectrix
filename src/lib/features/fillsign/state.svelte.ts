@@ -6,6 +6,8 @@
 // of what is placed next, the selection, the text being typed and items being moved or
 // turned until Rust has them.
 
+import { tick } from 'svelte';
+
 import {
 	copyFillSignItems,
 	findFormFields,
@@ -41,14 +43,48 @@ export interface TextEdit {
 	/** Degrees clockwise. */
 	angle: number;
 	color: string;
+	/** Its font ([`FillSignItem.font`]): "Helvetica", "Times", "Courier" or an installed
+	 * family. */
+	font: string;
 	charSpacing: number;
 	detected: boolean;
 	text: string;
 }
 
+/** Items lifted off their page (section 6.15): while they are dragged or turned, each page
+ * they are on shows itself without them, and them alone over it, moved, resized and turned
+ * with their outlines, until the page shows them where they went. */
+export interface Lift {
+	id: number;
+	/** The items as they were, by key. */
+	from: Map<string, FillSignItem>;
+	/** The revision the page was drawn without them at. */
+	revision: number;
+	/** The revision their change made, once Rust has it: the lift ends on each page once
+	 * the page is drawn at it. */
+	until: number | null;
+	/** Each page's images, loaded (true) or failed: the pages' layers load them. */
+	ready: Map<number, Promise<boolean>>;
+}
+
+let lifts = 0;
+
 /** The colour and size of what is placed next: Acrobat's black and a 12 pt font, then as the
  * user last chose them, for every document until Lectrix is closed. */
-const style = $state({ color: '#000000', text: DEFAULTS.text as number, mark: DEFAULTS.mark as number, stroke: DEFAULTS.stroke as number });
+const style = $state({
+	color: '#000000',
+	font: 'Helvetica',
+	text: DEFAULTS.text as number,
+	mark: DEFAULTS.mark as number,
+	stroke: DEFAULTS.stroke as number
+});
+
+/** The fonts picked lately, the last first, for every document until Lectrix closes. */
+const recentFonts = $state<string[]>([]);
+const RECENT_FONTS = 5;
+
+/** How long a quarter turn from the bar or the menu takes to show. */
+export const TURN_MS = 140;
 
 /** How far items pasted onto the page they were copied from go lower and to the right. */
 const PASTE_OFFSET = 12;
@@ -70,8 +106,13 @@ export class FillSignState {
 	editing = $state<TextEdit | null>(null);
 	/** Items being moved or resized, their frames (before their turn) until Rust has them. */
 	preview = $state.raw<Map<string, Box> | null>(null);
-	/** Items being turned, their angles until Rust has them. */
+	/** Items being turned, their angles until Rust has them (not normalized, so a quarter
+	 * turn shows as one). */
 	turning = $state.raw<Map<string, number> | null>(null);
+	/** Items lifted off their pages, or null. */
+	lift = $state.raw<Lift | null>(null);
+	/** A quarter turn is being shown, eased. */
+	animating = $state(false);
 	/** Pages whose fields were looked for, by revision: where text and marks snap. */
 	private found = new Map<number, { revision: number; fields: Promise<FoundField[]> }>();
 	/** Pages whose lines to write on were looked for, by revision. */
@@ -97,6 +138,16 @@ export class FillSignState {
 
 	get color(): string {
 		return style.color;
+	}
+
+	/** The font of text placed next. */
+	get font(): string {
+		return style.font;
+	}
+
+	/** The fonts picked lately, the last first. */
+	get recentFonts(): readonly string[] {
+		return recentFonts;
 	}
 
 	/** The size of what `tool` places next. */
@@ -231,10 +282,10 @@ export class FillSignState {
 	}
 
 	/** Starts typing new text at (x, y) on `page`, or into an item. */
-	type(edit: Omit<TextEdit, 'color' | 'size' | 'base' | 'angle'> & { size?: number }) {
+	type(edit: Omit<TextEdit, 'color' | 'font' | 'size' | 'base' | 'angle'> & { size?: number }) {
 		if (this.refuse()) return;
 		const size = edit.size ?? style.text;
-		this.editing = { color: style.color, angle: 0, ...edit, size, base: size };
+		this.editing = { color: style.color, font: style.font, angle: 0, ...edit, size, base: size };
 	}
 
 	/** Types in a text item: its text in an editor over it, turned as it is. On a field
@@ -254,6 +305,7 @@ export class FillSignState {
 			room: null,
 			angle: item.angle,
 			color: item.color,
+			font: item.font ?? 'Helvetica',
 			charSpacing: item.charSpacing,
 			detected: item.detected,
 			text: item.text
@@ -292,6 +344,7 @@ export class FillSignState {
 			size: e.size,
 			color: e.color,
 			charSpacing: e.charSpacing,
+			font: e.font,
 			detected: e.detected,
 			ink: null
 		});
@@ -332,19 +385,28 @@ export class FillSignState {
 	}
 
 	/** Turns items to new angles round their centres: shown at once, one undo step. Items
-	 * drawn slanted or mirrored can't be turned and are left as they are. */
-	async rotate(turns: { item: FillSignItem; angle: number }[]): Promise<void> {
+	 * drawn slanted or mirrored can't be turned and are left as they are. With `shown`, a
+	 * turn being eased: the angles shown are kept until it has ended too, and the easing
+	 * stops with them, so an angle Rust gives back as another (270° as -90°) never eases
+	 * the long way round. */
+	async rotate(turns: { item: FillSignItem; angle: number }[], shown?: Promise<unknown>): Promise<void> {
 		const changed = turns
 			.filter(({ item }) => item.turnable)
-			.map(({ item, angle }) => ({ item, angle: normalAngle(angle) }))
 			.filter(({ item, angle }) => Math.abs(normalAngle(angle - item.angle)) > 0.01);
-		if (!changed.length) return;
+		if (!changed.length) {
+			this.animating = false;
+			return;
+		}
 		const turning = new Map(this.turning ?? []);
 		for (const { item, angle } of changed) turning.set(itemKey(item), angle);
 		this.turning = turning;
 		try {
-			await this.edit({ kind: 'rotate', items: changed.map(({ item, angle }) => ({ page: item.page, id: item.id, angle })) });
+			await this.edit({ kind: 'rotate', items: changed.map(({ item, angle }) => ({ page: item.page, id: item.id, angle: normalAngle(angle) })) });
 		} finally {
+			if (shown) {
+				await shown;
+				this.animating = false;
+			}
 			if (this.turning) {
 				const left = new Map(this.turning);
 				for (const { item, angle } of changed) if (left.get(itemKey(item)) === angle) left.delete(itemKey(item));
@@ -353,9 +415,54 @@ export class FillSignState {
 		}
 	}
 
-	/** The items selected turned a quarter clockwise (90) or counter-clockwise (-90). */
-	rotateBy(degrees: number): Promise<void> {
-		return this.rotate(this.selection.map((item) => ({ item, angle: item.angle + degrees })));
+	/** The items selected turned a quarter clockwise (90) or counter-clockwise (-90),
+	 * shown turning (lifted off their pages, so their drawings turn with their outlines),
+	 * unless motion is reduced. */
+	async rotateBy(degrees: number): Promise<void> {
+		const items = this.selection.filter((i) => i.turnable);
+		if (!items.length || this.refuse()) return;
+		const turns = items.map((item) => ({ item, angle: item.angle + degrees }));
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			await this.rotate(turns);
+			return;
+		}
+		const lift = this.liftItems(items);
+		// The pages' layers start loading the images as the lift shows; they are awaited a
+		// moment, then the turn shows with or without them.
+		await tick();
+		await Promise.race([Promise.all(lift.ready.values()), new Promise((r) => setTimeout(r, 400))]);
+		this.animating = true;
+		await this.rotate(turns, new Promise((r) => setTimeout(r, TURN_MS + 20)));
+		this.land(lift);
+	}
+
+	/** Lifts `items` off their pages (see [`Lift`]); one lift at a time. */
+	liftItems(items: readonly FillSignItem[]): Lift {
+		const lift: Lift = {
+			id: ++lifts,
+			from: new Map(items.map((i) => [itemKey(i), i])),
+			revision: this.tab.state.revision,
+			until: null,
+			ready: new Map()
+		};
+		this.lift = lift;
+		return lift;
+	}
+
+	/** The change of the items `lift` lifted is done (or came to nothing): they stay lifted
+	 * until their pages show the revision it made. */
+	land(lift: Lift) {
+		if (this.lift?.id !== lift.id) return;
+		const revision = this.tab.state.revision;
+		if (revision === lift.revision) {
+			this.lift = null;
+			return;
+		}
+		this.lift = { ...lift, until: revision };
+		// In case a page never draws it (scrolled away meanwhile).
+		setTimeout(() => {
+			if (this.lift?.id === lift.id) this.lift = null;
+		}, 3000);
 	}
 
 	/** Ctrl+C: the items selected on the system clipboard, for pasting into any document, in
@@ -423,7 +530,20 @@ export class FillSignState {
 		// drawn anew.
 		const items = this.selection.filter((i) => i.kind !== 'signature' && !(i.kind === 'text' && i.text === null) && i.color !== color);
 		if (!items.length) return;
-		await this.edit({ kind: 'setStyle', items: items.map(({ page, id }) => ({ page, id })), size: null, color });
+		await this.edit({ kind: 'setStyle', items: items.map(({ page, id }) => ({ page, id })), size: null, color, font: null });
+	}
+
+	/** The font of text placed next, of the text being typed and of the text items
+	 * selected (text in boxes stays in Courier, a letter in each). */
+	async setFont(font: string): Promise<void> {
+		style.font = font;
+		const recent = [font, ...recentFonts.filter((f) => f !== font)].slice(0, RECENT_FONTS);
+		recentFonts.splice(0, recentFonts.length, ...recent);
+		const e = this.editing;
+		if (e) e.font = font;
+		const items = this.selection.filter((i) => i.kind === 'text' && i.text !== null && i.charSpacing === 0 && i.font !== font);
+		if (!items.length) return;
+		await this.edit({ kind: 'setStyle', items: items.map(({ page, id }) => ({ page, id })), size: null, color: null, font });
 	}
 
 	/** A+ (1) and A− (-1): the items selected one size larger or smaller, each by its kind;
@@ -458,7 +578,7 @@ export class FillSignState {
 			else if (item.kind !== 'signature') style.mark = next;
 		}
 		for (const [size, group] of bySize) {
-			await this.edit({ kind: 'setStyle', items: group.map(({ page, id }) => ({ page, id })), size, color: null });
+			await this.edit({ kind: 'setStyle', items: group.map(({ page, id }) => ({ page, id })), size, color: null, font: null });
 		}
 	}
 

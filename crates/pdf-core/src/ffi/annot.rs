@@ -2,9 +2,9 @@
 
 use std::ffi::c_int;
 
-use mupdf::pdf::{PdfAnnotation, PdfPage};
+use mupdf::pdf::{PdfAnnotation, PdfObject, PdfPage};
 use mupdf::{Context, Device};
-use mupdf_sys::{fz_context, fz_device, pdf_annot, pdf_page};
+use mupdf_sys::{fz_context, fz_device, pdf_annot, pdf_obj, pdf_page};
 
 use super::{LectrixError, check};
 use crate::error::Result;
@@ -28,6 +28,56 @@ unsafe extern "C" {
         annots: c_int,
         err: *mut LectrixError,
     ) -> c_int;
+    fn lectrix_pdf_run_page_skipping(
+        ctx: *mut fz_context,
+        page: *mut pdf_page,
+        dev: *mut fz_device,
+        form: *mut pdf_obj,
+        skip_numbers: *const c_int,
+        skip_count: c_int,
+        err: *mut LectrixError,
+    ) -> c_int;
+}
+
+/// Draws `page`'s contents on `device` in page space as MuPDF draws them, but without the
+/// form XObjects whose object numbers are in `skip`, wherever the contents draw them from
+/// (inside other forms too). With `form`, draws that form XObject of the page alone instead
+/// (its `/Matrix` applied, as the page's content would draw it), with the same forms left
+/// out. Annotations and form fields are not drawn.
+pub fn run_page_skipping(
+    page: &PdfPage,
+    device: &Device,
+    form: Option<&PdfObject>,
+    skip: &[u32],
+) -> Result<()> {
+    let mut numbers: Vec<c_int> = skip
+        .iter()
+        .filter_map(|&n| c_int::try_from(n).ok())
+        .collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let count = c_int::try_from(numbers.len())
+        .map_err(|_| crate::error::Error::InvalidArgument("too many forms to skip".into()))?;
+    let ctx = Context::get().as_raw_ptr();
+    let mut err = LectrixError::new();
+    let form = form.map_or(std::ptr::null_mut(), PdfObject::as_raw_ptr);
+    // SAFETY: `ctx` is this thread's context; `page` is a live page of a document owned by
+    // this thread (PdfPage is not Send), `device` a live device made on it and `form`, when
+    // not null, a live object of that document; all are only borrowed for the call.
+    // `numbers` outlives the call and holds `count` sorted values, which the shim only
+    // reads. `err` is a live local.
+    let rc = unsafe {
+        lectrix_pdf_run_page_skipping(
+            ctx,
+            page.as_raw_pdf_ptr(),
+            device.as_raw_ptr(),
+            form,
+            numbers.as_ptr(),
+            count,
+            &mut err,
+        )
+    };
+    check(rc, err)
 }
 
 /// Draws `page` on `device` in page space as it prints: its contents, its annotations

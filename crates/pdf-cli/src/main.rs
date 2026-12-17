@@ -2791,6 +2791,7 @@ fn fill_sign_command(action: FillSignAction) -> Result<()> {
                     "size": item.size,
                     "color": [item.color.r, item.color.g, item.color.b],
                     "charSpacing": item.char_spacing,
+                    "font": item.font,
                     "upright": item.upright,
                     "angle": item.angle,
                 });
@@ -2860,6 +2861,7 @@ fn fill_sign_command(action: FillSignAction) -> Result<()> {
                         size,
                         color: pdf_core::annot::Rgb::BLACK,
                         char_spacing: 0.0,
+                        font: None,
                         detected: false,
                         ink,
                     };

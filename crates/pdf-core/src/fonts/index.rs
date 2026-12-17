@@ -84,6 +84,17 @@ impl FontIndex {
         self.faces.is_empty()
     }
 
+    /// Every family's name, its first (English) one, once each whatever its case, in the
+    /// order the faces are listed.
+    pub fn family_names(&self) -> Vec<&str> {
+        let mut seen = std::collections::HashSet::new();
+        self.faces
+            .iter()
+            .map(FontFace::family_name)
+            .filter(|name| !name.is_empty() && seen.insert(name.to_lowercase()))
+            .collect()
+    }
+
     /// The face with this exact PostScript name.
     pub fn by_postscript(&self, name: &str) -> Option<&FontFace> {
         self.by_postscript.get(name).map(|&i| &self.faces[i])

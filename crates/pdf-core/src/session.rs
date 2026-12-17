@@ -623,6 +623,12 @@ impl Session {
         part: Part,
     ) -> Result<(RgbaImage, u64)> {
         let (list, revision) = self.display_list_part(page, hidden, part)?;
+        if part == Part::FillSignAlone {
+            return Ok((
+                render::render_rgba_transparent(&list, scale, tile)?,
+                revision,
+            ));
+        }
         Ok((render::render_rgba(&list, scale, tile)?, revision))
     }
 

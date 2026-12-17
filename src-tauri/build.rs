@@ -79,6 +79,7 @@ const COMMANDS: &[&str] = &[
     "keep_signature",
     "pick_signature_image",
     "signature_fonts",
+    "fill_sign_fonts",
     "find_form_fields",
     "pick_form_data",
     "export_form_data",

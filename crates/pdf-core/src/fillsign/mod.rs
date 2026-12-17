@@ -126,6 +126,9 @@ pub struct Item {
     pub color: Rgb,
     /// A comb text's spacing between characters, in points.
     pub char_spacing: f64,
+    /// A text item's font, as [`crate::fonts::fallback::text_families`] names it, or
+    /// "Helvetica", "Times" or "Courier" for a standard font; `None` for other kinds.
+    pub font: Option<String>,
     /// It stands upright on the page as shown (items Lectrix and Acrobat make do, until
     /// turned).
     pub upright: bool,
@@ -187,6 +190,8 @@ pub struct NewItem {
     pub color: Rgb,
     /// Comb text: the spacing between characters (written in Courier).
     pub char_spacing: f64,
+    /// Text: its font ([`Item::font`]); `None` for Helvetica.
+    pub font: Option<String>,
     /// It was put on a field Lectrix found on the page (Acrobat's `/DetectedField`).
     pub detected: bool,
     pub ink: Option<SignatureInk>,
@@ -227,11 +232,12 @@ pub enum FillSignEdit {
         dx: f64,
         dy: f64,
     },
-    /// Items' size (see [`Item::size`]) or colour.
+    /// Items' size (see [`Item::size`]), colour or font (text alone).
     SetStyle {
         items: Vec<(usize, u32)>,
         size: Option<f64>,
         color: Option<Rgb>,
+        font: Option<String>,
     },
     Delete {
         items: Vec<(usize, u32)>,
@@ -266,6 +272,7 @@ impl FillSignEdit {
                 _ => "Paste".into(),
             },
             FillSignEdit::SetStyle { color: Some(_), .. } => "Change colour".into(),
+            FillSignEdit::SetStyle { font: Some(_), .. } => "Change font".into(),
             FillSignEdit::SetStyle { .. } => "Change size".into(),
             FillSignEdit::Delete { items } if items.len() > 1 => {
                 format!("Delete {} items", items.len())
@@ -471,12 +478,17 @@ impl FillSignEdit {
                 }
                 Ok(Vec::new())
             }
-            FillSignEdit::SetStyle { items, size, color } => {
+            FillSignEdit::SetStyle {
+                items,
+                size,
+                color,
+                font,
+            } => {
                 for &(page, id) in items {
                     let found = locate(doc, page, id)?;
                     let geometry = geometry_of(doc, page)?;
                     let item = read_item(doc, page, &found, &geometry)?.ok_or_else(not_found)?;
-                    if let Some(new) = restyled(&item, *size, *color) {
+                    if let Some(new) = restyled(&item, *size, *color, font.as_deref()) {
                         // Text keeps where its first line starts; the rest their centres.
                         let anchor = if item.kind == ItemKind::Text {
                             corner(&item.frame, item.angle)
@@ -639,6 +651,29 @@ fn located_items(doc: &PdfDocument, page: usize) -> Result<Vec<Located>> {
         walk(&container, matrix_of(&container)?, 0, &mut out)?;
     }
     Ok(out)
+}
+
+/// What draws the items `ids` of `page` alone (`render::Part::FillSignAlone`): the page's
+/// Fill & Sign container, and the page's other items, to leave out. `None` if the page has
+/// no container.
+pub fn drawn_alone(
+    doc: &PdfDocument,
+    page: usize,
+    ids: &[u32],
+) -> Result<Option<(PdfObject, Vec<u32>)>> {
+    let page_no = i32::try_from(page).map_err(|_| Error::PageOutOfRange(page))?;
+    let Some((_, container)) = page_container(&doc.find_page(page_no)?)? else {
+        return Ok(None);
+    };
+    let mut others = Vec::new();
+    for found in located_items(doc, page)? {
+        if let Some(n) = object_number(&found.obj)?
+            && !ids.contains(&n)
+        {
+            others.push(n);
+        }
+    }
+    Ok(Some((container, others)))
 }
 
 fn locate(doc: &PdfDocument, page: usize, id: u32) -> Result<Located> {
@@ -809,6 +844,10 @@ fn read_item(
         ),
         _ => (None, 0.0),
     };
+    let font = match kind {
+        ItemKind::Text => text::font_of(&found.obj)?,
+        _ => None,
+    };
     Ok(Some(Item {
         page,
         id,
@@ -818,6 +857,7 @@ fn read_item(
         size,
         color,
         char_spacing,
+        font,
         upright,
         angle,
         frame,
@@ -852,21 +892,37 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
+/// The look and the installed face text is written in for `font` ([`Item::font`]): a
+/// standard font's look and no face; an installed family's face, if it can be embedded;
+/// Helvetica for none, or for a family that isn't installed (any more). Comb text is in
+/// Courier.
+fn text_font(
+    font: Option<&str>,
+    char_spacing: f64,
+) -> (Look, Option<std::sync::Arc<fallback::Face>>) {
+    if char_spacing != 0.0 {
+        return (Look::Mono, None);
+    }
+    match font {
+        None | Some("Helvetica") => (Look::Sans, None),
+        Some("Times") => (Look::Serif, None),
+        Some("Courier") => (Look::Mono, None),
+        Some(family) => (Look::Sans, fallback::family_face(family)),
+    }
+}
+
 fn text_drawing(
     doc: &mut PdfDocument,
     text: &str,
     size: f64,
     color: Rgb,
     char_spacing: f64,
+    font: Option<&str>,
 ) -> Result<Drawing> {
     use crate::forms::appearance::{color_op, num};
     let text = clean(text);
-    let look = if char_spacing != 0.0 {
-        Look::Mono
-    } else {
-        Look::Sans
-    };
-    let (fonts, lines) = text_run(doc, &text, look, None, size, char_spacing)?;
+    let (look, face) = text_font(font, char_spacing);
+    let (fonts, lines) = text_run(doc, &text, look, face, size, char_spacing)?;
     let mut content = String::from("BT\n");
     for (i, line) in lines.iter().enumerate() {
         content += "/P BMC\n";
@@ -1371,7 +1427,14 @@ fn add(doc: &mut PdfDocument, item: &NewItem, sealed: bool) -> Result<u32> {
     let geometry = geometry_of(doc, item.page)?;
     let rect = item.rect.normalized();
     let drawing = match item.kind {
-        ItemKind::Text => text_drawing(doc, &item.text, item.size, item.color, item.char_spacing)?,
+        ItemKind::Text => text_drawing(
+            doc,
+            &item.text,
+            item.size,
+            item.color,
+            item.char_spacing,
+            item.font.as_deref(),
+        )?,
         ItemKind::Signature => {
             let ink = item
                 .ink
@@ -1576,13 +1639,32 @@ fn paste(
 
 /// `item` with a new size or colour (its frame changed to match), or `None` if that can't
 /// change it (a signature, or text that can't be read back).
-fn restyled(item: &Item, size: Option<f64>, color: Option<Rgb>) -> Option<Item> {
+fn restyled(
+    item: &Item,
+    size: Option<f64>,
+    color: Option<Rgb>,
+    font: Option<&str>,
+) -> Option<Item> {
     if item.kind == ItemKind::Signature || (item.kind == ItemKind::Text && item.text.is_none()) {
+        return None;
+    }
+    // A font is text's alone, and comb text stays in Courier, a letter in each box.
+    if font.is_some()
+        && size.is_none()
+        && color.is_none()
+        && (item.kind != ItemKind::Text || item.char_spacing != 0.0)
+    {
         return None;
     }
     let mut new = item.clone();
     if let Some(c) = color {
         new.color = c;
+    }
+    if let Some(f) = font
+        && item.kind == ItemKind::Text
+        && item.char_spacing == 0.0
+    {
+        new.font = Some(f.to_owned());
     }
     if let Some(s) = size {
         new.size = match item.kind {
@@ -1625,7 +1707,14 @@ fn redraw(
                 .text
                 .as_deref()
                 .ok_or_else(|| Error::InvalidArgument("the text can't be read back".into()))?;
-            text_drawing(doc, text, new.size, new.color, new.char_spacing)?
+            text_drawing(
+                doc,
+                text,
+                new.size,
+                new.color,
+                new.char_spacing,
+                new.font.as_deref(),
+            )?
         }
         kind if kind.is_mark() => shape_drawing(kind, new.size, new.size, new.size, new.color),
         kind @ (ItemKind::Line | ItemKind::Oval) => shape_drawing(

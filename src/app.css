@@ -685,6 +685,30 @@ input[type='color'],
 	/* Turned with its item, round the corner its first line starts from. */
 	transform-origin: 0 0;
 }
+/* Items lifted off the page while they are moved, resized or turned: the page drawn without
+   them over the page, and their drawings over it, following their outlines. A quarter
+   turn from the bar or the menu eases the drawings and the outlines round together. */
+.fill-lift {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	pointer-events: none;
+	transform-origin: 0 0;
+	user-select: none;
+}
+.fill-easing .fill-lift-item,
+.fill-easing .fill-item {
+	transition: transform 140ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+	.fill-easing .fill-lift-item,
+	.fill-easing .fill-item {
+		transition: none;
+	}
+}
 .fill-ghost {
 	position: absolute;
 	opacity: 0.7;
@@ -700,7 +724,14 @@ input[type='color'],
 	border: 1.5px solid var(--lectrix-accent);
 	border-radius: 50%;
 	background: var(--lectrix-surface-raised);
-	cursor: grab;
+}
+/* The cursor over the handle that turns an item, and while it turns: a round arrow drawn
+   at the screen's resolution (the system has no turning cursor, and Chromium's own grab
+   hand is a small bitmap, blurred when scaled). */
+.fill-turn-cursor {
+	cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='-3 -3 30 30' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='5'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='2.2'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3C/svg%3E") 12 12, grab;
+	cursor: -webkit-image-set(url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='-3 -3 30 30' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='5'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='2.2'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3C/svg%3E") 1x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='-3 -3 30 30' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='5'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='2.2'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3C/svg%3E") 2x) 12 12, grab;
+	cursor: image-set(url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='-3 -3 30 30' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='5'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='2.2'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3C/svg%3E") 1x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='-3 -3 30 30' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='5'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='2.2'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/g%3E%3C/svg%3E") 2x) 12 12, grab;
 }
 .fill-rotate-stem {
 	position: absolute;
@@ -1276,6 +1307,47 @@ textarea.form-input {
 }
 .tool-group > .tool-button:is([aria-pressed='true'], [aria-selected='true']):hover:not(:disabled) {
 	background: var(--lectrix-hover);
+}
+/* A tool with a menu of its own in the same button (Fill & Sign's Add date): the tool's half
+   wide enough for the menu's arrow, which lies over its right end, so the button's tint and
+   the active tool's mark take in both; a hairline parts the halves under the pointer. */
+.tool-split-main.icon-button {
+	width: 46px;
+	justify-content: flex-start;
+	padding-left: 7px;
+}
+.tool-split-more {
+	position: relative;
+	display: inline-flex;
+	width: 16px;
+	height: 32px;
+	align-items: center;
+	justify-content: center;
+	/* Over the main half's right end (and the group's 2 px gap). */
+	margin-left: -18px;
+	border: 0;
+	border-radius: 0 var(--radius-control) var(--radius-control) 0;
+	background: transparent;
+	color: inherit;
+}
+.tool-split-more:hover,
+.tool-split-more[aria-expanded='true'] {
+	background: var(--lectrix-hover);
+}
+.tool-split-main:hover + .tool-split-more::before,
+.tool-split-more:hover::before,
+.tool-split-more[aria-expanded='true']::before {
+	position: absolute;
+	top: 7px;
+	bottom: 7px;
+	left: 0;
+	width: 1px;
+	background: currentColor;
+	content: '';
+	opacity: 0.25;
+}
+.tool-split-main[aria-pressed='true'] + .tool-split-more {
+	color: var(--lectrix-accent);
 }
 .swatch {
 	display: inline-flex;
@@ -2184,6 +2256,71 @@ button.shortcut-key:hover,
 	height: 28px;
 	padding: 0 8px 0 10px;
 	font-size: 13px;
+}
+
+/* Fill & Sign's font box (FontPicker.svelte, section 6.15): a name to type in, edged as a
+   dropdown, its list a menu with each font shown in itself, under small group headings. */
+.font-box {
+	display: inline-flex;
+	width: 172px;
+	height: 28px;
+	align-items: center;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-control);
+	background: var(--lectrix-button);
+	color: var(--lectrix-fg);
+}
+.font-box:hover:not(.font-box-disabled) {
+	border-color: var(--lectrix-line-strong);
+}
+.font-box:focus-within {
+	border-color: var(--lectrix-accent);
+	box-shadow: inset 0 0 0 1px var(--lectrix-accent);
+}
+.font-box-disabled {
+	opacity: 0.5;
+}
+.font-input {
+	min-width: 0;
+	height: 100%;
+	flex: 1;
+	padding: 0 4px 0 8px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font-size: 13px;
+	outline: none;
+}
+.font-trigger {
+	display: inline-flex;
+	width: 24px;
+	height: 100%;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: 0 var(--radius-control) var(--radius-control) 0;
+	background: transparent;
+	color: var(--lectrix-fg-muted);
+}
+.font-trigger:hover:not(:disabled) {
+	background: var(--lectrix-hover);
+}
+.font-list {
+	width: 260px;
+	max-height: min(420px, var(--bits-combobox-content-available-height));
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+.font-heading {
+	padding: 8px 12px 4px;
+	color: var(--lectrix-fg-muted);
+	font-size: 11px;
+}
+.font-item {
+	height: 30px;
+	padding: 0 8px;
+	font-size: 15px;
 }
 
 /* ----- menus (bits-ui) ----- */

@@ -2222,6 +2222,20 @@
 		if (at.y < view.top || at.y > view.bottom || at.x < view.left || at.x > view.right) menuOpen = false;
 	}
 
+	// A press anywhere but in the menu closes it, also where the page's layers keep the
+	// press to themselves (Fill & Sign's and Prepare form's, which stop it), so bits-ui's
+	// own check, which leaves stopped presses alone, never sees it.
+	$effect(() => {
+		if (!menuOpen) return;
+		const close = (event: PointerEvent) => {
+			const target = event.target as Element | null;
+			if (target?.closest('[role=menu]')) return;
+			menuOpen = false;
+		};
+		window.addEventListener('pointerdown', close, true);
+		return () => window.removeEventListener('pointerdown', close, true);
+	});
+
 	const contextAnnotation = $derived(tab.selectedAnnotationInfo);
 
 	// ----- lifecycle -----

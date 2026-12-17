@@ -106,7 +106,7 @@ In full: [forms.md](status/forms.md).
 - **Formats and calculations:** masks are checked when sent, not per key; a sum of a group's name leaves the group out; no time picker.
 - **Form data and the flattened copy:** imports aren't checked by the form's scripts; a push button or rare annotation without an appearance isn't drawn into the copy; no progress for the copy.
 - **Finding fields:** not measured on real forms without fields nor against Acrobat's; scans wait for OCR; can add a stray field on maps or tables of words.
-- **Fill & Sign:** Acrobat's handling of Lectrix's items (a vector signature and turned items above all) not yet checked by a person; when Acrobat moves items to `/excludedFields` learnt from files without a test signature; snapping only to horizontal lines; typed signatures need an installed handwriting font, which most Linux systems lack.
+- **Fill & Sign:** Acrobat's handling of Lectrix's items (a vector signature and turned items above all) not yet checked by a person; when Acrobat moves items to `/excludedFields` learnt from files without a test signature; snapping only to horizontal lines; typed signatures need an installed handwriting font, which most Linux systems lack; text in installed fonts not yet retyped in Acrobat; fonts with PostScript outlines not offered.
 - **Not yet checked by a person** in Acrobat (its Prepare Form, form data and flattened copies too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
 
 ## Planned translation

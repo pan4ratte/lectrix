@@ -88,6 +88,14 @@ form data and the flattened copy, 2026-12-13 (ADR 0044); job 7, Fill & Sign, 202
   letter boxes, both without kerning as the item is written, so a line ends where it will;
   text in a font Lectrix embeds for letters Helvetica lacks may still end a little
   differently once written. On a page turned on screen, the editor turns with the page.
+- **Fill & Sign's fonts and lifted items:** text in an installed font is written embedded,
+  as form fields are, but whether Acrobat's Fill & Sign retypes it in that font or its own
+  has not been tried by a person. The font list leaves out fonts with PostScript (CFF)
+  outlines, which Lectrix can't embed yet, and fonts without Latin letters (Wingdings,
+  CJK-only fonts). While items are dragged or turned, the page's images without them and
+  of them alone come from Rust (tens of milliseconds; the outline moves alone until then)
+  and are drawn at most 16 million pixels a page, so a page zoomed in far shows them a
+  little soft; overlapping items each carry a sliver of the other's drawing.
 - **Fill & Sign's typed signature** offers the handwriting fonts installed: Segoe Script,
   Segoe Print and Ink Free on Windows, and on Linux and macOS whatever
   `fonts::fallback::HANDWRITING` names that the font index finds (ADR 0046), which on most

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { FillSignItem, FoundField } from '#lib/ipc/index.ts';
 
+import { cssFontStack, liftScale, liftTransform } from './fonts.ts';
+
 import {
 	ASCENT,
 	LINE_HEIGHT,
@@ -18,6 +20,7 @@ import {
 	normalAngle,
 	padStrokes,
 	scaledBox,
+	sizeKind,
 	shapeBox,
 	snapAt,
 	stepSize,
@@ -281,5 +284,56 @@ describe('turning', () => {
 		const f = moveFrame([0, 30, 40, 40], 90, 0, -100, 500, 500);
 		expect(f[1] + 5).toBeCloseTo(20);
 		expect(moveFrame([10, 10, 50, 20], 0, 5, 5, 500, 500)).toEqual([15, 15, 55, 25]);
+	});
+});
+
+describe('sizes and fonts', () => {
+	it('names what Smaller and Larger change', () => {
+		expect(sizeKind(true, [{ kind: 'check' }], 'select')).toBe('text');
+		expect(sizeKind(false, [{ kind: 'line' }, { kind: 'oval' }], 'text')).toBe('stroke');
+		expect(sizeKind(false, [{ kind: 'text' }, { kind: 'line' }], 'text')).toBe('scale');
+		expect(sizeKind(false, [], 'date')).toBe('text');
+		expect(sizeKind(false, [], 'oval')).toBe('stroke');
+		expect(sizeKind(false, [], 'signature')).toBe('scale');
+	});
+
+	it('shows fonts with Helvetica’s stand-ins behind them', () => {
+		expect(cssFontStack('Helvetica')).toMatch(/^Helvetica, Arial/);
+		expect(cssFontStack('Times')).toMatch(/^"Times New Roman"/);
+		expect(cssFontStack('Courier')).toMatch(/^"Courier New"/);
+		expect(cssFontStack('Segoe "UI"')).toMatch(/^"Segoe UI", Helvetica/);
+	});
+});
+
+describe('items lifted off the page', () => {
+	it('renders sharp but within 16 million pixels', () => {
+		expect(liftScale(1.5, 2, 612, 792)).toBe(3);
+		const s = liftScale(8, 2, 612, 792);
+		expect(612 * s * 792 * s).toBeLessThanOrEqual(16e6 + 1e4);
+	});
+
+	it('moves, resizes and turns a drawing with its outline', () => {
+		// The transform's functions applied to a point, the last first, as CSS does.
+		const at = (t: string, x: number, y: number): [number, number] => {
+			const fns = [...t.matchAll(/(\w+)\(([^)]*)\)/g)].reverse();
+			for (const [, name, args] of fns) {
+				const v = args!.split(',').map((a) => parseFloat(a));
+				if (name === 'translate') [x, y] = [x + v[0]!, y + v[1]!];
+				else if (name === 'scale') [x, y] = [x * v[0]!, y * v[1]!];
+				else if (name === 'rotate') {
+					const r = (v[0]! * Math.PI) / 180;
+					[x, y] = [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+				}
+			}
+			return [Math.round(x * 1000) / 1000 + 0, Math.round(y * 1000) / 1000 + 0];
+		};
+		// Moved by (10, 5) points at 2 px a point.
+		expect(at(liftTransform([0, 0, 10, 10], 0, [10, 5, 20, 15], 0, 2), 0, 0)).toEqual([20, 10]);
+		// Twice as large, its top-left corner kept.
+		expect(at(liftTransform([0, 0, 10, 10], 0, [0, 0, 20, 20], 0, 1), 10, 10)).toEqual([20, 20]);
+		// A quarter turn round its centre: the top-left corner goes to the top-right.
+		expect(at(liftTransform([0, 0, 10, 10], 0, [0, 0, 10, 10], 90, 1), 0, 0)).toEqual([10, 0]);
+		// Back from a turn to upright.
+		expect(at(liftTransform([0, 0, 10, 10], 90, [0, 0, 10, 10], 0, 1), 10, 0)).toEqual([0, 0]);
 	});
 });

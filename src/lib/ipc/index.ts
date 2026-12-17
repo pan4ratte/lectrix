@@ -566,6 +566,8 @@ export const keepSignature = (slot: SignatureSlot, ink: SignatureInkInput | null
 export const pickSignatureImage = () => invoke<SignaturePicture | null>('pick_signature_image');
 /** The installed handwriting fonts a typed signature can be written in. */
 export const signatureFonts = () => invoke<string[]>('signature_fonts');
+/** The installed fonts Fill & Sign's text can be written in (section 6.15). */
+export const fillSignFonts = () => invoke<string[]>('fill_sign_fonts');
 /** The Open dialog for form data (FDF, XFDF) and the values of the file picked; null if
  * cancelled. */
 export const pickFormData = () => invoke<FormDataFile | null>('pick_form_data');
@@ -788,7 +790,10 @@ export function imageFormatInUse(): ImageFormat {
 /** Part of a page an image can show: without its annotations, or its annotations alone
  * (for an inverted page, `annots-dark`); or the page as it prints, with or without its
  * annotations (`print`, `print-content`: the Print dialog's preview). */
-export type PageLayer = 'content' | 'annots' | 'annots-dark' | 'print' | 'print-content';
+/** Part of a page (`protocol.rs`): its content without annotations, its annotations alone,
+ * the page as it prints with or without them, or, for Fill & Sign's items being dragged
+ * (named by `hidden`), the page without them and them alone. */
+export type PageLayer = 'content' | 'annots' | 'annots-dark' | 'print' | 'print-content' | 'fs-without' | 'fs-alone';
 
 /** The most annotations a page image can be asked to leave out (mirrors `MAX_HIDDEN` in
  * `protocol.rs`); with more, the page is asked for with all of them. */

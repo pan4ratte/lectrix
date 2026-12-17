@@ -39,6 +39,7 @@ fn new_item(kind: ItemKind, rect: Rect, size: f64) -> NewItem {
         size,
         color: Rgb::BLACK,
         char_spacing: 0.0,
+        font: None,
         detected: false,
         ink: None,
     }
@@ -157,6 +158,7 @@ fn acrobats_items_keep_their_keys_when_changed() {
                 g: 0.0,
                 b: 1.0,
             }),
+            font: None,
         }))
         .unwrap();
     session
@@ -366,6 +368,7 @@ fn items_are_resized_restyled_and_kept_upright_on_turned_pages() {
             items: vec![(0, check)],
             size: Some(20.0),
             color: None,
+            font: None,
         }))
         .unwrap();
     let got = items(&session);
@@ -504,6 +507,7 @@ fn items_turn_round_their_centres_and_stay_turned_when_changed() {
                 g: 0.0,
                 b: 1.0,
             }),
+            font: None,
         }))
         .unwrap();
     let got = items(&session);
@@ -851,4 +855,149 @@ fn items_go_into_fields_until_a_signature_moves_them_out_as_acrobat_does() {
         containers(&out, 0),
         vec![("fields".to_string(), vec![first, again], true)]
     );
+}
+
+#[test]
+fn items_being_dragged_are_drawn_off_the_page_and_alone() {
+    use pdf_core::render::Part;
+    let path = save(&flat_form_document().unwrap(), "lifted.pdf");
+    let (session, _) = Session::open(&path, None).unwrap();
+    let dot = |x: f64, y: f64| {
+        session
+            .apply(op(FillSignEdit::Add {
+                item: new_item(ItemKind::Dot, Rect::new(x, y, x + 24.0, y + 24.0), 24.0),
+                initials: false,
+            }))
+            .unwrap()
+            .created
+            .unwrap()
+    };
+    let lifted = dot(300.0, 500.0);
+    let kept = dot(400.0, 500.0);
+    assert_ne!(lifted, kept);
+    let pixel = |img: &pdf_core::render::RgbaImage, x: u32, y: u32| {
+        let at = ((y * img.width + x) * 4) as usize;
+        [
+            img.data[at],
+            img.data[at + 1],
+            img.data[at + 2],
+            img.data[at + 3],
+        ]
+    };
+    let (whole, _) = session.render_part(0, 1.0, None, &[], Part::Whole).unwrap();
+    assert!(pixel(&whole, 312, 512)[0] < 64, "the dot is drawn");
+    assert!(pixel(&whole, 412, 512)[0] < 64, "the other dot is drawn");
+
+    let (without, _) = session
+        .render_part(0, 1.0, None, &[lifted], Part::WithoutFillSign)
+        .unwrap();
+    assert_eq!((without.width, without.height), (whole.width, whole.height));
+    assert_eq!(
+        pixel(&without, 312, 512),
+        [255, 255, 255, 255],
+        "lifted off"
+    );
+    assert_eq!(pixel(&without, 412, 512), pixel(&whole, 412, 512), "kept");
+
+    let (alone, _) = session
+        .render_part(0, 1.0, None, &[lifted], Part::FillSignAlone)
+        .unwrap();
+    assert_eq!((alone.width, alone.height), (whole.width, whole.height));
+    assert_eq!(
+        pixel(&alone, 312, 512),
+        pixel(&whole, 312, 512),
+        "drawn alone"
+    );
+    assert_eq!(pixel(&alone, 412, 512)[3], 0, "the other item is not");
+    assert_eq!(pixel(&alone, 5, 5)[3], 0, "nor is the page");
+}
+
+#[test]
+fn text_is_written_in_the_font_picked_and_keeps_it() {
+    let path = save(&flat_form_document().unwrap(), "fonts.pdf");
+    let (session, _) = Session::open(&path, None).unwrap();
+    let mut text = new_item(ItemKind::Text, Rect::new(60.0, 60.0, 60.0, 60.0), 12.0);
+    text.text = "In Times".into();
+    text.font = Some("Times".into());
+    let id = session
+        .apply(op(FillSignEdit::Add {
+            item: text,
+            initials: false,
+        }))
+        .unwrap()
+        .created
+        .unwrap();
+    let mut plain = new_item(ItemKind::Text, Rect::new(60.0, 100.0, 60.0, 100.0), 12.0);
+    plain.text = "Plain".into();
+    let plain = session
+        .apply(op(FillSignEdit::Add {
+            item: plain,
+            initials: false,
+        }))
+        .unwrap()
+        .created
+        .unwrap();
+    let font_of = |id: u32| {
+        items(&session)
+            .into_iter()
+            .find(|i| i.id == id)
+            .unwrap()
+            .font
+    };
+    assert_eq!(font_of(id).as_deref(), Some("Times"));
+    assert_eq!(font_of(plain).as_deref(), Some("Helvetica"));
+
+    // An installed font, embedded; kept when the text is typed again.
+    let families = pdf_core::fonts::fallback::text_families();
+    if cfg!(windows) {
+        assert!(families.iter().any(|f| f == "Arial"), "{families:?}");
+    }
+    let Some(family) = families.first().cloned() else {
+        return;
+    };
+    let change = session
+        .apply(op(FillSignEdit::SetStyle {
+            items: vec![(0, id)],
+            size: None,
+            color: None,
+            font: Some(family.clone()),
+        }))
+        .unwrap();
+    assert_eq!(
+        change.state.undo_name.as_deref(),
+        Some("Change font of text")
+    );
+    assert_eq!(font_of(id).as_deref(), Some(family.as_str()));
+    session
+        .apply(op(FillSignEdit::SetText {
+            page: 0,
+            id,
+            text: "Typed again".into(),
+            size: None,
+        }))
+        .unwrap();
+    let t = items(&session).into_iter().find(|i| i.id == id).unwrap();
+    assert_eq!(t.text.as_deref(), Some("Typed again"));
+    assert_eq!(t.font.as_deref(), Some(family.as_str()));
+    // Only text takes a font.
+    let check = session
+        .apply(op(FillSignEdit::Add {
+            item: new_item(ItemKind::Check, Rect::new(200.0, 200.0, 212.0, 212.0), 12.0),
+            initials: false,
+        }))
+        .unwrap()
+        .created
+        .unwrap();
+    session
+        .apply(op(FillSignEdit::SetStyle {
+            items: vec![(0, check)],
+            size: None,
+            color: None,
+            font: Some("Times".into()),
+        }))
+        .unwrap();
+    assert_eq!(font_of(check), None);
+    let out = out_dir("fill_sign").join("fonts-saved.pdf");
+    writing(|| session.save(SaveKind::Full, Some(out.clone())).unwrap());
+    qpdf_check(&out);
 }

@@ -132,6 +132,69 @@ pub(crate) fn read(doc: &PdfDocument, item: &PdfObject) -> Result<Option<(String
     }
 }
 
+/// The font a text item's text is written in, as the font list names it
+/// ([`crate::fonts::fallback::text_families`]): "Helvetica", "Times" or "Courier" for the
+/// standard fonts, else the family of the installed font with its PostScript name, else
+/// that name. The font its first line starts in; `None` if it sets none.
+pub(crate) fn font_of(item: &PdfObject) -> Result<Option<String>> {
+    let content = item.read_stream()?;
+    let mut operands: Vec<Token> = Vec::new();
+    let mut first: Option<Vec<u8>> = None;
+    for token in Lexer::new(&content) {
+        let Token::Operator(op) = token else {
+            operands.push(token);
+            continue;
+        };
+        if op == b"Tf"
+            && let Some(Token::Name(n)) = operands.first()
+        {
+            first = Some(n.clone());
+            break;
+        }
+        operands.clear();
+    }
+    let Some(name) = first else {
+        return Ok(None);
+    };
+    let Some(font) = item
+        .get_dict("Resources")?
+        .and_then(|r| r.get_dict("Font").ok().flatten())
+        .and_then(|f| {
+            f.get_dict(String::from_utf8_lossy(&name).as_ref())
+                .ok()
+                .flatten()
+        })
+    else {
+        return Ok(None);
+    };
+    let Some(base) = name_of(&font, "BaseFont")? else {
+        return Ok(None);
+    };
+    Ok(Some(family_of(&String::from_utf8_lossy(&base))))
+}
+
+/// The family a font of a PDF names (its `/BaseFont`) belongs to, as [`font_of`] says it.
+pub(crate) fn family_of(base: &str) -> String {
+    use crate::fonts::{base14_name, installed_fonts, strip_subset_prefix};
+    if let Some(standard) = base14_name(base) {
+        return if standard.starts_with("Times") {
+            "Times".into()
+        } else if standard.starts_with("Courier") {
+            "Courier".into()
+        } else {
+            "Helvetica".into()
+        };
+    }
+    let bare = strip_subset_prefix(base);
+    if let Some(family) = crate::fonts::fallback::text_family_of(bare) {
+        return family.to_owned();
+    }
+    match installed_fonts().by_postscript(bare) {
+        Some(face) if !face.family_name().is_empty() => face.family_name().to_owned(),
+        _ => bare.to_owned(),
+    }
+}
+
 /// The text of a font's codes.
 #[derive(Clone)]
 enum Decoder {

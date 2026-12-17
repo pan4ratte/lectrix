@@ -638,3 +638,131 @@ int lectrix_pdf_count_q_balance(fz_context *ctx, pdf_document *doc, pdf_obj *res
 		return lectrix_caught(ctx, err);
 	return 0;
 }
+
+/*
+ * Draws a page's contents as pdf_run_page_contents does ("View" usage), but without the
+ * form XObjects whose object numbers are in `skip` (sorted), wherever they are drawn from:
+ * Fill & Sign's items being dragged (section 6.15), which the page shows lifted off it.
+ * With `form` set, draws that form XObject's own content alone instead of the page's
+ * (its /Matrix applied, as a Do would), on a transparent page: the items by themselves.
+ *
+ * The run processor draws a form XObject through its op_Do_form, also for forms inside
+ * forms, so that one function pointer is swapped for a filter that calls the original.
+ * The filter finds the skip list through a thread-local: rendering is synchronous on the
+ * calling thread.
+ */
+typedef struct lectrix_skip
+{
+	const int *numbers;
+	int count;
+	void (*original)(fz_context *ctx, pdf_processor *proc, const char *name, pdf_obj *form);
+} lectrix_skip;
+
+#ifdef _MSC_VER
+static __declspec(thread) const lectrix_skip *lectrix_current_skip;
+#else
+static _Thread_local const lectrix_skip *lectrix_current_skip;
+#endif
+
+static int lectrix_skipped(const lectrix_skip *skip, int num)
+{
+	int lo = 0, hi = skip->count - 1;
+	while (lo <= hi)
+	{
+		int mid = lo + (hi - lo) / 2;
+		if (skip->numbers[mid] == num)
+			return 1;
+		if (skip->numbers[mid] < num)
+			lo = mid + 1;
+		else
+			hi = mid - 1;
+	}
+	return 0;
+}
+
+static void lectrix_skip_Do_form(fz_context *ctx, pdf_processor *proc, const char *name, pdf_obj *form)
+{
+	const lectrix_skip *skip = lectrix_current_skip;
+	if (skip && lectrix_skipped(skip, pdf_to_num(ctx, form)))
+		return;
+	if (skip && skip->original)
+		skip->original(ctx, proc, name, form);
+}
+
+int lectrix_pdf_run_page_skipping(fz_context *ctx, pdf_page *page, fz_device *dev, pdf_obj *form, const int *skip_numbers, int skip_count, lectrix_error *err)
+{
+	pdf_document *doc = page->doc;
+	pdf_processor *proc = NULL;
+	fz_default_colorspaces *default_cs = NULL;
+	fz_path *path = NULL;
+	lectrix_skip skip = { skip_numbers, skip_count, NULL };
+	const lectrix_skip *before = lectrix_current_skip;
+	fz_matrix ctm;
+	fz_rect mediabox, cropbox, fitzbox;
+	int clipped = 0, grouped = 0;
+
+	fz_var(proc);
+	fz_var(default_cs);
+	fz_var(path);
+
+	fz_try(ctx)
+	{
+		pdf_obj *resources, *contents;
+		default_cs = pdf_load_default_colorspaces(ctx, doc, page);
+		if (default_cs)
+			fz_set_default_colorspaces(ctx, dev, default_cs);
+		pdf_page_transform(ctx, page, &fitzbox, &ctm);
+		fitzbox = fz_transform_rect(fitzbox, ctm);
+		if (form)
+		{
+			ctm = fz_concat(pdf_dict_get_matrix(ctx, form, PDF_NAME(Matrix)), ctm);
+			resources = pdf_dict_get(ctx, form, PDF_NAME(Resources));
+			contents = form;
+		}
+		else
+		{
+			resources = pdf_page_resources(ctx, page);
+			contents = pdf_page_contents(ctx, page);
+		}
+		/* As pdf-run.c reads them (its helpers are static there). */
+		mediabox = pdf_dict_get_inheritable_rect(ctx, page->obj, PDF_NAME(MediaBox));
+		{
+			pdf_obj *box = pdf_dict_get_inheritable(ctx, page->obj, PDF_NAME(CropBox));
+			cropbox = box ? pdf_to_rect(ctx, box) : mediabox;
+		}
+		clipped = cropbox.x0 > mediabox.x0 || cropbox.x1 < mediabox.x1 || cropbox.y0 > mediabox.y0 || cropbox.y1 < mediabox.y1;
+		if (clipped)
+		{
+			fz_matrix page_ctm;
+			pdf_page_transform(ctx, page, NULL, &page_ctm);
+			path = fz_new_path(ctx);
+			fz_rectto(ctx, path, cropbox.x0, cropbox.y0, cropbox.x1, cropbox.y1);
+			fz_clip_path(ctx, dev, path, 1, page_ctm, fz_infinite_rect);
+		}
+		/* A page with transparency is drawn in a group, as MuPDF draws it (in the output
+		 * intent's colour space: a page group's own /CS is left aside). */
+		grouped = !form && page->transparency;
+		if (grouped)
+			fz_begin_group(ctx, dev, fitzbox, fz_default_output_intent(ctx, default_cs), 1, 0, 0, 1);
+		proc = pdf_new_run_processor(ctx, doc, dev, ctm, -1, "View", NULL, default_cs, NULL, NULL, NULL);
+		skip.original = proc->op_Do_form;
+		proc->op_Do_form = lectrix_skip_Do_form;
+		lectrix_current_skip = &skip;
+		pdf_process_contents(ctx, proc, doc, resources, contents, NULL, NULL);
+		pdf_close_processor(ctx, proc);
+		if (grouped)
+			fz_end_group(ctx, dev);
+		if (clipped)
+			fz_pop_clip(ctx, dev);
+	}
+	fz_always(ctx)
+	{
+		lectrix_current_skip = before;
+		fz_drop_path(ctx, path);
+		pdf_drop_processor(ctx, proc);
+		fz_drop_default_colorspaces(ctx, default_cs);
+	}
+	fz_catch(ctx)
+		return lectrix_caught(ctx, err);
+	return 0;
+}

@@ -24,6 +24,10 @@ color: string,
  */
 charSpacing: number, 
 /**
+ * Text: its font (`FillSignItem::font`); null for Helvetica.
+ */
+font: string | null, 
+/**
  * Placed on a field found on the page.
  */
 detected: boolean, ink: SignatureInkInput | null, };

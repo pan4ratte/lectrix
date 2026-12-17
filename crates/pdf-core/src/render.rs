@@ -74,6 +74,47 @@ pub fn render_rgba(list: &DisplayList, scale: f32, region: Option<PixelRect>) ->
     })
 }
 
+/// Renders a display list at `scale` on a transparent image (straight alpha): what the
+/// list draws, and nothing elsewhere. The whole page, or only `region` of it.
+pub fn render_rgba_transparent(
+    list: &DisplayList,
+    scale: f32,
+    region: Option<PixelRect>,
+) -> Result<RgbaImage> {
+    let area = image_area(list, scale, region)?;
+    let to_i32 =
+        |v: u32| i32::try_from(v).map_err(|_| Error::InvalidArgument("image too large".into()));
+    let (x, y, w, h) = (
+        to_i32(area.x)?,
+        to_i32(area.y)?,
+        to_i32(area.width)?,
+        to_i32(area.height)?,
+    );
+    let mut pixmap = Pixmap::new(&Colorspace::device_rgb(), x, y, w, h, true)?;
+    pixmap.clear()?;
+    {
+        let device = Device::from_pixmap_with_clip(&pixmap, IRect::new(x, y, x + w, y + h))?;
+        let ctm = Matrix::new_scale(scale, scale);
+        let scissor = mupdf::Rect::new(x as f32, y as f32, (x + w) as f32, (y + h) as f32);
+        list.run(&device, &ctm, scissor)?;
+    }
+    let mut data = packed_samples(&pixmap, 4)?;
+    // MuPDF's pixels are premultiplied; the image's are not.
+    for px in data.as_chunks_mut::<4>().0 {
+        let a = u32::from(px[3]);
+        if a != 0 && a != 255 {
+            for c in &mut px[..3] {
+                *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
+    Ok(RgbaImage {
+        width: area.width,
+        height: area.height,
+        data,
+    })
+}
+
 /// The part of the page an image at `scale` covers: all of it, or `region` clipped to it.
 fn image_area(list: &DisplayList, scale: f32, region: Option<PixelRect>) -> Result<PixelRect> {
     check_scale(scale)?;
@@ -445,6 +486,12 @@ pub enum Part {
     /// flag (none if `annotations` is false) and form fields, with content hidden for
     /// printing left out. Annotations hidden in the list are printed all the same.
     Print { annotations: bool },
+    /// The page as it is without the Fill & Sign items whose object numbers are in
+    /// `hidden` (section 6.15): what is under items being dragged.
+    WithoutFillSign,
+    /// The Fill & Sign items in `hidden` alone, the rest left transparent
+    /// ([`render_rgba_transparent`]): the items being dragged.
+    FillSignAlone,
 }
 
 /// Display list of `part` of page `index`, without the annotations in `hidden` (as
@@ -470,6 +517,24 @@ pub fn display_list_part(
         }
         return Ok(list);
     }
+    if part == Part::FillSignAlone {
+        {
+            let device = Device::from_display_list(&mut list)?;
+            if let Some((container, skip)) = crate::fillsign::drawn_alone(doc, index, hidden)? {
+                crate::ffi::run_page_skipping(&page, &device, Some(&container), &skip)?;
+            }
+        }
+        return Ok(list);
+    }
+    if part == Part::WithoutFillSign {
+        {
+            let device = Device::from_display_list(&mut list)?;
+            crate::ffi::run_page_skipping(&page, &device, None, hidden)?;
+            page.run_annotations(&device, &Matrix::IDENTITY)?;
+            page.run_widgets(&device, &Matrix::IDENTITY)?;
+        }
+        return Ok(list);
+    }
     let content = matches!(part, Part::Whole | Part::Content);
     {
         let device = Device::from_display_list(&mut list)?;
@@ -487,7 +552,12 @@ pub fn display_list_part(
                 let wanted = match part {
                     Part::Highlights => highlight()?,
                     Part::OtherAnnotations => !highlight()?,
-                    Part::Whole | Part::Content | Part::PageOnly | Part::Print { .. } => true,
+                    Part::Whole
+                    | Part::Content
+                    | Part::PageOnly
+                    | Part::Print { .. }
+                    | Part::WithoutFillSign
+                    | Part::FillSignAlone => true,
                 };
                 if !wanted {
                     continue;
@@ -647,6 +717,11 @@ pub enum Layer {
     Print,
     /// The page as it prints without its annotations.
     PrintContent,
+    /// The page without the Fill & Sign items named by the key's `hidden`
+    /// ([`Part::WithoutFillSign`]).
+    WithoutFillSign,
+    /// Those items alone, on a transparent image ([`Part::FillSignAlone`]).
+    FillSignAlone,
 }
 
 impl ImageKey {

@@ -11,4 +11,4 @@ export type FillSignEditInput = { "kind": "add", item: NewFillSignItem,
 /**
  * Initials rather than a signature (the step's name).
  */
-initials: boolean, } | { "kind": "setText", page: number, id: number, text: string, size: number | null, } | { "kind": "setRects", rects: Array<FillSignRect>, resize: boolean, } | { "kind": "rotate", items: Array<FillSignAngle>, } | { "kind": "paste", page: number, data: string, dx: number, dy: number, } | { "kind": "setStyle", items: Array<FillSignRef>, size: number | null, color: string | null, } | { "kind": "delete", items: Array<FillSignRef>, };
+initials: boolean, } | { "kind": "setText", page: number, id: number, text: string, size: number | null, } | { "kind": "setRects", rects: Array<FillSignRect>, resize: boolean, } | { "kind": "rotate", items: Array<FillSignAngle>, } | { "kind": "paste", page: number, data: string, dx: number, dy: number, } | { "kind": "setStyle", items: Array<FillSignRef>, size: number | null, color: string | null, font: string | null, } | { "kind": "delete", items: Array<FillSignRef>, };

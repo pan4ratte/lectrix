@@ -288,6 +288,46 @@ test('items are turned, copied and pasted, and the date written in the form pick
 		});
 		// The round handle is there to turn it further.
 		assert.ok(await (await browser.$('[data-fill-turn]')).isDisplayed(), 'the item picked has no rotate handle');
+		// Back a quarter counter-clockwise, and clockwise again.
+		await (await browser.$('[data-fill-rotate-ccw]')).click();
+		await browser.waitUntil(async () => (await (await browser.$('[data-fill-item]')).getAttribute('data-fill-angle')) === null, {
+			timeoutMsg: 'Rotate counter-clockwise did not turn the date back'
+		});
+		await (await browser.$('[data-fill-rotate]')).click();
+		await browser.waitUntil(async () => (await (await browser.$('[data-fill-item]')).getAttribute('data-fill-angle')) === '90', {
+			timeoutMsg: 'Rotate did not turn the date again'
+		});
+
+		// Written in Times, picked from the font box, which shows it.
+		const fontBox = await browser.$('[data-fill-font] input');
+		await fontBox.click();
+		await browser.keys(['Control', 'a']);
+		await browser.keys([...'Times', 'Enter']);
+		await browser.waitUntil(async () => (await browser.execute(() => document.querySelector('[data-fill-font] input').value)) === 'Times', {
+			timeoutMsg: 'the font box does not show Times'
+		});
+
+		// Dragged: the date leaves the page as it moves (the page drawn without it, the date
+		// alone over it, following its outline), and lands where it was let go.
+		const before = await browser.execute(() => {
+			const r = document.querySelector('[data-fill-item]').getBoundingClientRect();
+			return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+		});
+		await browser
+			.action('pointer')
+			.move({ x: before.x, y: before.y })
+			.down()
+			.move({ x: before.x + 20, y: before.y + 10, duration: 100 })
+			.move({ x: before.x + 40, y: before.y + 20, duration: 100 })
+			.perform(true);
+		await browser.waitUntil(async () => browser.execute(() => document.querySelector('[data-fill-lift-page]') !== null && document.querySelector('[data-fill-lifted]') !== null), {
+			timeoutMsg: 'the date was not lifted off the page while dragged'
+		});
+		await browser.action('pointer').up().perform();
+		await browser.waitUntil(async () => browser.execute(() => document.querySelector('[data-fill-lift-page]') === null), {
+			timeout: 8000,
+			timeoutMsg: 'the page still shows the date lifted after it was let go'
+		});
 
 		// Copied and pasted: a second one, turned too, a little lower and to the right. (Let go
 		// and picked again, so the keys go to the pages, not the bar's button: a click on text
@@ -317,6 +357,7 @@ test('items are turned, copied and pasted, and the date written in the form pick
 	for (const item of saved) {
 		assert.match(item.text ?? '', /^\d{4}-\d{2}-\d{2}$/, `the date is ISO: ${JSON.stringify(item)}`);
 		assert.ok(Math.abs(item.angle - 90) < 0.01, `the item is turned: ${JSON.stringify(item)}`);
+		assert.equal(item.font, 'Times', `the item is in Times: ${JSON.stringify(item)}`);
 	}
 	const [a, b] = saved.map((i) => i.rect).sort((p, q) => p[0] - q[0]);
 	assert.ok(Math.abs(b[0] - a[0] - 12) < 0.5 && Math.abs(b[1] - a[1] - 12) < 0.5, `pasted 12 points lower and to the right: ${JSON.stringify(saved)}`);

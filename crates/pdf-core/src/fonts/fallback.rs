@@ -196,6 +196,100 @@ pub fn family_face(family: &str) -> Option<Arc<Face>> {
     load(&entry.path, entry.index)
 }
 
+/// The families of installed fonts Fill & Sign's text can be written in (section 6.15):
+/// those whose regular face is a TrueType font that may be embedded and subset, with Latin
+/// letters, sorted by name, without the vertical forms of CJK fonts ("@…"). Found once a
+/// process, reading only the parts of the files that say so.
+pub fn text_families() -> &'static [String] {
+    &text_fonts().0
+}
+
+/// The family of [`text_families`] whose regular face's file names itself `postscript`
+/// (its `name` table, which the system's list of fonts may not give as it is).
+pub fn text_family_of(postscript: &str) -> Option<&'static str> {
+    text_fonts().1.get(postscript).map(String::as_str)
+}
+
+type TextFonts = (Vec<String>, HashMap<String, String>);
+
+fn text_fonts() -> &'static TextFonts {
+    static FONTS: OnceLock<TextFonts> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        let index = installed_fonts();
+        let mut families = Vec::new();
+        let mut names = HashMap::new();
+        for family in index.family_names() {
+            if family.starts_with('@') {
+                continue;
+            }
+            let Some(face) = index.best_match(family, false, false) else {
+                continue;
+            };
+            if let Some(name) = writes_text(&face.path, face.index) {
+                families.push(family.to_owned());
+                if let Some(name) = name {
+                    names.entry(name).or_insert_with(|| family.to_owned());
+                }
+            }
+        }
+        families.sort_by_key(|f| f.to_lowercase());
+        (families, names)
+    })
+}
+
+/// Whether face `index` of the font file at `path` can write text: a TrueType font that
+/// may be embedded and subset, with glyphs for "Aa"; if it can, its PostScript name, if it
+/// has one. Reads the file's table directory and the tables that tell, not the whole file.
+fn writes_text(path: &Path, index: u32) -> Option<Option<String>> {
+    use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom};
+    let read_at = |file: &mut File, buf: &mut [u8], at: u64| -> Option<()> {
+        file.seek(SeekFrom::Start(at)).ok()?;
+        file.read_exact(buf).ok()
+    };
+    let probe = || -> Option<Option<String>> {
+        let mut file = File::open(path).ok()?;
+        let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
+        let be32 = |b: &[u8], at: usize| -> Option<usize> {
+            Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
+        };
+        // A sparse copy of the file: what parsing reads is filled in, the rest is zeros.
+        let mut data = vec![0u8; len];
+        read_at(&mut file, data.get_mut(..len.min(16))?, 0)?;
+        let start = if data.get(0..4)? == b"ttcf" {
+            let count = be32(&data, 8)?;
+            if index as usize >= count {
+                return None;
+            }
+            let at = 12 + 4 * index as usize;
+            read_at(&mut file, data.get_mut(at..at + 4)?, at as u64)?;
+            be32(&data, at)?
+        } else {
+            0
+        };
+        read_at(&mut file, data.get_mut(start..start + 12)?, start as u64)?;
+        let count = usize::from(u16::from_be_bytes(
+            data.get(start + 4..start + 6)?.try_into().ok()?,
+        ));
+        let dir = start + 12;
+        read_at(&mut file, data.get_mut(dir..dir + 16 * count)?, dir as u64)?;
+        for i in 0..count {
+            let rec = dir + 16 * i;
+            let tag = data.get(rec..rec + 4)?.to_vec();
+            if matches!(&tag[..], b"OS/2" | b"cmap" | b"maxp" | b"head" | b"name") {
+                let (offset, size) = (be32(&data, rec + 8)?, be32(&data, rec + 12)?);
+                let end = offset.checked_add(size)?;
+                read_at(&mut file, data.get_mut(offset..end)?, offset as u64)?;
+            }
+        }
+        let sfnt = Sfnt::parse(&data, index)?;
+        let writes =
+            sfnt.embeddable() && sfnt.glyph_index('A').is_some() && sfnt.glyph_index('a').is_some();
+        writes.then(|| sfnt.postscript_name())
+    };
+    probe()
+}
+
 /// Families of installed fonts that look handwritten, for typed signatures (Fill & Sign),
 /// in the order they are offered: those of `HANDWRITING` that are installed and can be
 /// embedded and that have the letters of `sample`.

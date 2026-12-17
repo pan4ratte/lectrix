@@ -2,9 +2,11 @@
 	// The bar under the view bar while a document is filled in and signed (section 6.15,
 	// Fill & Sign): Select, then the tools that put text, today's date, a check mark, a cross,
 	// a dot, a line and an oval on the pages (each stays picked until another is, or Esc),
-	// Sign with the signature and the initials, then the colour and the size of the items
-	// picked (or of what comes next), Rotate, Delete, and at the end Done, which goes back to
-	// reading. Add date has a menu of the forms it writes the date in.
+	// Sign with the signature and the initials, then the colour, the font of text and the
+	// size of the items picked (or of what comes next), the quarter turns, Delete, and at
+	// the end Done, which goes back to reading. Add date has a menu of the forms it writes
+	// the date in, in the same button. Smaller and Larger show what they change: text's
+	// size, a stroke's width, or a mark's or signature's size.
 	import {
 		AArrowDown,
 		AArrowUp,
@@ -13,11 +15,14 @@
 		ChevronDown,
 		Dot,
 		Ellipse,
+		Expand,
 		LockOpen,
 		Minus,
 		MousePointer2,
 		PenLine,
+		RotateCcw,
 		RotateCw,
+		Shrink,
 		Signature,
 		Trash,
 		Type,
@@ -36,7 +41,8 @@
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 	import { leaveFillSign } from './actions.ts';
-	import { DATE_FORMATS, dateFormatLabel, type FillTool } from './fillsign.ts';
+	import { DATE_FORMATS, dateFormatLabel, sizeKind, type FillTool } from './fillsign.ts';
+	import FontPicker from './FontPicker.svelte';
 	import InkPreview from './InkPreview.svelte';
 	import { signatures } from './signatures.svelte.ts';
 	import type { FillSignState } from './state.svelte.ts';
@@ -54,6 +60,13 @@
 		{ tool: 'oval', label: 'Add oval', tip: 'Oval: click, or drag around, on a page', icon: Ellipse }
 	];
 
+	/** Smaller's and Larger's names, by what they change. */
+	const SIZE_NAMES = {
+		text: ['Smaller text', 'Larger text'],
+		stroke: ['Thinner', 'Thicker'],
+		scale: ['Smaller', 'Larger']
+	} as const;
+
 	const picked = $derived(fill.selection.length);
 	const usable = $derived(fill.editable && picked > 0);
 	const count = $derived(fill.items.length === 1 ? '1 item' : `${fill.items.length.toLocaleString()} items`);
@@ -62,6 +75,22 @@
 	const signing = $derived(fill.tool === 'signature' || fill.tool === 'initials');
 	const turnable = $derived(fill.editable && fill.selection.some((i) => i.turnable));
 	const dateFormat = $derived<DateFormat>(app.settings?.fillSignDateFormat ?? 'short');
+	/** What Smaller and Larger change. */
+	const sizing = $derived(sizeKind(fill.editing !== null, fill.selection, fill.tool));
+	const smaller = $derived(SIZE_NAMES[sizing][0]);
+	const larger = $derived(SIZE_NAMES[sizing][1]);
+	/** The text picked whose font can change (not text in boxes, which stays in Courier). */
+	const fontText = $derived(fill.selection.filter((i) => i.kind === 'text' && i.text !== null && i.charSpacing === 0));
+	/** The font shown: the text picked's ('' if it has several), the text typed's, or what
+	 * comes next. */
+	const shownFont = $derived.by(() => {
+		if (fill.editing) return fill.editing.font;
+		if (!fontText.length) return fill.font;
+		const fonts = new Set(fontText.map((i) => i.font ?? 'Helvetica'));
+		return fonts.size === 1 ? [...fonts][0]! : '';
+	});
+	/** Fonts apply: to the text typed or picked, or to text placed next with nothing picked. */
+	const fontsApply = $derived(fill.editable && (fill.editing !== null || picked === 0 || fontText.length > 0));
 
 	/** Add date's form chosen from its menu: stored, and the tool picked. */
 	function chooseDateFormat(format: DateFormat) {
@@ -126,6 +155,15 @@
 	<span class="mx-1 h-5 w-px bg-line" aria-hidden="true"></span>
 {/snippet}
 
+<!-- A stroke thinner or thicker: a slanted line, thin or thick, with a minus or a plus. -->
+{#snippet strokeIcon(thicker: boolean)}
+	<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+		<path d="M3 21 15 9" stroke-width={thicker ? 4.5 : 1.5} />
+		<path d="M15 4.5h7" stroke-width="2" />
+		{#if thicker}<path d="M18.5 1v7" stroke-width="2" />{/if}
+	</svg>
+{/snippet}
+
 <div
 	class="flex min-h-[40px] shrink-0 flex-wrap items-center justify-center gap-x-1 gap-y-1 border-b border-line bg-chrome px-2 py-1 text-sm text-fg-muted"
 	role="toolbar"
@@ -148,7 +186,7 @@
 		{#each TOOLS as t (t.tool)}
 			<button
 				type="button"
-				class="icon-button tool-button"
+				class={['icon-button tool-button', t.tool === 'date' && 'tool-split-main']}
 				aria-pressed={fill.tool === t.tool}
 				aria-label={t.label}
 				data-tip={t.tip}
@@ -161,7 +199,8 @@
 			</button>
 			{#if t.tool === 'date'}
 				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class="icon-button w-[16px]" aria-label="Date format" data-tip="How Add date writes the date" data-fill-date-format>
+					<!-- In the date button's own box, as the other half of one button. -->
+					<DropdownMenu.Trigger class="tool-split-more" aria-label="Date format" data-tip="How Add date writes the date" data-fill-date-format>
 						<ChevronDown size={12} aria-hidden="true" />
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Portal>
@@ -227,27 +266,52 @@
 	</DropdownMenu.Root>
 	{@render rule()}
 	<ColorPicker color={shownColor} opacity={null} label="Colour" oncolor={(c) => void fill.setColor(c)} />
+	<FontPicker font={shownFont} recent={fill.recentFonts} disabled={!fontsApply} onfont={(f) => void fill.setFont(f)} />
 	<button
 		type="button"
 		class="icon-button"
-		aria-label="Smaller"
-		data-tip="Smaller"
+		aria-label={smaller}
+		data-tip={smaller}
 		disabled={!fill.editable}
 		onclick={() => void fill.stepSize(-1)}
 		data-fill-smaller
+		data-fill-sizing={sizing}
 	>
-		<AArrowDown size={18} aria-hidden="true" />
+		{#if sizing === 'text'}
+			<AArrowDown size={18} aria-hidden="true" />
+		{:else if sizing === 'stroke'}
+			{@render strokeIcon(false)}
+		{:else}
+			<Shrink size={18} aria-hidden="true" />
+		{/if}
 	</button>
 	<button
 		type="button"
 		class="icon-button"
-		aria-label="Larger"
-		data-tip="Larger"
+		aria-label={larger}
+		data-tip={larger}
 		disabled={!fill.editable}
 		onclick={() => void fill.stepSize(1)}
 		data-fill-larger
 	>
-		<AArrowUp size={18} aria-hidden="true" />
+		{#if sizing === 'text'}
+			<AArrowUp size={18} aria-hidden="true" />
+		{:else if sizing === 'stroke'}
+			{@render strokeIcon(true)}
+		{:else}
+			<Expand size={18} aria-hidden="true" />
+		{/if}
+	</button>
+	<button
+		type="button"
+		class="icon-button"
+		aria-label="Rotate 90° counter-clockwise"
+		data-tip="Rotate 90° counter-clockwise"
+		disabled={!turnable}
+		onclick={() => void fill.rotateBy(-90)}
+		data-fill-rotate-ccw
+	>
+		<RotateCcw size={18} aria-hidden="true" />
 	</button>
 	<button
 		type="button"

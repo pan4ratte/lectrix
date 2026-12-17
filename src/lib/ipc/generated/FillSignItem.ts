@@ -32,6 +32,12 @@ color: string,
  */
 charSpacing: number, 
 /**
+ * A text item's font: "Helvetica", "Times" or "Courier" for a standard font, else an
+ * installed family (`fill_sign_fonts`) or the name of the font it was written in; null
+ * for other kinds.
+ */
+font: string | null, 
+/**
  * It stands upright on the page as shown.
  */
 upright: boolean, 

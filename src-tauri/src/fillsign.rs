@@ -82,6 +82,10 @@ pub struct FillSignItem {
     pub color: String,
     /// A comb text's spacing between characters, in points.
     pub char_spacing: f32,
+    /// A text item's font: "Helvetica", "Times" or "Courier" for a standard font, else an
+    /// installed family (`fill_sign_fonts`) or the name of the font it was written in; null
+    /// for other kinds.
+    pub font: Option<String>,
     /// It stands upright on the page as shown.
     pub upright: bool,
     /// How far it is turned on the page as shown, in degrees clockwise, in (-180, 180].
@@ -109,6 +113,7 @@ impl From<core::Item> for FillSignItem {
             size: i.size as f32,
             color: hex(i.color),
             char_spacing: i.char_spacing as f32,
+            font: i.font,
             upright: i.upright,
             angle: i.angle as f32,
             frame: rect4(i.frame),
@@ -201,6 +206,8 @@ pub struct NewFillSignItem {
     pub color: String,
     /// Comb text: the spacing between characters.
     pub char_spacing: f64,
+    /// Text: its font (`FillSignItem::font`); null for Helvetica.
+    pub font: Option<String>,
     /// Placed on a field found on the page.
     pub detected: bool,
     pub ink: Option<SignatureInkInput>,
@@ -294,11 +301,12 @@ pub enum FillSignEditInput {
         dx: f64,
         dy: f64,
     },
-    /// Items' size (a signature's: its height) or colour.
+    /// Items' size (a signature's: its height), colour or font (text's, not in boxes).
     SetStyle {
         items: Vec<FillSignRef>,
         size: Option<f64>,
         color: Option<String>,
+        font: Option<String>,
     },
     Delete {
         items: Vec<FillSignRef>,
@@ -325,6 +333,7 @@ impl FillSignEditInput {
                     size: item.size,
                     color: parse_hex(&item.color)?,
                     char_spacing: item.char_spacing,
+                    font: item.font,
                     detected: item.detected,
                     ink: item.ink.map(SignatureInkInput::into_core).transpose()?,
                 },
@@ -360,10 +369,16 @@ impl FillSignEditInput {
                 dx,
                 dy,
             },
-            FillSignEditInput::SetStyle { items, size, color } => core::FillSignEdit::SetStyle {
+            FillSignEditInput::SetStyle {
+                items,
+                size,
+                color,
+                font,
+            } => core::FillSignEdit::SetStyle {
                 items: refs(items),
                 size,
                 color: color.as_deref().map(parse_hex).transpose()?,
+                font,
             },
             FillSignEditInput::Delete { items } => {
                 core::FillSignEdit::Delete { items: refs(items) }

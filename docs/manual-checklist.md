@@ -637,6 +637,21 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       macOS, with a handwriting font installed (Purisa, URW Chancery L; Apple Chancery on
       macOS), **Add signature… > Type** offers it, and a PDF using a non-embedded font such
       as Arial or a CJK font shows it in an installed font.
+- [ ] Fill & Sign, fonts, dragging and turning: with text picked, the font box shows its
+      font; open its list: each font shows in itself, Helvetica, Times and Courier first,
+      then the fonts picked lately, then every installed font; type part of a name to
+      narrow the list, Enter takes it, Esc puts the name back. Place text in Times and in
+      an installed font (Georgia, Segoe UI), retype it and save: in Acrobat, Edge, Firefox
+      and Foxit it shows in those fonts, and Acrobat's Fill & Sign can still edit it. Drag a
+      text, a mark and a signature, resize one by a corner and turn one by its handle: what
+      they draw moves, grows and turns with the outline (no copy left behind), and the
+      turning handle's cursor is a sharp round arrow at 150% scaling. **Rotate 90°
+      counter-clockwise** and **clockwise** in the bar turn the items picked with a short
+      eased turn (at once with reduced motion). Smaller and Larger show A−/A+ for text, a
+      thinner or thicker stroke for lines and ovals, and shrink/expand arrows for marks
+      and signatures. Add date's menu arrow sits in the date button, one control. Open the
+      page's context menu, then click on the page with a tool: the menu closes as the item
+      is placed.
 
 ## Full screen
 

@@ -11,8 +11,10 @@
 //! out (section 6.1): `content` is the page without its annotations, `annots` its
 //! annotations alone on a transparent image, and `annots-dark` the same for an inverted
 //! page (`render::annotation_layer`). `print` and `print-content` are the page as it prints,
-//! with or without its annotations, for the Print dialog's preview (section 6.12). Without
-//! it, the page as it is.
+//! with or without its annotations, for the Print dialog's preview (section 6.12).
+//! `fs-without` is the page without the Fill & Sign items `hide` names (by the object
+//! numbers of their XObjects), and `fs-alone` those items alone on a transparent image:
+//! items being dragged lifted off the page (section 6.15). Without it, the page as it is.
 //!
 //! Without `fmt`, the response is raw RGBA (`application/octet-stream`, 4 bytes per pixel,
 //! size in the `X-Lectrix-Width` and `X-Lectrix-Height` headers; straight alpha, opaque
@@ -145,6 +147,8 @@ fn parse(path: &str, query: Option<&str>) -> Result<PageRequest, Failure> {
                     "annots-dark" => Layer::DarkAnnotations,
                     "print" => Layer::Print,
                     "print-content" => Layer::PrintContent,
+                    "fs-without" => Layer::WithoutFillSign,
+                    "fs-alone" => Layer::FillSignAlone,
                     _ => return Err((StatusCode::BAD_REQUEST, "bad layer")),
                 };
             }
@@ -361,6 +365,19 @@ fn serve(state: &AppState, request: &Request<Vec<u8>>) -> Result<Response<Body>,
                     .map_err(|e| render_failed(&req, e))?,
                 Layer::Annotations | Layer::DarkAnnotations => {
                     annotation_layer(state, &session, &req, key)?
+                }
+                Layer::WithoutFillSign | Layer::FillSignAlone => {
+                    let part = if req.layer == Layer::FillSignAlone {
+                        Part::FillSignAlone
+                    } else {
+                        Part::WithoutFillSign
+                    };
+                    state
+                        .render_gate
+                        .run(|| {
+                            session.render_part(req.page, req.scale, req.tile, &req.hidden, part)
+                        })
+                        .map_err(|e| render_failed(&req, e))?
                 }
                 Layer::Print | Layer::PrintContent => {
                     let annotations = req.layer == Layer::Print;
@@ -832,6 +849,8 @@ mod tests {
             ("annots-dark", Layer::DarkAnnotations),
             ("print", Layer::Print),
             ("print-content", Layer::PrintContent),
+            ("fs-without", Layer::WithoutFillSign),
+            ("fs-alone", Layer::FillSignAlone),
         ] {
             let query = format!("scale=1&rev=0&layer={value}&fmt=png");
             assert_eq!(parse("/page/1/0", Some(&query)).unwrap().layer, layer);

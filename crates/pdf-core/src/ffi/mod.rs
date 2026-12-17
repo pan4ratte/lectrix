@@ -17,7 +17,7 @@ mod story;
 mod stream;
 mod xref;
 
-pub use annot::{request_appearance, run_annotation, run_page_for_print};
+pub use annot::{request_appearance, run_annotation, run_page_for_print, run_page_skipping};
 pub use content::q_balance;
 pub use crypt::{CryptInfo, crypt_info, file_facts};
 pub use journal::{Journal, JournalState};

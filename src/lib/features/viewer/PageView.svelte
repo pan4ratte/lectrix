@@ -684,7 +684,7 @@
 		{:else}
 			<!-- Fill & Sign takes the page's clicks under its fields, and its items over them. -->
 			{#if tab.fillSign}
-				<FillSignLayer {tab} fill={tab.fillSign} {index} {k} {rotation} width={size.width} height={size.height} />
+				<FillSignLayer {tab} fill={tab.fillSign} {index} {k} {rotation} width={size.width} height={size.height} drawn={drawnRevision} />
 			{/if}
 			{#if hasFields}
 				<FieldLayer {tab} {index} {k} />

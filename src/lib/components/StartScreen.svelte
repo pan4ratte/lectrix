@@ -76,8 +76,8 @@
 		{ id: 'protect', label: 'Protect', description: 'Add a password', icon: Lock, command: 'protectFile', run: () => void protectFile() },
 		{ id: 'compress', label: 'Compress', description: 'Reduce file size', icon: Shrink, command: 'compressFile', run: () => void compressFile() },
 		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: () => app.openCompare() },
-		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: () => void prepareFile() },
-		{ id: 'fillSign', label: 'Fill & Sign', description: 'Type, tick and sign anywhere', icon: Signature, command: 'fillSign', run: () => void fillSignFile() }
+		{ id: 'fillSign', label: 'Fill & Sign', description: 'Type, tick and sign anywhere', icon: Signature, command: 'fillSign', run: () => void fillSignFile() },
+		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: () => void prepareFile() }
 	];
 
 	/** A press's ripple, from where it was pressed in the card or row (CSS pixels of it, as
