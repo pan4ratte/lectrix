@@ -19,7 +19,8 @@ export interface ChangelogSection {
 export interface Release {
 	/** Null for the changes not released yet ("## Unreleased", in its own words in a translation). */
 	version: string | null;
-	/** A sentence or two before the sections. */
+	/** The headline: one sentence before the sections, on the version's main news
+	 * (docs/releasing.md, "Rules"). */
 	intro: Span[][];
 	sections: ChangelogSection[];
 }

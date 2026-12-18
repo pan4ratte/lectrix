@@ -71,7 +71,7 @@ version, the betas' changes included.
 ```markdown
 ## 1.1.0
 
-An optional sentence or two about the main news.
+Documents side by side, and pages that appear sooner.
 
 ### Viewer and tabs
 
@@ -116,6 +116,16 @@ table.
   children."
 - Bold is the only formatting: no links, code, images, sub-headings or nested lists (the
   app shows none of them; CI checks it). No issue numbers or internal names.
+
+**Rules.** Every version follows these rules, in the translations too. CI checks them
+(`src/lib/features/changelog/changelog.test.ts`). More rules will come.
+
+1. A change is at most three sentences long. A larger change is split into several, each
+   of which reads on its own.
+2. A version starts with a headline, before its sections: one sentence that sums up its
+   most important changes, menu paths and the names of tools in bold, as in the changes.
+   `## Unreleased` gets one with its first change; keep it up to date as changes are
+   added, so it is ready at release time. What's new and the GitHub release show it first.
 
 To read the next release's notes as users will, run the app in development (`npx tauri
 dev`) and pick **Debug > Update notice > Update available**, then See what's new: it

@@ -187,6 +187,65 @@ function formattingProblems(markdown: string): string[] {
 	return problems;
 }
 
+/** A change's sentences, in its text without bold markers: each ends with . ! ? or … (a
+ * closing quote or bracket may follow) before a capital or the end, so "Save as image… in"
+ * and "1.5.0" end none. */
+function sentences(text: string): number {
+	return text.trim().match(/[.!?…]["”»’)]*(?=\s+["“«]*\p{Lu}|\s*$)/gu)?.length ?? 0;
+}
+
+/** The changes that break the rules in docs/releasing.md ("Rules"). */
+function ruleProblems(releases: Release[]): string[] {
+	const problems: string[] = [];
+	for (const release of releases) {
+		const name = release.version ?? 'Unreleased';
+		// 2. A headline of one sentence, once there are changes.
+		const changes = release.sections.some((s) => s.items.length > 0);
+		const headline = release.intro.map((line) => line.map((s) => s.text).join(''));
+		if (changes && headline.length === 0) problems.push(`${name}: no headline`);
+		if (headline.length > 1) problems.push(`${name}: the headline is ${headline.length} paragraphs, not one`);
+		for (const line of headline)
+			if (sentences(line) !== 1) problems.push(`${name}: the headline is ${sentences(line)} sentences, not one: ${line}`);
+		// 1. Each change at most three sentences.
+		for (const section of release.sections)
+			for (const item of section.items) {
+				const text = item.map((s) => s.text).join('');
+				const n = sentences(text);
+				if (n > 3) problems.push(`${name}, ${section.title}: ${n} sentences, at most 3: ${text}`);
+			}
+	}
+	return problems;
+}
+
+describe('rules', () => {
+	it('counts sentences', () => {
+		expect(sentences('One. Two! Three?')).toBe(3);
+		// As the spans give it: bold without its markers.
+		expect(sentences('Choose Save as image… in the bar.')).toBe(1);
+		expect(sentences('Version 1.5.0 is out, e.g. today.')).toBe(1);
+		expect(sentences('It says "Copied the area as an image." Then it goes.')).toBe(2);
+		expect(sentences('lodz finds Łódź. Ёлка too.')).toBe(2);
+		expect(sentences('No full stop at the end')).toBe(0);
+		expect(sentences('File > Print… (Ctrl+P) prints it.')).toBe(1);
+	});
+
+	const version = (headline: string, change: string) =>
+		parseChangelog(`## 9.0.0\n\n${headline}\n\n### General\n\n- ${change}\n`);
+
+	it('keeps a change to three sentences', () => {
+		expect(ruleProblems(version('News.', 'One. Two. Three.'))).toEqual([]);
+		expect(ruleProblems(version('News.', 'One. Two. Three. Four.'))).toHaveLength(1);
+	});
+
+	it('starts a version with a one-sentence headline, Unreleased once it has changes', () => {
+		expect(ruleProblems(parseChangelog('## 9.0.0\n\n### General\n\n- A change.\n'))).toEqual(['9.0.0: no headline']);
+		expect(ruleProblems(version('News. More news.', 'A change.'))).toHaveLength(1);
+		expect(ruleProblems(parseChangelog('## 9.0.0\n\nNews.\n\nMore news.\n\n### General\n\n- A change.\n'))).toHaveLength(1);
+		expect(ruleProblems(parseChangelog('## Unreleased\n'))).toEqual([]);
+		expect(ruleProblems(parseChangelog('## Unreleased\n\n### General\n\n- A change.\n'))).toEqual(['Unreleased: no headline']);
+	});
+});
+
 describe('CHANGELOG.md', () => {
 	const text = read('CHANGELOG.md');
 	const releases = parseChangelog(text);
@@ -231,6 +290,10 @@ describe('CHANGELOG.md', () => {
 		expect(formattingProblems(text)).toEqual([]);
 	});
 
+	it('follows the rules in docs/releasing.md', () => {
+		expect(ruleProblems(releases)).toEqual([]);
+	});
+
 	it('is bundled with the app', async () => {
 		expect(await loadChangelog('en')).toEqual(releases);
 	});
@@ -252,6 +315,7 @@ describe('translated changelogs', () => {
 		it(`${file} mirrors CHANGELOG.md`, () => {
 			const text = read(file);
 			expect(formattingProblems(text)).toEqual([]);
+			expect(ruleProblems(parseChangelog(text))).toEqual([]);
 			for (const release of parseChangelog(text)) {
 				const source = english.find((r) => r.version === release.version);
 				expect(source, `${file} has ${release.version ?? 'Unreleased'}, CHANGELOG.md doesn't`).toBeDefined();

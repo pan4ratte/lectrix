@@ -8,11 +8,15 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## Unreleased
 
+Fill in PDF forms, make your own, and fill in and sign any document with **Fill & Sign**; look up selected text on the web, and search without typing accents.
+
 ### Viewer and tabs
 
-- Right-click selected text to translate it with Google Translate or DeepL, or to search for it on Google, DuckDuckGo, Wikipedia, Google Scholar, Semantic Scholar or JSTOR. Each opens the website in your browser, as the icon beside it shows. Translate with DeepL, Search Google and Search Google Scholar are there to begin with; switch each website on or off in **Settings > Viewing > Look up selected text**, where you can also pick the language translations go into and Wikipedia is searched in (your system's, until you choose another). A website takes only so much text at a time: for a long passage, a notice says that only its start was sent.
+- Right-click selected text to translate it with Google Translate or DeepL, or to search for it on Google, DuckDuckGo, Wikipedia, Google Scholar, Semantic Scholar or JSTOR. Each opens the website in your browser, as the icon beside it shows. A website takes only so much text at a time: for a long passage, a notice says that only its start was sent.
+- Translate with DeepL, Search Google and Search Google Scholar are in a selection's right-click menu to begin with: switch each website on or off in **Settings > Viewing > Look up selected text**. There you can also pick the language translations go into and Wikipedia is searched in (your system's, until you choose another).
 - The search bar's counter shows the match number in full; it was cut off.
-- Search ignores accents, so you can type a word without them: **lodz** finds **Łódź**, **ecole** finds **école**. Letters such as ø, ł, đ, ð, ħ and ı are found by o, l, d, d, h and i, and ß, æ, œ and þ by ss, ae, oe and th, which helps with German, French, Polish, the Scandinavian languages, Croatian, Serbian, Vietnamese, Icelandic, Maltese and Turkish: **strasse** finds **Straße**. In Russian, е finds ё, while й stays a letter of its own. Arabic and Hebrew are found without their vowel points, and a straight apostrophe or quote finds a curly one: **don't** finds **don’t**. The suggestions under the search field work the same way.
+- Search ignores accents, so you can type a word without them: **lodz** finds **Łódź**, **ecole** finds **école**. Arabic and Hebrew are found without their vowel points, and a straight apostrophe or quote finds a curly one: **don't** finds **don’t**. The suggestions under the search field work the same way.
+- Search finds letters such as ø, ł, đ, ð, ħ and ı by o, l, d, d, h and i, and ß, æ, œ and þ by ss, ae, oe and th, which helps with German, French, Polish, the Scandinavian languages, Croatian, Serbian, Vietnamese, Icelandic, Maltese and Turkish: **strasse** finds **Straße**. In Russian, е finds ё, while й stays a letter of its own.
 - On Linux and macOS, a document that uses a font without including it shows it in that font when the font is installed on your computer, as on Windows, and its Chinese, Japanese and Korean text shows. Form fields and Fill & Sign find the fonts they need there too, and a typed signature can use the handwriting fonts installed.
 - Russian text that search couldn't find and that copied as gibberish such as **Ñîâåòà öåðêâåé**, as in many PDFs typeset with Russian fonts of the 1990s and 2000s, now reads as Russian: search finds it, and it copies as **Совета церквей**. Ukrainian, Belarusian, Serbian and Bulgarian letters set in such fonts read correctly too.
 
@@ -30,17 +34,20 @@ the wording, translations): docs/releasing.md, "The changelog".
 - Fields you can fill in are tinted light blue and required ones outlined in red. Switch this with **View > Highlight form fields**, or in **Settings > Viewing > Forms**.
 - **Edit > Clear form** puts every field back to its starting value.
 - A form that also has an XFA version, which Acrobat would show instead of your answers, loses that version when you first fill it in, and Lectrix tells you so. Lectrix can't show or fill in dynamic XFA forms; a banner over such a form says so.
-- Forms run their scripts, as in Acrobat: numbers and dates show in the form's format, totals add up as you type, a field refuses a value the form doesn't accept and says why, and buttons do what they're made for. A form's messages appear in a dialog headed **Message from the form**. A form can't send anything: it asks before opening a web page, and printing opens the Print dialog. Turn scripts off in **Settings > Viewing > Forms**.
+- Forms run their scripts, as in Acrobat: numbers and dates show in the form's format, totals add up as you type, a field refuses a value the form doesn't accept and says why, and buttons do what they're made for. A form's messages appear in a dialog headed **Message from the form**, and you can turn scripts off in **Settings > Viewing > Forms**. A form can't send anything: it asks before opening a web page, and printing opens the Print dialog.
 - Date fields have a calendar: point at the field, or press **Alt+Down** in it, and pick a day.
-- Make your own forms with **Document > Prepare form**, or the **Prepare form** card on the start screen: add text fields, date fields, checkboxes, radio buttons, dropdowns, list boxes, buttons and signature fields with a click or a drag, name them as you place them, then move, resize, align and space them out, and copy and paste them, into another document or window too. Put a field on several pages at once, or make copies in rows and columns. The **Fields** pane at the right lists the fields in Tab order or by name, sets the Tab order, and shows the properties of the fields you pick: name, tooltip, border, fill, font, options, items, and what a click does. Fields you make or change work in Acrobat, your browser and other PDF apps, and each change can be undone.
+- Make your own forms with **Document > Prepare form**, or the **Prepare form** card on the start screen: add text fields, date fields, checkboxes, radio buttons, dropdowns, list boxes, buttons and signature fields with a click or a drag, name them as you place them, then move, resize, align and space them out, and copy and paste them, into another document or window too. Put a field on several pages at once, or make copies in rows and columns. Fields you make or change work in Acrobat, your browser and other PDF apps, and each change can be undone.
+- In **Prepare form**, the **Fields** pane at the right lists the fields in Tab order or by name, sets the Tab order, and shows the properties of the fields you pick: name, tooltip, border, fill, font, options, items, and what a click does.
 - A form's button shows the new label when one of its scripts changes it.
-- In **Prepare form**, give text fields and dropdowns a format, a check and a calculation, as in Acrobat's Format, Validate and Calculate tabs: numbers with decimals, separators and a currency, percentages, dates, times, zip codes, phone numbers and masks; a range a value must be in; and the sum, product, average, minimum or maximum of other fields, or a formula of fields, as Acrobat writes it. An example shows how a value will look. The **Fields** pane lists the fields in calculation order too, and you can drag them to change it. Acrobat shows the same settings in its own dialog.
+- In **Prepare form**, give text fields and dropdowns a format, a check and a calculation, as in Acrobat's Format, Validate and Calculate tabs: numbers with decimals, separators and a currency, percentages, dates, times, zip codes, phone numbers and masks; a range a value must be in; and the sum, product, average, minimum or maximum of other fields, or a formula of fields, as Acrobat writes it. An example shows how a value will look, and Acrobat shows the same settings in its own dialog. The **Fields** pane lists the fields in calculation order too, and you can drag them to change it.
 - A field with a mask fills in its dashes and brackets for you: **123abc** typed into a **999-AAA** field becomes **123-abc**. Numbers with a decimal comma are accepted in fields whose format writes one, and add up correctly.
 - Forms that ask for negative numbers in red, or for the **1'234.56** style of separators, show them that way.
 - **Prepare form** finds the fields a form made without them asks for, as Acrobat does: it reads the pages' lines, boxes, tables and labels, and adds text fields, date fields, checkboxes, radio buttons, signature fields and fields with a box per letter, named after their labels. It looks when you open a document with no fields in **Prepare form**, and again whenever you pick **Find fields**; one Undo takes away all it added. Scanned pages aren't read yet.
 - **File > Export > Form data…** saves what a form holds as an FDF or XFDF file, and **File > Import form data…** fills a form in from one, made by Lectrix, Acrobat or another app, as one step that Undo takes back. Read-only fields are filled too, as in Acrobat.
 - **File > Export > Flattened copy…** saves a copy with the form's fields, and if you like its annotations, drawn into the pages as they print, so the copy looks the same in every app and can't be changed. The copy opens in a new tab; your document stays as it is.
-- Fill in a form that has no fields with **Document > Fill & Sign**, or the **Fill & Sign** card on the start screen, as with Acrobat's Fill & Sign: click anywhere on a page to type text, add today's date, a check mark, a cross, a dot, a line or an oval, then move, resize, rotate, recolour, retype, copy, paste or delete them, in another document too. Write text in any font on your computer, picked from a list that shows each font as it looks, as Word's does, or in Helvetica, Times or Courier, which every PDF app has. Click just above any line on the page, or a form's row of boxes, and your text sits on it, one letter to a box, and gets smaller as you type rather than run past the end of a form's line; click a checkbox's square and the mark lands in it. Pick how the date is written from the menu beside **Add date**, or in **Settings > Viewing > Forms**. Sign with your signature and initials: type them in a handwriting font from your computer, draw them, or take them from a photo or scan, whose paper turns transparent. Lectrix can keep them on your computer for next time. Everything is drawn into the page, so it shows and prints the same everywhere, and Acrobat can still move and change it. This is not a digital signature.
+- Fill in a form that has no fields with **Document > Fill & Sign**, or the **Fill & Sign** card on the start screen, as with Acrobat's Fill & Sign: click anywhere on a page to type text, add today's date, a check mark, a cross, a dot, a line or an oval, then move, resize, rotate, recolour, retype, copy, paste or delete them, in another document too. Everything is drawn into the page, so it shows and prints the same everywhere, and Acrobat can still move and change it.
+- In **Fill & Sign**, write text in any font on your computer, picked from a list that shows each font as it looks, as Word's does, or in Helvetica, Times or Courier, which every PDF app has. Click just above any line on the page, or a form's row of boxes, and your text sits on it, one letter to a box, and gets smaller as you type rather than run past the end of a form's line; click a checkbox's square and the mark lands in it. Pick how the date is written from the menu beside **Add date**, or in **Settings > Viewing > Forms**.
+- Sign with **Fill & Sign**: type your signature and initials in a handwriting font from your computer, draw them, or take them from a photo or scan, whose paper turns transparent. Lectrix can keep them on your computer for next time. This is not a digital signature.
 
 ### General
 
@@ -48,9 +55,11 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## 1.5.0
 
+Presentations with a presenter view, a new **Shapes** tool, and pages, areas and pictures saved or copied as images.
+
 ### Viewer and tabs
 
-- **View > Presentation** (F5) shows the document one page at a time, as large as fits the screen, on black, starting at the page you are on. Turn pages with the arrow keys, Space, a click or the mouse wheel, go back with a right click, type a page number and press Enter to go there, and press B or W to blank the screen black or white. Links on the page work. Moving the mouse shows a small bar at the bottom with the page number and buttons. Press Esc to end it, back at the page you reached.
+- **View > Presentation** (F5) shows the document one page at a time, as large as fits the screen, on black. Turn pages with the arrow keys, Space, a click or the mouse wheel, go back with a right click, type a page number and press Enter to go there, and press B or W to blank the screen. Moving the mouse shows a bar with the page number and buttons, links work, and Esc ends the presentation at the page you reached.
 - Presentations play the page transitions a document comes with, such as wipes, fades and pushes, and turn to the next page by themselves when the document gives a page a set time, as decks exported from PowerPoint or Beamer often do.
 - With a second screen, such as a projector, a presentation shows the pages there, and your screen shows the presenter view: the page, the next page, the page's notes (the comments of its annotations), a timer and the time, with buttons to blank the screen and to swap screens.
 - Presentations show the pages with your visual adjustments, as the viewer does.
@@ -93,6 +102,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## 1.4.0
 
+A new start screen, **Compare documents**, documents side by side that zoom and scroll together, and several annotations selected at once.
+
 ### Start screen
 
 - The tools are cards, each with a line on what it does. A card lifts under the pointer, and a ripple runs from where you click it.
@@ -122,7 +133,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 - A selected highlight, underline, strikeout or squiggly is outlined around the text it marks, starting and ending where the marked text does, instead of in a box as wide as all its lines.
 - Select several annotations at once: with the Select tool, drag a rectangle from an empty part of the page over them, as on a desktop, or Ctrl+click them on the page or in the **Annotations** panel. Change their colour, move them or delete them together, each in one step you can undo. Hold Ctrl or Shift while dragging to add to the selection.
-- In the **Annotations** panel, Shift+click a row to select every row from the one you clicked before, or press Shift with the arrow keys. The new **Select all** button in the panel's header, or Ctrl+A in the list, selects every annotation the list shows: with a search or filters on, only the ones they leave in. Click the button again to deselect them. Right-click one of them to delete them all.
+- In the **Annotations** panel, Shift+click a row, or press Shift with the arrow keys, to select every row from the one you clicked before. The new **Select all** button in the panel's header, or Ctrl+A in the list, selects every annotation the list shows (with a search or filters on, only those), and a second click deselects them. Right-click one of them to delete them all.
 - With the highlight, underline, strikeout, squiggly, note and text box tools, click an annotation to select it, as with the Select tool: its bar or comment shows, and you can recolour, move or delete it without switching tools. Dragging from an annotation still does what the tool does, so you can highlight text under a highlight. The pen still draws wherever you press it.
 
 ### Comparing documents
@@ -143,6 +154,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 - A touchpad swipe that goes partly sideways no longer slides the pages, the start screen, a panel or a list sideways when they scroll only up and down, nor up and down when they scroll only sideways.
 
 ## 1.3.1
+
+Text that selects and copies correctly in more documents and languages, **F4** to hide the side panes, and **Copy comment** on annotations.
 
 ### Viewer and tabs
 
@@ -172,6 +185,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 - **Settings > Shortcuts** no longer lists the **Help** menu's commands (What's new, Check for updates, About), which have no shortcuts by default. Shortcuts you gave them stop working.
 
 ## 1.3.0
+
+Documents side by side, **Print**, **Compress**, **Unlock** and **Protect**, a text cursor and search suggestions, and menus and windows at home on macOS and Linux.
 
 ### Start screen
 
@@ -268,7 +283,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 - **Document > Properties…** (Ctrl+D) shows a document's file, its title, author, subject and keywords, which you can change there, when and with what it was made, its security and the fonts it uses. Fonts that are not embedded, and so can look different in other readers, are marked.
 - With a document open, **File > Protect…** chooses the password and restrictions it is saved with next, or removes them. **Change protection…** in its properties does the same.
-- Files whose security settings forbid changes, such as adding comments, changing pages or copying text, now open with those changes turned off, as in other readers. Before, Lectrix let you make them. When one is refused, the notification has an **Unlock…** button that removes the file's restrictions, with no password needed. Clicking an annotation tool such a file locks, or pressing its shortcut, now says why instead of doing nothing.
+- Files whose security settings forbid changes, such as adding comments, changing pages or copying text, now open with those changes turned off, as in other readers; before, Lectrix let you make them. When one is refused, the notification has an **Unlock…** button that removes the file's restrictions, with no password needed. An annotation tool such a file locks now says why when you pick it, instead of doing nothing.
 - About and What’s new no longer show a blue ring inside them as they open.
 - On macOS, the window has the system’s own buttons at the top left, with its shadow, rounded corners and full screen. Dialogs come down from under the title bar as sheets, and questions look like the system’s alerts, with the main button where macOS puts it: press Return to choose it.
 - On macOS, the menus are in the menu bar at the top of the screen, arranged as in other Mac apps: Settings, About and Quit are in the Lectrix menu, and there is a Window menu. Shortcuts use the Command key and are shown as macOS shows them (⇧⌘S), and some follow Mac conventions: ⌘Q quits, ⇧⌘Z redoes, ⌘G finds the next match, ⌥⌘G goes to a page, ⌘[ and ⌘] go back and forward, ⇧⌘F turns on full screen.
@@ -277,6 +292,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 - On Linux, the window buttons look like those of GTK apps and sit where your desktop puts them: in GNOME, a single close button at the right, unless you have turned on minimize and maximize.
 
 ## 1.2.0
+
+**Organize pages** to reorder, rotate, delete, insert and extract pages, page labels set in a dialog, and one setup program on Windows.
 
 ### Start screen
 
@@ -345,6 +362,8 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## 1.1.0
 
+Full screen, a window for each document, links that work, visual adjustments, many new settings, and **Help > What’s new**.
+
 ### Start screen
 
 - Click Lectrix’s icon or name in the title bar to see the start screen without closing your documents. Click it again, or a tab, to go back.
@@ -353,7 +372,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ### Viewer and tabs
 
-- **View > Full screen** (**F11**) fills the screen with the pages alone. The toolbar floats over them with the page and zoom controls. Move the pointer to the left or right side of the screen for that side’s pane, or hold **Alt** to see both panes and the toolbar. **F11** or **Esc** leaves.
+- **View > Full screen** (**F11**) fills the screen with the pages alone, the toolbar floating over them with the page and zoom controls. Move the pointer to the left or right side of the screen for that side’s pane, or hold **Alt** to see both panes and the toolbar. **F11** or **Esc** leaves.
 - **Visual adjustments**, a new button beside the page display, changes how a document’s pages look: brightness, contrast, inverted colours (dark pages with light text) and greyscale. The file itself is not changed, and Lectrix remembers the adjustments for each document.
 - A document can have a window of its own: drag its tab away from the others and let go, or right-click the tab and pick **Move to new window**. Drop a tab on another Lectrix window to move it there. Unsaved changes, and where you were in the document, go with it.
 - A tab you drag along the others follows the pointer while they make way for it, and its right-click menu has **Move left** and **Move right**.
