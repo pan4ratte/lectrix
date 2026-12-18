@@ -114,8 +114,9 @@ table.
 - Plain, short sentences. Name controls as the app shows them, menu paths in bold:
   **Help > What's new**. A fix says what works now: "Undo restores a deleted bookmark's
   children."
-- Bold is the only formatting: no links, code, images, sub-headings or nested lists (the
-  app shows none of them; CI checks it). No issue numbers or internal names.
+- Bold is the only formatting, and only in the changes, not in the headline: no links,
+  code, images, sub-headings or nested lists (the app shows none of them; CI checks it).
+  No issue numbers or internal names.
 
 **Rules.** Every version follows these rules, in the translations too. CI checks them
 (`src/lib/features/changelog/changelog.test.ts`). More rules will come.
@@ -123,7 +124,8 @@ table.
 1. A change is at most three sentences long. A larger change is split into several, each
    of which reads on its own.
 2. A version starts with a headline, before its sections: one sentence that sums up its
-   most important changes, menu paths and the names of tools in bold, as in the changes.
+   most important changes, in plain text: no bold or italics, not even for menu paths and
+   the names of tools, which the changes have in bold.
    `## Unreleased` gets one with its first change; keep it up to date as changes are
    added, so it is ready at release time. What's new and the GitHub release show it first,
    and it is all What's new shows of an older version until it is opened.

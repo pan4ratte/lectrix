@@ -8,7 +8,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## Unreleased
 
-Fill in PDF forms, make your own, and fill in and sign any document with **Fill & Sign**; look up selected text on the web, and search without typing accents.
+Fill in PDF forms, make your own, and fill in and sign any document with Fill & Sign; look up selected text on the web, and search without typing accents.
 
 ### Viewer and tabs
 
@@ -61,7 +61,7 @@ Fill in PDF forms, make your own, and fill in and sign any document with **Fill 
 
 ## 1.5.0
 
-Presentations with a presenter view, a new **Shapes** tool, and pages, areas and pictures saved or copied as images.
+Presentations with a presenter view, a new Shapes tool, and pages, areas and pictures saved or copied as images.
 
 ### Viewer and tabs
 
@@ -108,7 +108,7 @@ Presentations with a presenter view, a new **Shapes** tool, and pages, areas and
 
 ## 1.4.0
 
-A new start screen, **Compare documents**, documents side by side that zoom and scroll together, and several annotations selected at once.
+A new start screen, Compare documents, documents side by side that zoom and scroll together, and several annotations selected at once.
 
 ### Start screen
 
@@ -161,7 +161,7 @@ A new start screen, **Compare documents**, documents side by side that zoom and 
 
 ## 1.3.1
 
-Text that selects and copies correctly in more documents and languages, **F4** to hide the side panes, and **Copy comment** on annotations.
+Text that selects and copies correctly in more documents and languages, F4 to hide the side panes, and Copy comment on annotations.
 
 ### Viewer and tabs
 
@@ -192,7 +192,7 @@ Text that selects and copies correctly in more documents and languages, **F4** t
 
 ## 1.3.0
 
-Documents side by side, **Print**, **Compress**, **Unlock** and **Protect**, a text cursor and search suggestions, and menus and windows at home on macOS and Linux.
+Documents side by side, Print, Compress, Unlock and Protect, a text cursor and search suggestions, and menus and windows at home on macOS and Linux.
 
 ### Start screen
 
@@ -299,7 +299,7 @@ Documents side by side, **Print**, **Compress**, **Unlock** and **Protect**, a t
 
 ## 1.2.0
 
-**Organize pages** to reorder, rotate, delete, insert and extract pages, page labels set in a dialog, and one setup program on Windows.
+Organize pages to reorder, rotate, delete, insert and extract pages, page labels set in a dialog, and one setup program on Windows.
 
 ### Start screen
 
@@ -368,7 +368,7 @@ Documents side by side, **Print**, **Compress**, **Unlock** and **Protect**, a t
 
 ## 1.1.0
 
-Full screen, a window for each document, links that work, visual adjustments, many new settings, and **Help > What’s new**.
+Full screen, a window for each document, links that work, visual adjustments, many new settings, and Help > What’s new.
 
 ### Start screen
 

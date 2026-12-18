@@ -203,6 +203,8 @@ function ruleProblems(releases: Release[]): string[] {
 		const changes = release.sections.some((s) => s.items.length > 0);
 		const headline = release.intro.map((line) => line.map((s) => s.text).join(''));
 		if (changes && headline.length === 0) problems.push(`${name}: no headline`);
+		// In plain text. (Italics are refused everywhere: `formattingProblems`.)
+		if (release.intro.some((line) => line.some((s) => s.bold))) problems.push(`${name}: bold in the headline`);
 		if (headline.length > 1) problems.push(`${name}: the headline is ${headline.length} paragraphs, not one`);
 		for (const line of headline)
 			if (sentences(line) !== 1) problems.push(`${name}: the headline is ${sentences(line)} sentences, not one: ${line}`);
@@ -235,6 +237,12 @@ describe('rules', () => {
 	it('keeps a change to three sentences', () => {
 		expect(ruleProblems(version('News.', 'One. Two. Three.'))).toEqual([]);
 		expect(ruleProblems(version('News.', 'One. Two. Three. Four.'))).toHaveLength(1);
+	});
+
+	it('keeps the headline in plain text: no bold, no italics', () => {
+		expect(ruleProblems(version('A new **Shapes** tool.', 'A **bold** change.'))).toEqual(['9.0.0: bold in the headline']);
+		for (const headline of ['A new *Shapes* tool.', 'A new _Shapes_ tool.'])
+			expect(formattingProblems(`## 9.0.0\n\n${headline}\n`), headline).toHaveLength(1);
 	});
 
 	it('starts a version with a one-sentence headline, Unreleased once it has changes', () => {
