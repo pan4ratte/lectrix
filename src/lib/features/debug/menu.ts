@@ -51,7 +51,7 @@ export function debugMenu(): AppMenu {
 	return {
 		label: 'Debug',
 		items: [
-			submenu('Update notice', [
+			submenu('Update', [
 				item('update-checking', 'Checking for updates', run(() => rehearseUpdate('checking'))),
 				item('update-available', 'Update available', run(() => rehearseUpdate('available'))),
 				item('update-downloading', 'Downloading', run(() => rehearseUpdate('downloading'))),

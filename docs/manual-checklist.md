@@ -159,16 +159,18 @@ does afterwards.
 Needs an installed earlier release and a newer one published (ADR 0011,
 `docs/releasing.md`).
 
-- [ ] Start the earlier version: within a few seconds a notice offers the new version.
-      Not now hides it. Restart Lectrix: no notice, since GitHub answered less than a day
+- [ ] Start the earlier version: within a few seconds a dialog offers the new version,
+      with its headline. Not now closes it. Restart Lectrix: no notice, since GitHub answered less than a day
       ago. Help > Check for updates still offers it.
 - [ ] Close Lectrix, then in `%LOCALAPPDATA%\org.lectrix.pdf\state.json` set
       `last_update_check` (seconds since 1970) to more than a day ago, or remove it: the
       next start offers the new version again.
-- [ ] From 1.1.0 on: the notice's "See what's new" lists each version newer than the one
+- [ ] From 1.1.0 on: the dialog's "See what's new" lists each version newer than the one
       installed, in `CHANGELOG.md`'s words, the newest one open and the others closed to
       their number and headline, with Update at the bottom, which starts the download.
-- [ ] Update: a progress bar fills, then "ready to install" (Windows) or "installed".
+      Closed, it gives the dialog back.
+- [ ] Update: in the same dialog, a progress bar fills (Hide puts the dialog away and it
+      comes back when the download is done), then "ready to install" (Windows) or "installed".
 - [ ] With a document that has unsaved changes, Restart now asks about saving first. Then
       Lectrix closes, the installer shows its progress window (Windows; an administrator
       answers a UAC prompt first, ADR 0015) and Lectrix opens again; Help > About shows
@@ -185,7 +187,7 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       default app: PDFs show the Lectrix PDF icon afterwards.
 - [ ] Updating a copy installed from the MSI (ADR 0020; once, at the first release after
       1.1.0): install `Lectrix_1.1.0_x64_en-US.msi` from its release, make Lectrix the
-      default app for PDFs, and update from the notice with Restart now. After the UAC
+      default app for PDFs, and update with Restart now. After the UAC
       prompt come two progress windows, Windows Installer's and the setup program's, and
       no question. Lectrix opens again as the new version, in `C:\Program Files\Lectrix`.
       Settings > Apps lists Lectrix once, and a PDF double-clicked in Explorer still opens
@@ -195,9 +197,9 @@ Needs an installed earlier release and a newer one published (ADR 0011,
 - [ ] Settings: turn off "Check for updates automatically", and remove
       `last_update_check` as above: no notice at the next start.
 - [ ] With that setting still off, Help > Check for updates…: "Checking for updates…",
-      then the notice for the new version (on the earlier version) or "Lectrix is up to
-      date" (on the latest). Don't ask again, then Check for updates… once more: the same
-      version is offered.
+      then the dialog for the new version (on the earlier version), its checkbox ticked, or
+      "Lectrix is up to date" (on the latest). Untick it: the setting is on again. Tick it,
+      then Not now: the setting is off, and Check for updates… still offers the version.
 - [ ] With the network unplugged, Check for updates…: a plain error naming the internet
       connection.
 

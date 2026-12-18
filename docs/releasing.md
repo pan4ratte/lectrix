@@ -56,7 +56,7 @@ setup program alone: there is no MSI since 1.1.0 (ADR 0020).
 `CHANGELOG.md`, at the repository root, says what changed in each version, for the
 people who use Lectrix. Help > What's new shows it, and the Release workflow writes each
 GitHub release's description from it. `latest.json` carries the latest ten versions' part,
-so the update notice can show what an update brings before it is installed.
+so the update dialog can show what an update brings before it is installed.
 
 **When.** With every change people will notice, add a line under `## Unreleased` at the
 top, in the commit that makes the change. Leave out what they can't notice (refactoring,
@@ -129,7 +129,7 @@ table.
    and it is all What's new shows of an older version until it is opened.
 
 To read the next release's notes as users will, run the app in development (`npx tauri
-dev`) and pick **Debug > Update notice > Update available**, then See what's new: it
+dev`) and pick **Debug > Update > Update available**, then See what's new: it
 offers the next version with what is under Unreleased.
 
 **Translations.** A translation is a file next to it named after the language:

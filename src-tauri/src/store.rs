@@ -49,9 +49,6 @@ struct Data {
     settings: StoredSettings,
     #[serde(default, deserialize_with = "panes_with_old_names")]
     panes: PaneLayout,
-    /// The release the user said not to be asked about again (ADR 0011).
-    #[serde(default)]
-    skipped_update: Option<String>,
     /// When a check for updates last got an answer from GitHub, in seconds since the Unix
     /// epoch: the automatic check waits a day after it (ADR 0011).
     #[serde(default)]
@@ -560,17 +557,6 @@ impl Store {
     pub fn set_images_preferences(&mut self, preferences: ImagesPreferences) {
         if self.data.images.as_ref() != Some(&preferences) {
             self.data.images = Some(preferences);
-            self.persist();
-        }
-    }
-
-    pub fn skipped_update(&self) -> Option<&str> {
-        self.data.skipped_update.as_deref()
-    }
-
-    pub fn set_skipped_update(&mut self, version: Option<String>) {
-        if self.data.skipped_update != version {
-            self.data.skipped_update = version;
             self.persist();
         }
     }
@@ -1188,15 +1174,6 @@ mod tests {
             Store::load(Some(file.clone())).window_placement(),
             Some(placement)
         );
-    }
-
-    #[test]
-    fn skipped_update_round_trips() {
-        let file = temp_store("skipped.json");
-        let mut store = Store::load(Some(file.clone()));
-        assert_eq!(store.skipped_update(), None);
-        store.set_skipped_update(Some("1.2.0".into()));
-        assert_eq!(Store::load(Some(file)).skipped_update(), Some("1.2.0"));
     }
 
     #[test]

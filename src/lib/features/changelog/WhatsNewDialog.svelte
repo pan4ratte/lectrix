@@ -2,7 +2,7 @@
 	// What's new (section 6.6). From the Help menu and after an update: the changelog of the
 	// version running, newest version first, each version's changes under the parts of the
 	// app they touch, in the app's language where the changelog is translated. From the
-	// update notice: the changes the update brings (latest.json carries the latest
+	// offer of an update: the changes it brings (latest.json carries the latest
 	// versions' changelog), with Update at the bottom. The newest version, the one running or
 	// the one offered, starts open; the others show their number and headline until opened.
 	import { X } from '@lucide/svelte';
@@ -22,7 +22,7 @@
 
 	const incoming = $derived(app.whatsNewUpdate);
 	const releases = $derived(incoming ? changesSince(incoming.notes, incoming.currentVersion) : installed);
-	/** Update is offered while the notice still offers this version. */
+	/** Update is offered while the update dialog still offers this version. */
 	const canUpdate = $derived(
 		incoming !== null && update.stage.kind === 'available' && update.stage.info.version === incoming.version
 	);

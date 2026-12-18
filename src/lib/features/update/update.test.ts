@@ -4,12 +4,13 @@ import type { UpdateInfo, UpdateProgress, UpdateReady } from '#lib/ipc/index.ts'
 
 const ipc = vi.hoisted(() => ({
 	checkForUpdate: vi.fn<(manual?: boolean) => Promise<UpdateInfo | null>>(),
-	skipUpdate: vi.fn<(version: string) => Promise<void>>(async () => {}),
 	downloadUpdate: vi.fn<(onProgress: (p: UpdateProgress) => void) => Promise<UpdateReady>>(),
 	cancelUpdateDownload: vi.fn<() => Promise<void>>(async () => {}),
 	restartToUpdate: vi.fn<() => Promise<void>>(async () => {})
 }));
+const setUpdateChecks = vi.hoisted(() => vi.fn<(on: boolean) => Promise<void>>(async () => {}));
 const store = vi.hoisted(() => ({
+	settings: { checkForUpdates: true },
 	showError: vi.fn(),
 	notify: vi.fn(),
 	quitWith: vi.fn(async (quit: () => Promise<void>) => {
@@ -22,6 +23,7 @@ vi.mock('#lib/ipc/index.ts', () => ({
 	...ipc,
 	toAppError: (e: unknown) => e
 }));
+vi.mock('#lib/features/settings/apply.ts', () => ({ setUpdateChecks }));
 vi.mock('#lib/stores/app.svelte.ts', () => ({ app: store }));
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '1.1.0' }));
 
@@ -33,6 +35,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	update.stage = { kind: 'idle' };
 	update.downloaded = null;
+	store.settings.checkForUpdates = true;
 });
 
 describe('download progress', () => {
@@ -45,7 +48,7 @@ describe('download progress', () => {
 	});
 });
 
-describe('update notice', () => {
+describe('update dialog', () => {
 	it('appears only when a newer release is found', async () => {
 		ipc.checkForUpdate.mockResolvedValueOnce(null);
 		await update.check();
@@ -55,7 +58,7 @@ describe('update notice', () => {
 		expect(update.stage).toEqual({ kind: 'available', info });
 	});
 
-	it('the automatic check leaves a notice on screen, or a downloaded update, as it is', async () => {
+	it('the automatic check leaves the dialog on screen, or a downloaded update, as it is', async () => {
 		update.stage = { kind: 'available', info };
 		await update.check();
 		update.stage = { kind: 'idle' };
@@ -87,14 +90,27 @@ describe('update notice', () => {
 		update.stage = { kind: 'available', info };
 		update.notNow();
 		expect(update.stage.kind).toBe('idle');
-		expect(ipc.skipUpdate).not.toHaveBeenCalled();
+		expect(setUpdateChecks).not.toHaveBeenCalled();
 	});
 
-	it('Don’t ask again skips this version', async () => {
-		update.stage = { kind: 'available', info };
-		await update.dontAskAgain();
-		expect(update.stage.kind).toBe('idle');
-		expect(ipc.skipUpdate).toHaveBeenCalledWith('1.2.0');
+	it('the checkbox turns the automatic check off at once, and on again, and the offer stays', async () => {
+		ipc.checkForUpdate.mockResolvedValueOnce(info);
+		await update.check();
+		expect(update.muted).toBe(false);
+		expect(update.asked).toBe(false);
+		await update.setMuted(true);
+		expect(setUpdateChecks).toHaveBeenLastCalledWith(false);
+		await update.setMuted(false);
+		expect(setUpdateChecks).toHaveBeenLastCalledWith(true);
+		expect(update.stage).toEqual({ kind: 'available', info });
+	});
+
+	it('the checkbox shows the automatic check is off already, when the user asked', async () => {
+		store.settings.checkForUpdates = false;
+		ipc.checkForUpdate.mockResolvedValueOnce(info);
+		await update.checkNow();
+		expect(update.muted).toBe(true);
+		expect(update.asked).toBe(true);
 	});
 
 	it('downloads with progress, then offers a restart', async () => {
@@ -111,6 +127,40 @@ describe('update notice', () => {
 		await update.restart();
 		expect(store.quitWith).toHaveBeenCalledOnce();
 		expect(ipc.restartToUpdate).toHaveBeenCalledOnce();
+	});
+
+	it('Esc hides a download, which goes on, and the dialog comes back when it is done', async () => {
+		update.stage = { kind: 'available', info };
+		let finish = (_: UpdateReady) => {};
+		ipc.downloadUpdate.mockImplementationOnce(() => new Promise((done) => (finish = done)));
+		const downloading = update.update();
+		update.dismiss();
+		expect(update.stage.kind).toBe('downloading');
+		expect(update.hidden).toBe(true);
+		expect(ipc.cancelUpdateDownload).not.toHaveBeenCalled();
+		// Check for updates shows how far it is.
+		await update.checkNow();
+		expect(update.hidden).toBe(false);
+		expect(ipc.checkForUpdate).not.toHaveBeenCalled();
+		update.dismiss();
+		finish({ installed: false });
+		await downloading;
+		expect(update.hidden).toBe(false);
+		expect(update.stage.kind).toBe('ready');
+		update.dismiss();
+		expect(update.stage.kind).toBe('idle');
+	});
+
+	it('a check dropped while it waits says nothing when it ends', async () => {
+		let fail = (_: unknown) => {};
+		ipc.checkForUpdate.mockImplementationOnce(() => new Promise((_, no) => (fail = no)));
+		const checking = update.checkNow();
+		expect(update.stage.kind).toBe('checking');
+		update.dismiss();
+		fail({ message: 'offline', suggestion: null, code: 'general' });
+		await checking;
+		expect(update.stage.kind).toBe('idle');
+		expect(store.showError).not.toHaveBeenCalled();
 	});
 
 	it('offers the choices again when the download is stopped, and reports failures', async () => {
@@ -166,7 +216,7 @@ describe('Help > Check for updates', () => {
 		expect(store.showError).toHaveBeenCalledWith(error);
 	});
 
-	it('leaves a notice on screen as it is', async () => {
+	it('leaves the dialog on screen as it is', async () => {
 		update.stage = { kind: 'available', info };
 		await update.checkNow();
 		expect(ipc.checkForUpdate).not.toHaveBeenCalled();
@@ -201,15 +251,17 @@ describe('rehearsals (Debug menu)', () => {
 			expect(update.stage.kind).toBe('idle');
 			expect(store.notify).toHaveBeenCalledOnce();
 
-			// A download stopped half way offers the choices again; Don't ask again skips nothing.
+			// A download stopped half way offers the choices again; the checkbox changes no setting.
 			update.simulate({ kind: 'downloading', info, progress: null, stopping: false });
 			await vi.advanceTimersByTimeAsync(500);
 			expect(update.stage.kind).toBe('downloading');
 			await update.stop();
 			await vi.advanceTimersByTimeAsync(0);
 			expect(update.stage).toEqual({ kind: 'available', info });
-			await update.dontAskAgain();
-			expect(update.stage.kind).toBe('idle');
+			await update.setMuted(true);
+			expect(update.muted).toBe(true);
+			update.notNow();
+			expect(setUpdateChecks).not.toHaveBeenCalled();
 			expect(rustCalls()).toBe(0);
 			expect(store.quitWith).not.toHaveBeenCalled();
 		} finally {
@@ -218,7 +270,7 @@ describe('rehearsals (Debug menu)', () => {
 		}
 	});
 
-	it('another rehearsal, or Clear all, during a download keeps the notice it shows', async () => {
+	it('another rehearsal, or Clear all, during a download keeps the dialog it shows', async () => {
 		vi.useFakeTimers();
 		try {
 			update.simulate({ kind: 'downloading', info, progress: null, stopping: false });
@@ -238,7 +290,7 @@ describe('rehearsals (Debug menu)', () => {
 		}
 	});
 
-	it('Clear all leaves a real notice alone', () => {
+	it('Clear all leaves a real offer alone', () => {
 		update.stage = { kind: 'available', info };
 		update.endRehearsal();
 		expect(update.stage).toEqual({ kind: 'available', info });

@@ -34,6 +34,18 @@ export async function toggleFieldHighlight() {
 	}
 }
 
+/** Whether Lectrix looks for new versions by itself, from the offer of one (ADR 0011): stored
+ * as Settings' Updates > Check for updates automatically is. */
+export async function setUpdateChecks(on: boolean) {
+	const s = app.settings;
+	if (!s || s.checkForUpdates === on) return;
+	try {
+		applySettings(await setSettings(toInput({ ...toDraft(s), checkForUpdates: on })));
+	} catch (e) {
+		app.showError(toAppError(e));
+	}
+}
+
 /** How Fill & Sign's Add date writes the date, chosen from its menu (section 6.15): stored as
  * Settings' Forms > Date in Fill & Sign is. */
 export async function setFillSignDateFormat(format: DateFormat) {

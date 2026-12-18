@@ -655,7 +655,6 @@ pub fn run() {
             commands::list_windows,
             commands::close_other_windows,
             update::check_for_update,
-            update::skip_update,
             update::download_update,
             update::cancel_update_download,
             update::restart_to_update,

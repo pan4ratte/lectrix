@@ -1,17 +1,15 @@
 <script lang="ts">
-	// Notifications: plain-language errors with a suggested next step (section 8), under
-	// the update notice when there is one (ADR 0011). Each has a place in the column, which
-	// opens as it comes and closes as it goes (`noticeMotion`), so the others make way.
+	// Notifications: plain-language errors with a suggested next step (section 8). Each has
+	// a place in the column, which opens as it comes and closes as it goes (`noticeMotion`),
+	// so the others make way.
 	import { CircleAlert, Info, X } from '@lucide/svelte';
 
-	import UpdateNotice from '#lib/features/update/UpdateNotice.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
 
 	import { noticeMotion } from './notices.ts';
 </script>
 
 <div class="pointer-events-none fixed right-4 bottom-12 z-30 flex w-96 flex-col">
-	<UpdateNotice />
 	{#each app.toasts as toast (toast.id)}
 		<div class="notice-slot" transition:noticeMotion>
 			<div

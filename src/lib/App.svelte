@@ -49,6 +49,7 @@
 	import InsertPagesDialog from '#lib/features/merge/InsertPagesDialog.svelte';
 	import SettingsDialog from '#lib/features/settings/SettingsDialog.svelte';
 	import { update } from '#lib/features/update/update.svelte.ts';
+	import UpdateDialog from '#lib/features/update/UpdateDialog.svelte';
 	import { firstPagePainted, runPerf, watchPerf } from '#lib/features/viewer/perfrun.ts';
 	import { dispatchPinch } from '#lib/features/viewer/pinch.ts';
 	import { insertDropped, leaveOrganize } from '#lib/features/organize/actions.ts';
@@ -656,6 +657,7 @@
 <SettingsDialog />
 <AboutDialog />
 <WhatsNewDialog />
+<UpdateDialog />
 <!-- Under dialogs and notifications, which show over it. -->
 {#if presentation.on && presentation.tab}
 	<Presentation tab={presentation.tab} />

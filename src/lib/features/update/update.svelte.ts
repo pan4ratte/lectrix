@@ -1,20 +1,20 @@
 // Updates from GitHub releases (ADR 0011). After startup, then every hour while it runs,
-// Lectrix asks Rust whether a newer release exists; Rust asks GitHub once a day. A notice
-// offers Update, Not now (asked again at the next day's check) and Don't ask again (this
-// version is never offered again). Updating downloads with progress, then offers
+// Lectrix asks Rust whether a newer release exists; Rust asks GitHub once a day. A dialog
+// offers Update and Not now (asked again at the next day's check), with a checkbox that
+// turns the automatic check off. Updating downloads with progress, there too, then offers
 // a restart: on Windows the installer runs as Lectrix restarts, or when it closes.
 // Help > Check for updates asks at any time, and says what it found either way.
-// The Debug menu rehearses the notice (`simulate`): its buttons then work on a stand-in for
+// The Debug menu rehearses the dialog (`simulate`): its buttons then work on a stand-in for
 // Rust, which downloads nothing and restarts nothing.
 import { getVersion } from '@tauri-apps/api/app';
 
 import { APP_NAME } from '#lib/config.ts';
+import { setUpdateChecks } from '#lib/features/settings/apply.ts';
 import {
 	cancelUpdateDownload,
 	checkForUpdate,
 	downloadUpdate,
 	restartToUpdate,
-	skipUpdate,
 	toAppError,
 	type AppError,
 	type UpdateInfo,
@@ -54,12 +54,13 @@ export function downloadStatus(progress: UpdateProgress | null): string {
 	return `${megabytes(progress.downloaded)} of ${megabytes(progress.total)} MB`;
 }
 
-/** What the notice's buttons ask of Rust. */
+/** What the dialog's controls ask of Rust. */
 interface Backend {
 	download(onProgress: (progress: UpdateProgress) => void): Promise<UpdateReady>;
 	cancel(): Promise<void>;
 	restart(): Promise<void>;
-	skip(version: string): Promise<void>;
+	/** Turns the automatic check on or off, as Settings does. */
+	setChecks(on: boolean): Promise<void>;
 }
 
 const RUST: Backend = {
@@ -68,14 +69,14 @@ const RUST: Backend = {
 	restart: async () => {
 		await app.quitWith(restartToUpdate);
 	},
-	skip: skipUpdate
+	setChecks: setUpdateChecks
 };
 
 /** How long a rehearsed download takes, and its pretend size. */
 const REHEARSAL_MS = 3000;
 const REHEARSAL_BYTES = 14.2 * MB;
 
-/** A stand-in for Rust while the Debug menu rehearses the notice: the download counts up
+/** A stand-in for Rust while the Debug menu rehearses the dialog: the download counts up
  * to its size and can be stopped; restarting says what would happen. `installed` as on
  * macOS and Linux, else as on Windows. */
 function rehearsal(installed: boolean): Backend {
@@ -103,7 +104,7 @@ function rehearsal(installed: boolean): Backend {
 			app.notify({ kind: 'info', message: 'Rehearsal: Lectrix would restart now.', suggestion: 'Nothing was installed.' });
 			update.stage = { kind: 'idle' };
 		},
-		skip: async () => {}
+		setChecks: async () => {}
 	};
 }
 
@@ -118,9 +119,15 @@ export function notifyUpToDate(version: string | null) {
 
 class UpdateState {
 	stage = $state<UpdateStage>({ kind: 'idle' });
+	/** The user asked for the dialog (Help > Check for updates), not the automatic check. */
+	asked = $state(false);
+	/** The dialog's checkbox: no word of new versions, since the automatic check is off. */
+	muted = $state(false);
+	/** The dialog is put away while the download goes on; it comes back when that is done. */
+	hidden = $state(false);
 	#backend = RUST;
-	/** Counts rehearsals: a download from before the latest one leaves the notice alone
-	 * when it ends, since the notice now shows something else. */
+	/** Counts rehearsals: a download from before the latest one leaves the dialog alone
+	 * when it ends, since the dialog now shows something else. */
 	#rehearsals = 0;
 	/** The update downloaded this run, kept after Later so asking again offers the restart
 	 * instead of downloading it again. */
@@ -132,23 +139,32 @@ class UpdateState {
 		setInterval(() => void this.check(), CHECK_EVERY_MS);
 	}
 
-	/** Looks for an update in the background; shows the notice if there is one. Not while a
-	 * notice is up, or once an update is downloaded: Restart now or Later has been offered. */
+	/** Offers the release found. */
+	#offer(info: UpdateInfo, asked: boolean) {
+		this.asked = asked;
+		this.muted = app.settings?.checkForUpdates === false;
+		this.stage = { kind: 'available', info };
+	}
+
+	/** Looks for an update in the background; offers it if there is one. Not while the
+	 * dialog is up, or once an update is downloaded: Restart now or Later has been offered. */
 	async check() {
 		if (this.stage.kind !== 'idle' || this.downloaded) return;
 		this.#backend = RUST;
 		try {
 			const info = await checkForUpdate();
-			if (info && this.stage.kind === 'idle') this.stage = { kind: 'available', info };
+			if (info && this.stage.kind === 'idle') this.#offer(info, false);
 		} catch {
 			// Rust logs failures and reports them as no update; nothing to show.
 		}
 	}
 
-	/** Help > Check for updates: whatever Settings say, a skipped version included. Shows
-	 * what it finds: the update, that this version is the latest, or why it couldn't ask. */
+	/** Help > Check for updates: whatever Settings say. Shows what it finds: the update, that
+	 * this version is the latest, or why it couldn't ask. */
 	async checkNow() {
-		// The notice is up already (an update found, downloading, checking): it stays.
+		this.asked = true;
+		this.hidden = false;
+		// The dialog is up already, or was put away while it downloads: it shows how far it is.
 		if (this.stage.kind !== 'idle') return;
 		if (this.downloaded) {
 			this.stage = { kind: 'ready', ...this.downloaded, restarting: false };
@@ -160,27 +176,39 @@ class UpdateState {
 			const info = await checkForUpdate(true);
 			if (this.stage.kind !== 'checking') return;
 			if (info) {
-				this.stage = { kind: 'available', info };
+				this.#offer(info, true);
 				return;
 			}
 			this.stage = { kind: 'idle' };
 			notifyUpToDate(await getVersion().catch(() => null));
 		} catch (e) {
-			if (this.stage.kind === 'checking') this.stage = { kind: 'idle' };
+			if (this.stage.kind !== 'checking') return;
+			this.stage = { kind: 'idle' };
 			app.showError(toAppError(e));
 		}
 	}
 
-	/** Hides the notice; the next day's check asks again. */
+	/** Closes the offer; the next day's check asks again, unless it is off. */
 	notNow() {
 		this.stage = { kind: 'idle' };
 	}
 
-	async dontAskAgain() {
-		if (this.stage.kind !== 'available') return;
-		const { version } = this.stage.info;
-		this.stage = { kind: 'idle' };
-		await this.#backend.skip(version).catch((e: unknown) => app.showError(toAppError(e)));
+	/** Escape, and the button that closes the dialog at each stage: the check is dropped, the
+	 * offer put off, the download goes on out of sight, the restart waits. */
+	dismiss() {
+		if (this.stage.kind === 'checking' || this.stage.kind === 'available') this.notNow();
+		else if (this.stage.kind === 'downloading') {
+			this.hidden = true;
+			// It comes back by itself, so it waits for full screen to end.
+			this.asked = false;
+		} else if (this.stage.kind === 'ready' && !this.stage.restarting) this.later();
+	}
+
+	/** The dialog's checkbox, which acts at once: it is Settings' Check for updates
+	 * automatically the other way round, so it goes for every later version too. */
+	async setMuted(muted: boolean) {
+		this.muted = muted;
+		await this.#backend.setChecks(!muted);
 	}
 
 	async update() {
@@ -189,16 +217,19 @@ class UpdateState {
 		const backend = this.#backend;
 		const rehearsal = this.#rehearsals;
 		const current = () => rehearsal === this.#rehearsals;
+		this.hidden = false;
 		this.stage = { kind: 'downloading', info, progress: null, stopping: false };
 		try {
 			const ready = await backend.download((progress) => {
 				if (current() && this.stage.kind === 'downloading') this.stage.progress = progress;
 			});
 			if (!current()) return;
+			this.hidden = false;
 			if (backend === RUST) this.downloaded = { info, installed: ready.installed };
 			this.stage = { kind: 'ready', info, installed: ready.installed, restarting: false };
 		} catch (e) {
 			if (!current()) return;
+			this.hidden = false;
 			const error = toAppError(e);
 			// Stopped: offer the choices again. Failed: say why; the next day's check asks again.
 			if (error.code === 'cancelled') {
@@ -216,7 +247,7 @@ class UpdateState {
 		await this.#backend.cancel().catch(() => {});
 	}
 
-	/** Hides the notice. Windows installs the update when Lectrix closes. */
+	/** Closes the dialog. Windows installs the update when Lectrix closes. */
 	later() {
 		this.stage = { kind: 'idle' };
 	}
@@ -234,11 +265,14 @@ class UpdateState {
 		if (this.stage.kind === 'ready') this.stage.restarting = false;
 	}
 
-	/** Shows the notice at `stage` for the Debug menu; its buttons then rehearse instead of
+	/** Shows the dialog at `stage` for the Debug menu; its buttons then rehearse instead of
 	 * asking Rust (`installed`: as on macOS and Linux). A download in progress counts up. */
 	simulate(stage: UpdateStage, installed = false) {
 		this.endRehearsal();
 		this.#backend = rehearsal(installed);
+		this.asked = true;
+		this.muted = false;
+		this.hidden = false;
 		this.stage = stage;
 		if (stage.kind === 'downloading') {
 			this.stage = { kind: 'available', info: stage.info };
@@ -246,7 +280,7 @@ class UpdateState {
 		}
 	}
 
-	/** Takes a rehearsed notice away, stopping its download; a real notice stays. */
+	/** Takes a rehearsed dialog away, stopping its download; a real one stays. */
 	endRehearsal() {
 		if (this.#backend === RUST) return;
 		this.#rehearsals++;

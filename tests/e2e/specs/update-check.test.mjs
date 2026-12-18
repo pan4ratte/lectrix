@@ -1,6 +1,6 @@
 // Help > Check for updates (AGENTS.md section 6.6, ADR 0011). Test runs never go online
 // (LECTRIX_EPHEMERAL), so the check says that this copy doesn't check for updates: the
-// menu item reaches Rust, and the answer shows as a notification, not a notice left
+// menu item reaches Rust, and the answer shows as a notification, not a dialog left
 // checking. The answers from GitHub are covered by Vitest and the manual checklist.
 
 import assert from 'node:assert/strict';
@@ -19,8 +19,11 @@ test('Help > Check for updates says what it found', async () => {
 		const alert = await browser.$('[role=alert]');
 		await alert.waitForDisplayed({ timeoutMsg: 'no answer from Check for updates' });
 		assert.match(await alert.getText(), /doesn’t check for updates/);
-		const checking = await browser.execute(() => document.querySelector('#update-title')?.textContent ?? null);
-		assert.equal(checking, null, 'the checking notice went away');
+		// (It fades out first.)
+		await browser.waitUntil(async () => !(await (await browser.$('#update-title')).isExisting()), {
+			timeout: 2000,
+			timeoutMsg: 'the dialog still says it is checking'
+		});
 	} finally {
 		await stop();
 	}

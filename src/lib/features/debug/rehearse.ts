@@ -65,7 +65,7 @@ export function rehearsedUpdate(changelog: string, running: string): UpdateInfo 
 
 export type UpdateRehearsal = 'checking' | 'available' | 'downloading' | 'ready' | 'installed';
 
-/** Shows the update notice at a stage; its buttons then carry on from there. */
+/** Shows the update dialog at a stage; its buttons then carry on from there. */
 export async function rehearseUpdate(stage: UpdateRehearsal) {
 	const info = rehearsedUpdate(await changelogMarkdown(), await runningVersion());
 	switch (stage) {

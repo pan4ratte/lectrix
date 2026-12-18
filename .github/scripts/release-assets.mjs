@@ -8,7 +8,7 @@
 //
 //   node .github/scripts/release-assets.mjs manifest <version> <fragments dir> <out file>
 //     Merges the fragments into the updater manifest (latest.json). Its notes are the
-//     latest versions' changes from CHANGELOG.md, which the update notice shows.
+//     latest versions' changes from CHANGELOG.md, which the update dialog shows.
 //
 // The release is v<version> of $GITHUB_REPOSITORY; asset URLs point there.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';

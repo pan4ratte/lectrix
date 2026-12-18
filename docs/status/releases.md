@@ -3,7 +3,7 @@
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the release state in full. Keep both current.
 
 - **Version:** `1.2.0`, after `1.1.0` (ADR 0011).
-- **Installing a downloaded update has not been run.** Checking, the notice, progress,
+- **Installing a downloaded update has not been run.** Checking, the offer, progress,
   Stop, Don't ask again and rejecting a badly signed download were tried against a local
   test server; installing and restarting need a release signed with the real key. The
   first real release is the first full test.

@@ -302,7 +302,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 				title: 'Updates',
 				rows: [
 					toggle('checkForUpdates', 'Check for updates automatically', {
-						description: 'Once a day, from GitHub. Nothing about you or your files is sent.'
+						description: 'Once a day, from GitHub, to tell you about new versions. Nothing about you or your files is sent.'
 					}),
 					{
 						kind: 'action',

@@ -49,6 +49,11 @@ Fill in PDF forms, make your own, and fill in and sign any document with **Fill 
 - In **Fill & Sign**, write text in any font on your computer, picked from a list that shows each font as it looks, as Word's does, or in Helvetica, Times or Courier, which every PDF app has. Click just above any line on the page, or a form's row of boxes, and your text sits on it, one letter to a box, and gets smaller as you type rather than run past the end of a form's line; click a checkbox's square and the mark lands in it. Pick how the date is written from the menu beside **Add date**, or in **Settings > Viewing > Forms**.
 - Sign with **Fill & Sign**: type your signature and initials in a handwriting font from your computer, draw them, or take them from a photo or scan, whose paper turns transparent. Lectrix can keep them on your computer for next time. This is not a digital signature.
 
+### Installation and updates
+
+- Updating has a dialog of its own instead of a notification in the corner: it shows the new version and what it brings in one sentence, then the download’s progress and the restart. **Hide** puts it away while the download goes on.
+- **Don’t ask again** is now a checkbox there and goes for every future version, not only the one offered: Lectrix stops looking for updates until you pick **Help > Check for updates**. Turn it back on with **Settings > General > Check for updates automatically**.
+
 ### General
 
 - In **Document > Properties…**, the title, author, subject and keywords fields grow to show long text in full, wrapped over several lines.

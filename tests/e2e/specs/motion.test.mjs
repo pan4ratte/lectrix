@@ -120,18 +120,6 @@ test('a notification grows into view and shrinks away where it belongs, the othe
 		assertZoomed(framesWith(going, 2, going.middles), framesWith(going, 2, going.widths), under, -1, 'the notification dismissed', reduced);
 		const sinking = steps(going.bottoms.filter((b) => b !== null));
 		assert.equal(sinking[sinking.length - 1], rising[0], 'the first notification did not come back to its place');
-
-		// The update notice, above them, comes the same way.
-		await watch(browser, 1200);
-		await debugMenu(browser, 'Update notice', 'Update available');
-		const notice = await watched(browser);
-		const opening = steps(notice.heights.filter((h) => h.length === 2).map((h) => h[0]));
-		if (!reduced) assert.ok(opening.length >= 4, `the update notice’s place did not open gradually: ${JSON.stringify(opening)}`);
-		assert.notEqual(
-			await browser.execute(() => getComputedStyle(document.querySelector('#update-title').closest('.notice')).boxShadow),
-			'none',
-			'the update notice has no shadow'
-		);
 	} finally {
 		await stop();
 	}
@@ -231,12 +219,45 @@ test('a dialog rises into place as it fades in, over the window as it dims, and 
 	}
 });
 
+test('the update dialog grows from checking to the offer', async () => {
+	const { browser, stop } = await launch([], { env: { LECTRIX_DEBUG: '1' } });
+	try {
+		await (await browser.$('button=Debug')).waitForClickable({ timeout: 15000 });
+		const reduced = await reducedMotion(browser);
+		await debugMenu(browser, 'Update', 'Checking for updates');
+		await (await browser.$('.update-dialog')).waitForExist({ timeoutMsg: 'no dialog while checking' });
+		await browser.execute(() => {
+			window.__heights = [];
+			const note = () => {
+				const dialog = document.querySelector('.update-dialog');
+				if (dialog) window.__heights.push(dialog.offsetHeight);
+				window.__frame = requestAnimationFrame(note);
+			};
+			note();
+		});
+		await (await browser.$('[data-update-headline]')).waitForExist({ timeout: 5000, timeoutMsg: 'no offer after checking' });
+		await browser.pause(400);
+		const heights = steps(
+			await browser.execute(() => {
+				cancelAnimationFrame(window.__frame);
+				return window.__heights;
+			})
+		);
+		assert.ok(heights.at(-1) > heights[0] + 40, `the offer is no taller than checking: ${JSON.stringify(heights)}`);
+		assert.deepEqual(heights, [...heights].sort((a, b) => a - b), 'the dialog did not only grow');
+		if (reduced) assert.equal(heights.length, 2, `the dialog grew gradually with reduced motion: ${JSON.stringify(heights)}`);
+		else assert.ok(heights.length >= 4, `the dialog did not grow gradually: ${JSON.stringify(heights)}`);
+	} finally {
+		await stop();
+	}
+});
+
 test('a progress bar is at work: a part of it runs while nothing is known, and the filled part glides with a sheen', async () => {
 	const { browser, stop } = await launch([], { env: { LECTRIX_DEBUG: '1' } });
 	try {
 		await (await browser.$('button=Debug')).waitForClickable({ timeout: 15000 });
 		const reduced = await reducedMotion(browser);
-		await debugMenu(browser, 'Update notice', 'Checking for updates');
+		await debugMenu(browser, 'Update', 'Checking for updates');
 		const running = await browser.$('[role=progressbar] .progress-indeterminate');
 		await running.waitForExist({ timeoutMsg: 'no bar while checking' });
 		const places = [];
@@ -248,7 +269,10 @@ test('a progress bar is at work: a part of it runs while nothing is known, and t
 		if (reduced) assert.equal(new Set(places).size, 1, `the bar runs though the system asks for reduced motion: ${JSON.stringify(places)}`);
 		else assert.ok(new Set(places).size >= 3, `the bar stands still while checking: ${JSON.stringify(places)}`);
 
-		await debugMenu(browser, 'Update notice', 'Downloading');
+		// (The dialog is in the menu's way.)
+		await browser.keys('Escape');
+		await running.waitForExist({ reverse: true, timeout: 2000, timeoutMsg: 'Esc did not drop the check' });
+		await debugMenu(browser, 'Update', 'Downloading');
 		const fill = await browser.$('[role=progressbar] .progress-fill');
 		await fill.waitForExist({ timeoutMsg: 'no filled part while downloading' });
 		const bar = await browser.execute(() => {

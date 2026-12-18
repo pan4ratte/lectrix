@@ -127,7 +127,6 @@ const COMMANDS: &[&str] = &[
     "list_windows",
     "close_other_windows",
     "check_for_update",
-    "skip_update",
     "download_update",
     "cancel_update_download",
     "restart_to_update",

@@ -112,7 +112,7 @@
 	function onAction(id: string) {
 		if (id === RESET_ROW) void restoreDefaults();
 		else if (id === CHECK_UPDATES_ROW) {
-			// The update notice is under the dialog: closed, its buttons can be used.
+			// The update dialog waits for this one to close.
 			app.settingsOpen = false;
 			void update.checkNow();
 		} else if (id === RESET_COLORS_ROW && draft) {

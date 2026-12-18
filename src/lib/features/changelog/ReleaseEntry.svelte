@@ -8,19 +8,14 @@
 
 	import { motionMs } from '#lib/components/panes.ts';
 
-	import type { Release, Span } from './changelog.ts';
+	import type { Release } from './changelog.ts';
+	import ChangeText from './ChangeText.svelte';
 
 	let { release, startsOpen }: { release: Release; startsOpen: boolean } = $props();
 
 	const id = $props.id();
 	let open = $state(untrack(() => startsOpen));
 </script>
-
-{#snippet text(line: Span[])}
-	{#each line as span, i (i)}
-		{#if span.bold}<strong>{span.text}</strong>{:else}{span.text}{/if}
-	{/each}
-{/snippet}
 
 <section class="whats-new-release">
 	<div class="whats-new-release-header">
@@ -41,7 +36,7 @@
 			{#if release.intro.length}
 				<div id="{id}-headline">
 					{#each release.intro as line, i (i)}
-						<p class="whats-new-intro">{@render text(line)}</p>
+						<p class="whats-new-intro"><ChangeText {line} /></p>
 					{/each}
 				</div>
 			{/if}
@@ -56,7 +51,7 @@
 				<h4>{section.title}</h4>
 				<ul>
 					{#each section.items as item, i (i)}
-						<li>{@render text(item)}</li>
+						<li><ChangeText line={item} /></li>
 					{/each}
 				</ul>
 			{/each}

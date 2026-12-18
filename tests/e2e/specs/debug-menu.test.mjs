@@ -30,27 +30,64 @@ test('the Debug menu rehearses an update from notice to restart', async () => {
 	const { browser, stop } = await launch([], { env: { LECTRIX_DEBUG: '1' } });
 	try {
 		await (await browser.$('button=Debug')).waitForClickable({ timeout: 15000 });
-		await debugMenu(browser, 'Update notice', 'Update available');
-		const title = await browser.$('#update-title');
-		await browser.waitUntil(async () => / is available$/.test(await title.getText()), { timeoutMsg: 'no update notice' });
+		await debugMenu(browser, 'Update', 'Update available');
+		// The offer is a dialog, with the version and its headline.
+		// (Looked up each time: it is a new element each time it comes.)
+		const offered = async (timeoutMsg) => {
+			const dialog = await browser.$('.update-dialog[data-state="open"]');
+			await dialog.waitForDisplayed({ timeoutMsg });
+			return dialog;
+		};
+		let offer = await offered('no offer of the update');
+		assert.match(await (await offer.$('[role=heading]')).getText(), /^Lectrix \d+\.\d+\.\d+ is available$/);
+		assert.ok((await (await offer.$('[data-update-headline]')).getText()).length > 20, 'the offer has no headline');
+		assert.equal(await browser.execute(() => document.activeElement?.classList.contains('update-dialog')), true, 'a button has the focus');
+		const mute = await offer.$('[data-update-mute]');
+		assert.equal(await mute.isSelected(), false);
+		await mute.click();
+		assert.equal(await mute.isSelected(), true);
+		await browser.saveScreenshot(join(OUT, 'debug-update-offer.png'));
+		await mute.click();
 
-		await (await browser.$('button=See what’s new')).click();
+		// What's new takes its place, and closed, gives it back.
+		await (await offer.$('button=See what’s new')).click();
 		await browser.waitUntil(async () => (await browser.$$('[role=dialog] li')).length > 0, {
 			timeoutMsg: 'What’s new shows nothing before updating'
 		});
 		await browser.saveScreenshot(join(OUT, 'debug-whats-new-before-update.png'));
-		await (await browser.$('//*[@role="dialog"]//button[normalize-space(.)="Update"]')).click();
+		assert.equal(await (await browser.$('.update-dialog[data-state="open"]')).isExisting(), false, 'two dialogs at once');
+		await browser.keys('Escape');
+		offer = await offered('the offer did not come back after What’s new');
+		await (await offer.$('button=See what’s new')).click();
+		await (await browser.$('//*[contains(@class, "whats-new")]//button[normalize-space(.)="Update"]')).click();
 
+		const title = await browser.$('#update-title');
 		await browser.waitUntil(async () => /^Downloading/.test(await title.getText()), { timeoutMsg: 'no download' });
-		await browser.waitUntil(async () => / ready to install$/.test(await title.getText()), {
+		await browser.pause(1000);
+		await browser.saveScreenshot(join(OUT, 'debug-update-downloading.png'));
+		// Hidden, the download goes on, and the dialog comes back by itself when it is done.
+		await (await browser.$('button=Hide')).click();
+		await title.waitForExist({ reverse: true, timeout: 1000, timeoutMsg: 'Hide did not put the dialog away' });
+		const stage = () => browser.execute(() => document.querySelector('#update-title')?.textContent?.trim() ?? '');
+		await browser.waitUntil(async () => / ready to install$/.test(await stage()), {
 			timeout: 10000,
 			timeoutMsg: 'the rehearsed download did not finish'
 		});
+		await browser.saveScreenshot(join(OUT, 'debug-update-ready.png'));
 		await (await browser.$('button=Restart now')).click();
 		const told = await browser.$('//*[@role="status"][contains(., "Rehearsal: Lectrix would restart now.")]');
 		await told.waitForDisplayed({ timeoutMsg: 'Restart now did not say what it would do' });
-		// (It takes a moment to go: it sinks out of its place.)
-		await title.waitForExist({ reverse: true, timeout: 2000, timeoutMsg: 'the notice did not go away' });
+		// (It fades out first.)
+		await browser.waitUntil(async () => (await stage()) === '', { timeout: 2000, timeoutMsg: 'the dialog did not go away' });
+
+		// Escape is Not now.
+		await debugMenu(browser, 'Update', 'Update available');
+		await offered('no second offer');
+		await browser.keys('Escape');
+		await browser.waitUntil(async () => !(await (await browser.$('.update-dialog')).isExisting()), {
+			timeout: 2000,
+			timeoutMsg: 'Esc did not close the offer'
+		});
 
 		await debugMenu(browser, 'After an update', 'On the start screen');
 		await (await browser.$('.start-update')).waitForDisplayed({ timeoutMsg: 'no note beside the name' });

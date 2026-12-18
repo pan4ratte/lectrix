@@ -3062,8 +3062,10 @@ button.shortcut-key:hover,
 	animation: dialog-out 100ms ease-in forwards;
 	pointer-events: none;
 }
-/* About takes the focus itself as it opens, so that no control looks picked: no ring for it. */
-.about-dialog:focus-visible {
+/* About and the offer of an update take the focus themselves as they open, so that no
+   control looks picked: no ring for them. */
+.about-dialog:focus-visible,
+.update-dialog:focus-visible {
 	outline: none;
 }
 @keyframes dialog-dim {
@@ -3405,7 +3407,7 @@ button.shortcut-key:hover,
 .start-update-dismiss:active {
 	background: var(--lectrix-pressed);
 }
-/* A link in a notice's text (the update notice's "See what's new"): the accent, underlined
+/* A link in a dialog's text (the update's "See what's new"): the accent, underlined
    under the pointer. A button, since a real link would navigate the webview. */
 .notice-link {
 	color: var(--lectrix-accent);
@@ -3413,19 +3415,7 @@ button.shortcut-key:hover,
 .notice-link:hover {
 	text-decoration: underline;
 }
-/* The update notice's three choices, which share one row: narrower than buttons elsewhere,
-   as wide as their words need. */
-.notice-actions {
-	display: flex;
-	gap: 8px;
-}
-.notice-actions .button {
-	min-width: 0;
-	padding: 0 10px;
-	white-space: nowrap;
-}
-/* A notification, and the update notice above them: a slight shadow lifts it off the
-   pages it lies over. */
+/* A notification: a slight shadow lifts it off the pages it lies over. */
 .notice {
 	flex-shrink: 0;
 	box-shadow: 0 4px 12px var(--lectrix-page-shadow);
@@ -3501,6 +3491,66 @@ button.shortcut-key:hover,
 }
 .dialog-close:active:not(:disabled) {
 	background: linear-gradient(var(--lectrix-pressed), var(--lectrix-pressed)), var(--lectrix-surface-raised);
+}
+
+/* Updating: everything centred under the app's icon, which glows on a tint of the accent
+   that fades down from the top. */
+.update-dialog {
+	display: flex;
+	width: 440px;
+	flex-direction: column;
+	align-items: center;
+	padding: 32px 36px 28px;
+	overflow: hidden;
+	background:
+		radial-gradient(
+			ellipse 90% 190px at 50% 0,
+			color-mix(in srgb, var(--lectrix-accent) 18%, transparent),
+			transparent
+		),
+		var(--lectrix-surface-raised);
+	text-align: center;
+}
+/* As the dialog grows to another stage's height, what it shows stands still and is uncovered. */
+.update-dialog > * {
+	flex-shrink: 0;
+}
+.update-icon {
+	filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--lectrix-accent) 45%, transparent));
+}
+.update-title {
+	margin-top: 18px;
+	color: var(--lectrix-fg-strong);
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 1.25;
+	text-wrap: balance;
+}
+.update-detail {
+	margin-top: 6px;
+	color: var(--lectrix-fg-muted);
+	text-wrap: balance;
+}
+.update-headline {
+	margin-top: 18px;
+	line-height: 1.5;
+	text-wrap: balance;
+}
+.update-actions {
+	display: flex;
+	justify-content: center;
+	gap: 10px;
+	margin-top: 24px;
+}
+.update-actions .button {
+	min-width: 120px;
+}
+.update-mute {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 18px;
+	color: var(--lectrix-fg-muted);
 }
 
 /* What's new: the title, then the versions, which scroll; each shows its number and
@@ -3613,11 +3663,6 @@ button.shortcut-key:hover,
 .whats-new-release li::marker {
 	color: var(--lectrix-fg-muted);
 }
-.whats-new-release strong {
-	color: var(--lectrix-fg-strong);
-	font-weight: 600;
-}
-
 /* ----- sidebar ----- */
 
 /* The part of a page in view, outlined on its thumbnail while the view is dragged there

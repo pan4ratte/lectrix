@@ -140,7 +140,6 @@
     "allow-list-windows",
     "allow-close-other-windows",
     "allow-check-for-update",
-    "allow-skip-update",
     "allow-download-update",
     "allow-cancel-update-download",
     "allow-restart-to-update"

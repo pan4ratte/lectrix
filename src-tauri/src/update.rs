@@ -2,8 +2,8 @@
 //! makes. Once a day, the frontend's automatic check asks whether a newer release exists
 //! (when the window is ready, then hourly while Lectrix runs; GitHub is asked only when a
 //! day has passed since it last answered), and Help > Check for updates asks whenever the
-//! user wants; the user can update, wait, or skip that version. The updater plugin checks
-//! every download against Lectrix's signing key before anything is installed.
+//! user wants; the user can update, wait, or turn the automatic check off. The updater
+//! plugin checks every download against Lectrix's signing key before anything is installed.
 //!
 //! Windows cannot replace a running program, so there the verified installer waits until
 //! Lectrix restarts or closes. On macOS and Linux the new version is installed at once and
@@ -68,22 +68,21 @@ fn update_error(message: &str) -> AppError {
 /// Looks for a newer release.
 ///
 /// The automatic check (`manual` false) asks only if Settings leave it on and a day has
-/// passed since GitHub last answered, and never offers a version the user skipped;
-/// failures (no network, GitHub unreachable) are logged and reported as no update, since a
-/// background check is not worth interrupting anyone for, and the next one tries again.
-/// From Help > Check for updates (`manual` true), whatever Settings say and offering a
-/// skipped version too, since the user asked; failures are reported.
+/// passed since GitHub last answered; failures (no network, GitHub unreachable) are logged
+/// and reported as no update, since a background check is not worth interrupting anyone
+/// for, and the next one tries again.
+/// From Help > Check for updates (`manual` true), whatever Settings say, since the user
+/// asked; failures are reported.
 #[tauri::command]
 pub async fn check_for_update(
     app: AppHandle,
     state: State<'_, AppState>,
     manual: bool,
 ) -> Result<Option<UpdateInfo>, AppError> {
-    let (enabled, skipped, last_check) = {
+    let (enabled, last_check) = {
         let store = state.store.lock().map_err(|_| AppError::bad_state())?;
         (
             store.settings().check_for_updates,
-            store.skipped_update().map(str::to_owned),
             store.last_update_check(),
         )
     };
@@ -128,9 +127,6 @@ pub async fn check_for_update(
         }
     };
     applog::info(format!("Lectrix {} is available", update.version));
-    if !manual && skipped.as_deref() == Some(update.version.as_str()) {
-        return Ok(None);
-    }
     let info = UpdateInfo {
         version: update.version.clone(),
         current_version: update.current_version.clone(),
@@ -142,17 +138,6 @@ pub async fn check_for_update(
         .lock()
         .map_err(|_| AppError::bad_state())? = Some(update);
     Ok(Some(info))
-}
-
-/// "Don't ask again": this version is not offered again; a later one is.
-#[tauri::command]
-pub fn skip_update(state: State<'_, AppState>, version: String) -> Result<(), AppError> {
-    if let Ok(mut found) = state.updates.found.lock() {
-        found.take();
-    }
-    let mut store = state.store.lock().map_err(|_| AppError::bad_state())?;
-    store.set_skipped_update(Some(version));
-    Ok(())
 }
 
 /// Downloads the release found by the check and verifies its signature. On macOS and Linux

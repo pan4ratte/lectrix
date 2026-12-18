@@ -73,6 +73,18 @@ The user chose (2026-10-05):
    GitHub's API (a second request, to another address, and one version only); the
    newest version's notes alone (a copy that skipped updates would miss what came
    between).
+
+   *Amended 2026-12-18 (the user's request):* the notice is now a dialog, which shows
+   checking, the newer release with its headline from the changelog, the download and the
+   restart. So that a download doesn't hold up the window, Hide puts the dialog away
+   while it goes on, and it comes back when it is done. The dialog waits for other
+   dialogs, a presentation and full screen to end. "Don't ask again" is now a checkbox,
+   "Don't ask again for future versions", for every later version and not only the one
+   offered: it is the Settings switch "Check for updates automatically" turned
+   off, so Settings turns it on again, and Help > Check for updates still asks. Skipping
+   one version (`skipped_update`, `skip_update`) is gone. Alternatives: a setting of its
+   own beside the switch (two switches for one thing: a check whose answer is never shown
+   asks GitHub for nothing); the checkbox acting only with a button (Esc would drop it).
 4. **Updating** downloads with progress (Stop cancels it). The plugin verifies the
    download against the public key in `tauri.conf.json` before anything is installed.
    - **macOS, Linux:** the new version is installed at once. The notice says so and offers
