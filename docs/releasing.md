@@ -125,7 +125,8 @@ table.
 2. A version starts with a headline, before its sections: one sentence that sums up its
    most important changes, menu paths and the names of tools in bold, as in the changes.
    `## Unreleased` gets one with its first change; keep it up to date as changes are
-   added, so it is ready at release time. What's new and the GitHub release show it first.
+   added, so it is ready at release time. What's new and the GitHub release show it first,
+   and it is all What's new shows of an older version until it is opened.
 
 To read the next release's notes as users will, run the app in development (`npx tauri
 dev`) and pick **Debug > Update notice > Update available**, then See what's new: it

@@ -3,7 +3,8 @@
 	// version running, newest version first, each version's changes under the parts of the
 	// app they touch, in the app's language where the changelog is translated. From the
 	// update notice: the changes the update brings (latest.json carries the latest
-	// versions' changelog), with Update at the bottom.
+	// versions' changelog), with Update at the bottom. The newest version, the one running or
+	// the one offered, starts open; the others show their number and headline until opened.
 	import { X } from '@lucide/svelte';
 	import { Dialog } from 'bits-ui';
 
@@ -12,7 +13,8 @@
 	import { update } from '#lib/features/update/update.svelte.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
-	import { changesSince, hasChanges, loadChangelog, type Release, type Span } from './changelog.ts';
+	import { changesSince, hasChanges, loadChangelog, type Release } from './changelog.ts';
+	import ReleaseEntry from './ReleaseEntry.svelte';
 
 	let installed = $state<Release[] | null>(null);
 	let failed = $state(false);
@@ -38,7 +40,8 @@
 			.catch(() => (failed = true));
 	});
 
-	/** The list takes the focus, so the keys scroll it at once; Tab then reaches the buttons. */
+	/** The list takes the focus, so the keys scroll it at once; Tab then reaches the
+	 * versions and the buttons. */
 	function focusList(event: Event) {
 		event.preventDefault();
 		body?.focus({ preventScroll: true });
@@ -50,16 +53,10 @@
 	}
 </script>
 
-{#snippet text(line: Span[])}
-	{#each line as span, i (i)}
-		{#if span.bold}<strong>{span.text}</strong>{:else}{span.text}{/if}
-	{/each}
-{/snippet}
-
 <Dialog.Root bind:open={app.whatsNewOpen}>
 	<Dialog.Portal>
 		<Dialog.Overlay class="dialog-overlay" />
-		<Dialog.Content class="dialog-content whats-new" onOpenAutoFocus={focusList}>
+		<Dialog.Content class={['dialog-content whats-new', releases?.length !== 1 && 'whats-new-tall']} onOpenAutoFocus={focusList}>
 			<div class="whats-new-title">
 				{#if incoming}
 					<Dialog.Title class="whats-new-heading">What’s new in {APP_NAME} {incoming.version}</Dialog.Title>
@@ -73,21 +70,8 @@
 				{#if failed && !incoming}
 					<p class="text-fg-muted">The list of changes could not be read.</p>
 				{:else if releases}
-					{#each releases as release (release.version)}
-						<section class="whats-new-release">
-							<h3>{release.version ? `Version ${release.version}` : 'Not released yet'}</h3>
-							{#each release.intro as line, i (i)}
-								<p class="whats-new-intro">{@render text(line)}</p>
-							{/each}
-							{#each release.sections as section (section.title)}
-								<h4>{section.title}</h4>
-								<ul>
-									{#each section.items as item, i (i)}
-										<li>{@render text(item)}</li>
-									{/each}
-								</ul>
-							{/each}
-						</section>
+					{#each releases as release, i (release.version)}
+						<ReleaseEntry {release} startsOpen={i === 0} />
 					{/each}
 				{/if}
 			</div>

@@ -3503,8 +3503,9 @@ button.shortcut-key:hover,
 	background: linear-gradient(var(--lectrix-pressed), var(--lectrix-pressed)), var(--lectrix-surface-raised);
 }
 
-/* What's new: the title, then the versions, which scroll; each version's sections under
-   small headings, its changes as a bulleted list. Before updating, Update at the bottom. */
+/* What's new: the title, then the versions, which scroll; each shows its number and
+   headline, and opens to its sections under small headings, its changes as a bulleted
+   list. Before updating, Update at the bottom. */
 .whats-new {
 	display: flex;
 	width: 560px;
@@ -3512,6 +3513,11 @@ button.shortcut-key:hover,
 	flex-direction: column;
 	padding: 0;
 	overflow: hidden;
+}
+/* With several versions, the dialog keeps its height as they open and close: centred, it
+   would move under the pointer. */
+.whats-new-tall {
+	height: 620px;
 }
 .whats-new-title {
 	padding: 20px 56px 12px 24px;
@@ -3541,9 +3547,46 @@ button.shortcut-key:hover,
 	outline: none;
 }
 .whats-new-release + .whats-new-release {
-	margin-top: 20px;
-	padding-top: 20px;
+	margin-top: 8px;
+	padding-top: 8px;
 	border-top: 1px solid var(--lectrix-line);
+}
+/* Reaches past the text on both sides, so the fill under the pointer has room around it. */
+.whats-new-release-header {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	margin: 0 -12px;
+	padding: 8px 12px;
+	border-radius: 6px;
+}
+.whats-new-release-header:hover {
+	background: var(--lectrix-hover);
+}
+.whats-new-release-header:active {
+	background: var(--lectrix-pressed);
+}
+/* The button is the version's number; it answers, and shows its focus, over the whole
+   header. */
+.whats-new-toggle::after {
+	position: absolute;
+	inset: 0;
+	border-radius: 6px;
+	content: '';
+}
+.whats-new-toggle:focus-visible {
+	outline: none;
+}
+.whats-new-toggle:focus-visible::after {
+	outline: 2px solid var(--lectrix-focus);
+	outline-offset: -2px;
+}
+.whats-new-chevron {
+	display: inline-flex;
+	margin-top: 4px;
+	color: var(--lectrix-fg-muted);
+	transition: transform 100ms;
 }
 .whats-new-release h3 {
 	color: var(--lectrix-fg-strong);
@@ -3551,10 +3594,10 @@ button.shortcut-key:hover,
 	font-weight: 600;
 }
 .whats-new-intro {
-	margin-top: 6px;
+	margin-top: 4px;
 }
 .whats-new-release h4 {
-	margin-top: 16px;
+	padding-top: 12px;
 	color: var(--lectrix-fg-muted);
 	font-size: 15px;
 	font-weight: 600;

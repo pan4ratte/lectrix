@@ -166,8 +166,8 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       `last_update_check` (seconds since 1970) to more than a day ago, or remove it: the
       next start offers the new version again.
 - [ ] From 1.1.0 on: the notice's "See what's new" lists each version newer than the one
-      installed, in `CHANGELOG.md`'s words, with Update at the bottom, which starts the
-      download.
+      installed, in `CHANGELOG.md`'s words, the newest one open and the others closed to
+      their number and headline, with Update at the bottom, which starts the download.
 - [ ] Update: a progress bar fills, then "ready to install" (Windows) or "installed".
 - [ ] With a document that has unsaved changes, Restart now asks about saving first. Then
       Lectrix closes, the installer shows its progress window (Windows; an administrator

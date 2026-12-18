@@ -18,7 +18,7 @@ Fill in PDF forms, make your own, and fill in and sign any document with **Fill 
 - Search ignores accents, so you can type a word without them: **lodz** finds **Łódź**, **ecole** finds **école**. Arabic and Hebrew are found without their vowel points, and a straight apostrophe or quote finds a curly one: **don't** finds **don’t**. The suggestions under the search field work the same way.
 - Search finds letters such as ø, ł, đ, ð, ħ and ı by o, l, d, d, h and i, and ß, æ, œ and þ by ss, ae, oe and th, which helps with German, French, Polish, the Scandinavian languages, Croatian, Serbian, Vietnamese, Icelandic, Maltese and Turkish: **strasse** finds **Straße**. In Russian, е finds ё, while й stays a letter of its own.
 - On Linux and macOS, a document that uses a font without including it shows it in that font when the font is installed on your computer, as on Windows, and its Chinese, Japanese and Korean text shows. Form fields and Fill & Sign find the fonts they need there too, and a typed signature can use the handwriting fonts installed.
-- Russian text that search couldn't find and that copied as gibberish such as **Ñîâåòà öåðêâåé**, as in many PDFs typeset with Russian fonts of the 1990s and 2000s, now reads as Russian: search finds it, and it copies as **Совета церквей**. Ukrainian, Belarusian, Serbian and Bulgarian letters set in such fonts read correctly too.
+- Russian text that search couldn't find and that copied as gibberish such as **Ñîâåòà öåðêâåé**, as in many PDFs typeset with Russian fonts of the 1990s and 2000s, now reads as Russian: search finds it, and it copies correctly. Ukrainian, Belarusian, Serbian and Bulgarian letters set in such fonts read correctly too.
 
 ### Exporting images
 
@@ -52,6 +52,7 @@ Fill in PDF forms, make your own, and fill in and sign any document with **Fill 
 ### General
 
 - In **Document > Properties…**, the title, author, subject and keywords fields grow to show long text in full, wrapped over several lines.
+- **Help > What’s new** opens with the latest version’s changes, and shows each earlier version as its number and a one-sentence summary: click one to see its changes.
 
 ## 1.5.0
 

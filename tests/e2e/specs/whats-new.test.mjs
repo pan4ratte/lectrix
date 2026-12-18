@@ -28,6 +28,8 @@ function dialogHeadings(browser) {
 		versions: [...document.querySelectorAll('[role=dialog] h3')].map((h) => h.textContent?.trim()),
 		sections: [...document.querySelectorAll('[role=dialog] h4')].map((h) => h.textContent?.trim()),
 		items: document.querySelectorAll('[role=dialog] li').length,
+		open: [...document.querySelectorAll('[role=dialog] h3 button')].map((b) => b.getAttribute('aria-expanded') === 'true'),
+		headlines: document.querySelectorAll('[role=dialog] .whats-new-intro').length,
 		focused: document.activeElement?.getAttribute('aria-label')
 	}));
 }
@@ -71,6 +73,21 @@ test('on the start screen, the update is told beside the name, once', async () =
 		assert.ok(shown.versions.includes(`Version ${version}`), `versions shown: ${shown.versions.join(', ')}`);
 		assert.ok(shown.sections.includes('Viewer and tabs'), `sections shown: ${shown.sections.join(', ')}`);
 		assert.equal(shown.focused, 'Changes by version', 'the list takes the focus, to scroll from the keyboard');
+
+		// The newest version is open, the others closed to their number and headline.
+		assert.ok(shown.versions.length > 1);
+		assert.deepEqual(shown.open, shown.versions.map((_, i) => i === 0), 'only the newest version starts open');
+		assert.equal(shown.headlines, shown.versions.length, 'every version shows its headline');
+		// Anywhere on a version's header closes or opens it, the headline included.
+		const headers = await browser.$$('.whats-new-release-header');
+		await headers[0].click();
+		await browser.waitUntil(async () => (await dialogHeadings(browser)).items === 0, {
+			timeoutMsg: 'a click did not close the newest version'
+		});
+		await browser.saveScreenshot(join(OUT, 'whats-new-closed.png'));
+		await headers[1].click();
+		const opened = await waitForChanges(browser, 'An earlier version');
+		assert.deepEqual(opened.open, shown.versions.map((_, i) => i === 1), 'the version clicked opens');
 		// It fades out first.
 		await browser.waitUntil(async () => !(await block.isExisting()), { timeout: 2000, timeoutMsg: 'following it put the note away' });
 		assert.equal(await toolsTop(), topWithNote, 'the tools stay where they were without the note');
