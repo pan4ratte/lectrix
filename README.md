@@ -119,31 +119,31 @@ What you write in Lectrix opens as you made it in Acrobat, in Edge, Chrome and F
 
 ### Tools
 
-| | Lectrix | Acrobat Pro | FineReader PDF | Foxit PDF Editor | PDF-XChange Editor | Okular | SumatraPDF⁶ |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **The app** | | | | | | | |
-| Price | Free | $19.99 a month¹ | $99 a year² | From $10.99 a month, or $209.99 once | Free³, or $62 once | Free | Free |
-| Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Windows | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| macOS | ✅ | ✅ | Fewer tools² | ✅ | ❌ | Test builds only⁴ | ❌ |
-| Linux | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| Windows download | 8.7 MB | 1.7 GB | Not published⁵ | Not published⁵ | 402 MB | 164 MB⁴ | 11 MB |
-| **What Lectrix does** | | | | | | | |
-| Annotations | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Edit bookmarks | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Page labels | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ |
-| Combine files | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Organise pages | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Compress | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Compare documents | ✅ | ✅ | Corporate² | ✅ | Plus³ | ❌ | ❌ |
-| Add and remove passwords | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Fill forms | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Make forms | ✅ | ✅ | ✅ | ✅ | Plus³ | ❌ | ❌ |
-| **What Lectrix doesn't do yet** | | | | | | | |
-| Recognise text in scans (OCR) | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Digital signatures | Planned | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Edit the text on a page | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Redaction | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| | Lectrix | Acrobat Pro | FineReader PDF | Foxit PDF Editor | PDF-XChange Editor | Okular | SumatraPDF⁶ | PdfCraft⁷ |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **The app** | | | | | | | | |
+| Price | Free | $19.99 a month¹ | $99 a year² | From $10.99 a month, or $209.99 once | Free³, or $62 once | Free | Free | Free |
+| Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| Windows | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| macOS | ✅ | ✅ | Fewer tools² | ✅ | ❌ | Test builds only⁴ | ❌ | ✅ |
+| Linux | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ |
+| Windows download | 9.0 MB | 1.7 GB | Not published⁵ | Not published⁵ | 402 MB | 164 MB⁴ | 11 MB | 130 MB |
+| **What Lectrix does** | | | | | | | | |
+| Annotations | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Edit bookmarks | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Page labels | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Combine files | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Organise pages | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Compress | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Compare documents | ✅ | ✅ | Corporate² | ✅ | Plus³ | ❌ | ❌ | ✅ |
+| Add and remove passwords | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Fill forms | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Make forms | ✅ | ✅ | ✅ | ✅ | Plus³ | ❌ | ❌ | ✅ |
+| **What Lectrix doesn't do yet** | | | | | | | | |
+| Recognise text in scans (OCR) | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Digital signatures | Planned | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Edit the text on a page | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Redaction | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 
 1. On a yearly plan. Acrobat Reader is free: it reads, annotates, fills forms and signs.
 2. Standard edition for Windows. The Corporate edition, which adds Compare, is $165 a year. The macOS version is $69 a year and has fewer PDF tools.
@@ -151,31 +151,32 @@ What you write in Lectrix opens as you made it in Acrobat, in Edge, Chrome and F
 4. KDE's own Windows build; KDE recommends the Microsoft Store version. On macOS there are only untested nightly builds.
 5. They ask for 1.6 GB (FineReader) and 7.5 GB (Foxit) of free disk space.
 6. Version 3.6.1. Version 3.7, in pre-release, adds combining and organising pages, compression, passwords, form filling, digital signatures and redaction.
+7. Version 0.23.2, an alpha. Its makers say that it can't yet edit existing text reliably or recognise text beyond the Latin script.
 
 ### Everyday use
 
 Much of the work on Lectrix goes into how its tools feel, not only into what they do.
 
-| | Lectrix | Acrobat Pro | FineReader PDF | Foxit PDF Editor | PDF-XChange Editor | Okular | SumatraPDF |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| First page of a 1,000-page book on screen⁷ | 0.6 s | 0.9 s | 1.2 s | Not tested¹⁰ | 1.1 s | 1.8 s | 0.4 s |
-| Tools over selected text, of your choice | ✅ | A fixed set | ❌ | A fixed set | ❌ | ❌ | ❌ |
-| Annotation toolbar at any edge of the window | ✅ | ❌ | ❌ | ❌ | Classic interface⁹ | ✅ | ❌ |
-| Change any keyboard shortcut | ✅ | ❌ | OCR Editor only⁸ | ✅ | ✅ | ✅ | ✅ |
-| Dark pages for reading at night | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| Brightness, contrast and sepia | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Documents side by side in one window | Up to four, scrolling and zooming together | One document split in two | ❌ | Not documented¹⁰ | ✅ | ❌ | ❌ |
-| Presenter view on a second screen | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| No ads, upgrade prompts or sign-in | ✅ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
+| | Lectrix | Acrobat Pro | FineReader PDF | Foxit PDF Editor | PDF-XChange Editor | Okular | SumatraPDF | PdfCraft⁷ |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| First page of a 1,000-page book on screen⁸ | 0.7 s | 0.9 s | 1.2 s | Not tested¹¹ | 1.1 s | 1.8 s | 0.4 s | 1.4 s |
+| Tools over selected text, of your choice | ✅ | A fixed set | ❌ | A fixed set | ❌ | ❌ | ❌ | A fixed set |
+| Annotation toolbar at any edge of the window | ✅ | ❌ | ❌ | ❌ | Classic interface¹⁰ | ✅ | ❌ | ✅ |
+| Change any keyboard shortcut | ✅ | ❌ | OCR Editor only⁹ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Dark pages for reading at night | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Brightness, contrast and sepia | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Documents side by side in one window | Up to four, scrolling and zooming together | One document split in two | ❌ | Not documented¹¹ | ✅ | ❌ | ❌ | Two |
+| Presenter view on a second screen | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| No ads, upgrade prompts or sign-in | ✅ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ |
 
-7. From launch until the page is on screen, measured the same way for every app on one laptop: the median of three runs after a first one.
-8. FineReader's PDF editor has fixed shortcuts; only its OCR Editor lets you change them.
-9. In PDF-XChange's classic interface, toolbars can be docked at any edge; its default ribbon stays at the top.
-10. Foxit was not installed for these tests, and its manual doesn't say.
+8. From launch until the page is on screen, measured the same way for every app on one laptop: the median of three runs after a first one.
+9. FineReader's PDF editor has fixed shortcuts; only its OCR Editor lets you change them.
+10. In PDF-XChange's classic interface, toolbars can be docked at any edge; its default ribbon stays at the top.
+11. Foxit was not installed for these tests, and its manual doesn't say.
 
-Tested with Acrobat Pro 24.1, FineReader PDF 16, PDF-XChange Editor 11.1, Okular 26.08 and SumatraPDF 3.6.1 on Windows 11.
+Tested with Acrobat Pro 24.1, FineReader PDF 16, PDF-XChange Editor 11.1, Okular 26.08, SumatraPDF 3.6.1 and PdfCraft 0.23.2 on Windows 11. PdfCraft was run only for the speed test: the rest of its column comes from its documentation and source code.
 
-Checked in October 2026 against each maker's website; prices are in US dollars, for one user. Found something out of date? Please [open an issue](https://github.com/pan4ratte/lectrix/issues).
+Checked in October 2026 against each maker's website, and PdfCraft in December 2026; prices are in US dollars, for one user. Found something out of date? Please [open an issue](https://github.com/pan4ratte/lectrix/issues).
 
 
 ## Download and install
