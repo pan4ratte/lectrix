@@ -307,6 +307,7 @@ export const commands = {
 	toggleFieldHighlight: () => void toggleFieldHighlight(),
 	documentProperties: withTab((t) => openProperties(t)),
 	toolSelect: useTool('select'),
+	/** The Snapshot tool (section 6.14), from Edit or the page's menu: it has no button. */
 	toolSnapshot: useTool('snapshot'),
 	toolHighlight: useTool('highlight'),
 	toolUnderline: useTool('underline'),

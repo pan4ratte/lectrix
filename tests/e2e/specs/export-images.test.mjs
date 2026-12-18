@@ -308,11 +308,15 @@ test('The Snapshot tool frames an area, copies it to the clipboard, and saves it
 	try {
 		await waitForDocument(browser);
 		await atRest(browser, '.page[data-page="0"]');
-		await (await browser.$('[role=toolbar][aria-label="Annotation tools"] button[aria-label="Snapshot"]')).click();
+		// The tool has no button in the toolbar: it comes from Edit and the page's menu.
+		assert.equal(await (await browser.$('[role=toolbar][aria-label="Annotation tools"] button[aria-label="Snapshot"]')).isExisting(), false);
+		await (await browser.$('.page[data-page="0"]')).click({ button: 'right' });
+		await (await browser.$('[role=menuitem][data-take-snapshot]')).click();
 
 		// 216 x 72 points from (72, 72): at 150 dpi, 450 x 150 pixels.
 		await drag(browser, await pagePoint(browser, 0, 72, 72), await pagePoint(browser, 0, 288, 144));
 		await (await browser.$('[data-snapshot-area]')).waitForExist({ timeoutMsg: 'no area was framed' });
+		assert.ok(await (await browser.$('[data-snapshot-dim]')).isExisting(), 'the view around the area is not dimmed');
 		const copy = await browser.$('[data-snapshot-copy]');
 		await copy.waitForDisplayed({ timeoutMsg: 'the area has no bar' });
 		await browser.saveScreenshot(join(OUT, 'snapshot-area.png'));

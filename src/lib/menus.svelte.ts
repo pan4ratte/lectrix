@@ -86,6 +86,9 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 	const viewing = tab !== null && !tab.organize;
 	const copiesPage = tab !== null && pageToCopy(tab) !== null;
 	const hasForm = !!tab?.hasForm && tab.flags.canFillForms;
+	/** The Snapshot tool (section 6.14), which has no button in the toolbar: a plain item, as
+	 * Edit's others are; not while Fill & Sign has the pages, nor while comparing. */
+	const snapshot = command('toolSnapshot', 'Take a snapshot', reading && !tab.fillSign && !tab.comparing);
 	/** The tab shown, which can be several documents side by side (section 6.1). */
 	const group = app.activeGroup;
 	const joined = !!group?.joined && hasDoc;
@@ -201,6 +204,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					system('paste'),
 					system('selectAll'),
 					command('copyPageImage', 'Copy page as image', copiesPage),
+					snapshot,
 					separator,
 					command('clearForm', 'Clear form', reading && hasForm),
 					separator,
@@ -221,6 +225,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					separator,
 					command('copy', 'Copy', !!tab && (copiesSelection(tab) || !!tab.fillSign?.selection.length)),
 					command('copyPageImage', 'Copy page as image', copiesPage),
+					snapshot,
 					command('find', 'Find…', reading),
 					separator,
 					command('clearForm', 'Clear form', reading && hasForm)

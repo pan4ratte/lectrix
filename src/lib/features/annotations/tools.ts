@@ -45,7 +45,6 @@ export interface ToolInfo {
 
 export const TOOLS: readonly ToolInfo[] = [
 	{ id: 'select', label: 'Select', key: 'Esc' },
-	{ id: 'snapshot', label: 'Snapshot' },
 	{ id: 'highlight', label: 'Highlight', key: 'H' },
 	{ id: 'underline', label: 'Underline', key: 'U' },
 	{ id: 'strikeOut', label: 'Strikeout' },

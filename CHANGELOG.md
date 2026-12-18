@@ -21,6 +21,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 - Export a page, or copy it as an image, from its thumbnail's right-click menu in the **Pages** panel.
 - Exporting a single page can name its file by the page's number or its label, as exporting several pages does.
 - In the export preview, the previous page button goes back at once after you change the pages to export; it could take many clicks to move.
+- The **Snapshot** tool has left the annotation toolbar: take a snapshot with **Edit > Take a snapshot** or from a page's right-click menu. While you frame an area, the rest of the view is dimmed.
 
 ### Forms
 

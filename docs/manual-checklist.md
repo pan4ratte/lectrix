@@ -458,7 +458,10 @@ matter):
       selected (disabled with two selected).
 - [ ] On Linux, X11 and Wayland: the page pastes into GIMP and LibreOffice, also after
       Lectrix is closed if a clipboard manager runs.
-- [ ] **Snapshot** tool: drag over a chart or a paragraph, adjust the area with its
+- [ ] **Edit > Take a snapshot** (lined up with Edit's other items) and the page's
+      right-click menu pick the Snapshot tool; the annotation toolbar has no button for it. Drag over
+      a chart or a paragraph: the rest of the view, other pages too, dims around the area,
+      in both themes, and the handles show whole. Adjust the area with its
       handles and move it; **Copy as image** and Ctrl+C paste just that area into Word,
       Paint and a chat app, sharp, annotations on it. On a page turned with View > Rotate,
       the pasted image is turned as the page shows.

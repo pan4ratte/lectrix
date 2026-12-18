@@ -43,7 +43,9 @@
 		annotationsIn,
 		boxQuad,
 		clampBox,
+		HANDLES,
 		handleAt,
+		handlePoint,
 		inBox,
 		moveBox,
 		normalizeBox,
@@ -1901,6 +1903,14 @@
 		return contentArea(shot.page, shot.box);
 	});
 
+	/** The area the Snapshot tool frames or framed (content pixels), drawn over the dimmed
+	 * view, while framing too. */
+	const snapshotFrame = $derived.by(() => {
+		const shot = tab.snapshot;
+		if (!shot || !isShown(layout, shot.page)) return null;
+		return contentArea(shot.page, shot.box);
+	});
+
 	// The area goes with the tool, as a selection goes with its view.
 	$effect(() => {
 		if (toolNow() !== 'snapshot') untrack(() => (tab.snapshot = null));
@@ -2468,6 +2478,33 @@
 								caret={focused && tab.caret?.page === index && !tab.selection && !dragging ? tab.caret : null}
 							/>
 						{/each}
+						{#if snapshotFrame}
+							{@const a = snapshotFrame}
+							{@const box: Box = [a.x0, a.y0, a.x1, a.y1]}
+							<!-- The Snapshot tool's area (section 6.14), with handles to resize it, and
+							     the rest of the view dimmed around it, as far as the view goes. -->
+							<svg
+								class="pointer-events-none absolute z-[3]"
+								style:left="{view.x0}px"
+								style:top="{view.y0}px"
+								width={viewportW}
+								height={viewportH}
+								viewBox="{view.x0} {view.y0} {viewportW} {viewportH}"
+								aria-hidden="true"
+								data-snapshot-dim
+							>
+								<path
+									class="snapshot-dim"
+									fill-rule="evenodd"
+									d="M{view.x0} {view.y0}H{view.x1}V{view.y1}H{view.x0}Z M{a.x0} {a.y0}H{a.x1}V{a.y1}H{a.x0}Z"
+								/>
+								<rect x={a.x0} y={a.y0} width={a.x1 - a.x0} height={a.y1 - a.y0} class="snapshot-area" data-snapshot-area />
+								{#each HANDLES as h (h)}
+									{@const [hx, hy] = handlePoint(box, h)}
+									<rect x={hx - 4} y={hy - 4} width="8" height="8" class="annotation-handle" />
+								{/each}
+							</svg>
+						{/if}
 						{#if selectionAnchor}
 							<SelectionBar
 								{tab}
@@ -2642,6 +2679,12 @@
 				<ContextMenu.Item class="menu-item" onSelect={() => void copyPage(tab, menuPage)} data-copy-page>
 					Copy page as image{#if app.shortcut('copyPageImage')}<span class="menu-shortcut">{app.shortcut('copyPageImage')}</span>{/if}
 				</ContextMenu.Item>
+				{#if toolNow() !== 'snapshot' && !tab.prepare && !tab.fillSign && !tab.comparing}
+					<!-- The Snapshot tool (section 6.14), which has no button in the toolbar. -->
+					<ContextMenu.Item class="menu-item" onSelect={() => (tools.tool = 'snapshot')} data-take-snapshot>
+						Take a snapshot{#if app.shortcut('toolSnapshot')}<span class="menu-shortcut">{app.shortcut('toolSnapshot')}</span>{/if}
+					</ContextMenu.Item>
+				{/if}
 				<ContextMenu.Item class="menu-item" onSelect={() => openExport(tab, { page: menuPage })} data-export-page>
 					Export page as image…
 				</ContextMenu.Item>

@@ -103,6 +103,8 @@
 	--lectrix-info-bg: #eef4fd;
 	--lectrix-page-shadow: rgb(0 0 0 / 0.14);
 	--lectrix-overlay: rgb(0 0 0 / 0.5);
+	/* The view around the Snapshot tool's area (section 6.14). */
+	--lectrix-snapshot-dim: rgb(0 0 0 / 0.4);
 	/* Presentation (section 6.1): the screen around the page, and the blank screens B and W
 	   give, the same in both themes. */
 	--lectrix-presentation: #000000;
@@ -232,6 +234,7 @@
 		--lectrix-info-bg: #181f29;
 		--lectrix-page-shadow: rgb(0 0 0 / 0.5);
 		--lectrix-overlay: rgb(0 0 0 / 0.6);
+		--lectrix-snapshot-dim: rgb(0 0 0 / 0.5);
 		--lectrix-sheet-overlay: rgb(0 0 0 / 0.25);
 		--lectrix-sheet-shadow: rgb(0 0 0 / 0.6);
 		--lectrix-source-1: #7ab0f7;
@@ -285,6 +288,7 @@
 	--lectrix-info-bg: #181f29;
 	--lectrix-page-shadow: rgb(0 0 0 / 0.5);
 	--lectrix-overlay: rgb(0 0 0 / 0.6);
+	--lectrix-snapshot-dim: rgb(0 0 0 / 0.5);
 	--lectrix-sheet-overlay: rgb(0 0 0 / 0.25);
 	--lectrix-sheet-shadow: rgb(0 0 0 / 0.6);
 	--lectrix-source-1: #7ab0f7;
@@ -500,7 +504,11 @@ input[type='color'],
 	stroke: var(--lectrix-accent);
 	stroke-width: 1px;
 }
-/* The Snapshot tool's area (section 6.14): dashed, so it reads as a frame, not an annotation. */
+/* The Snapshot tool's area (section 6.14): dashed, so it reads as a frame, not an annotation,
+   with the view around it dimmed. */
+.snapshot-dim {
+	fill: var(--lectrix-snapshot-dim);
+}
 .snapshot-area {
 	fill: none;
 	stroke: var(--lectrix-accent);
