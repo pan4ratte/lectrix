@@ -170,7 +170,8 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       their number and headline, with Update at the bottom, which starts the download.
       Closed, it gives the dialog back.
 - [ ] Update: in the same dialog, a progress bar fills (Hide puts the dialog away and it
-      comes back when the download is done), then "ready to install" (Windows) or "installed".
+      comes back when the download is done), then "Ready to install" (Windows) or
+      "Update installed".
 - [ ] With a document that has unsaved changes, Restart now asks about saving first. Then
       Lectrix closes, the installer shows its progress window (Windows; an administrator
       answers a UAC prompt first, ADR 0015) and Lectrix opens again; Help > About shows

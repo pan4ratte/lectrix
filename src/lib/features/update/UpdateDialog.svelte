@@ -38,7 +38,8 @@
 	/** The stage on screen, which stays while the dialog goes. */
 	const last = held(() => stage);
 	const shown = $derived(last.current);
-	const info = $derived(shown && shown.kind !== 'checking' ? shown.info : null);
+	/** The release offered. (Once the user picks Update, only the download matters.) */
+	const info = $derived(shown?.kind === 'available' ? shown.info : null);
 	const changes = $derived(info ? changesSince(info.notes, info.currentVersion) : []);
 	const headline = $derived(changes.find((r) => r.version === info?.version)?.intro ?? []);
 	const share = $derived(shown?.kind === 'downloading' ? downloadShare(shown.progress) : null);
@@ -51,22 +52,16 @@
 		content?.focus({ preventScroll: true });
 	}
 
-	// From one stage to the next, the button pressed goes: the keyboard stays in the dialog.
-	const kind = $derived(stage?.kind);
-	$effect(() => {
-		if (!kind || !open) return;
-		void tick().then(() => {
-			if (content?.dataset.state === 'open' && !content.contains(document.activeElement)) focusDialog();
-		});
-	});
-
-	// And the dialog grows or shrinks from one stage's height to the next one's, both ways from
-	// its middle. A change on the way goes on from the height it has reached.
+	// From one stage to the next, the dialog takes the focus back before the buttons change:
+	// Bits UI would give it to the new stage's first button (Restart now) once the focused one
+	// is gone. And the dialog grows or shrinks from one stage's height to the next one's, both
+	// ways from its middle. A change on the way goes on from the height it has reached.
 	let resizing: Animation | null = null;
 	$effect.pre(() => {
 		if (!shown?.kind) return;
 		const node = untrack(() => content);
 		if (!node) return;
+		node.focus({ preventScroll: true });
 		const from = node.offsetHeight;
 		void tick().then(() => {
 			resizing?.cancel();
@@ -111,27 +106,27 @@
 						{:else if shown.kind === 'downloading'}
 							Downloading {APP_NAME} {shown.info.version}
 						{:else if shown.installed}
-							{APP_NAME} {shown.info.version} is installed
+							Update installed
 						{:else}
-							{APP_NAME} {shown.info.version} is ready to install
+							Ready to install
 						{/if}
 					</AlertDialog.Title>
-					<AlertDialog.Description class="update-detail">
-						{#if shown.kind === 'checking'}
-							Asking GitHub for the latest release.
-						{:else if shown.kind === 'ready'}
-							{#if shown.installed}
-								Restart {APP_NAME} to start using it.
+					{#if shown.kind !== 'downloading'}
+						<AlertDialog.Description class="update-detail">
+							{#if shown.kind === 'checking'}
+								Asking GitHub for the latest release.
+							{:else if shown.kind === 'available'}
+								You have version {shown.info.currentVersion}.
+							{:else if shown.installed}
+								Restart to start using {APP_NAME} {shown.info.version}.
 							{:else}
-								Restart {APP_NAME} to finish. If you restart later, it installs when you close {APP_NAME}.
+								Restart to finish updating to {APP_NAME} {shown.info.version}, or it installs when you close the app.
 							{/if}
-						{:else}
-							You have version {shown.info.currentVersion}.
-						{/if}
-					</AlertDialog.Description>
+						</AlertDialog.Description>
+					{/if}
 				</div>
 
-				{#if shown.kind === 'available' || shown.kind === 'downloading'}
+				{#if shown.kind === 'available'}
 					{#each headline as line, i (i)}
 						<p class="update-headline" data-update-headline><ChangeText {line} /></p>
 					{/each}

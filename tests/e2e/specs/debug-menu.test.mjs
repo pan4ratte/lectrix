@@ -69,7 +69,7 @@ test('the Debug menu rehearses an update from notice to restart', async () => {
 		await (await browser.$('button=Hide')).click();
 		await title.waitForExist({ reverse: true, timeout: 1000, timeoutMsg: 'Hide did not put the dialog away' });
 		const stage = () => browser.execute(() => document.querySelector('#update-title')?.textContent?.trim() ?? '');
-		await browser.waitUntil(async () => / ready to install$/.test(await stage()), {
+		await browser.waitUntil(async () => /ready to install$/i.test(await stage()), {
 			timeout: 10000,
 			timeoutMsg: 'the rehearsed download did not finish'
 		});
@@ -88,6 +88,29 @@ test('the Debug menu rehearses an update from notice to restart', async () => {
 			timeout: 2000,
 			timeoutMsg: 'Esc did not close the offer'
 		});
+
+		// From one stage to the next, the dialog keeps the focus, not the first button of the
+		// new stage: Enter must not restart Lectrix as the download ends.
+		const focus = () =>
+			browser.execute(() => {
+				const el = document.activeElement;
+				return el?.classList.contains('update-dialog') ? 'dialog' : (el?.textContent?.trim() ?? null);
+			});
+		await debugMenu(browser, 'Update', 'Update available');
+		offer = await offered('no third offer');
+		await (await offer.$('button=Update')).click();
+		await browser.waitUntil(async () => /^Downloading/.test(await stage()), { timeoutMsg: 'no second download' });
+		assert.equal(await focus(), 'dialog', 'a button has the focus as the download starts');
+		// Only the download: what the offer said of the version is gone.
+		assert.equal(await (await browser.$('[data-update-headline]')).isExisting(), false, 'the headline stays while downloading');
+		assert.equal(await (await browser.$('button=See what’s new')).isExisting(), false, 'See what’s new stays while downloading');
+		await browser.keys('Tab');
+		assert.equal(await focus(), 'Hide');
+		await browser.waitUntil(async () => /ready to install$/i.test(await stage()), { timeout: 10000, timeoutMsg: 'the second download did not finish' });
+		assert.equal(await focus(), 'dialog', 'a button has the focus as the download ends');
+		assert.equal(await stage(), 'Ready to install');
+		await browser.keys('Escape');
+		await browser.waitUntil(async () => (await stage()) === '', { timeout: 2000, timeoutMsg: 'Esc did not put the restart off' });
 
 		await debugMenu(browser, 'After an update', 'On the start screen');
 		await (await browser.$('.start-update')).waitForDisplayed({ timeoutMsg: 'no note beside the name' });
