@@ -10,6 +10,11 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 Fill in PDF forms, make your own, and fill in and sign any document with Fill & Sign; look up selected text on the web, and search without typing accents.
 
+### Start screen
+
+- Drag a file from **Recent files** onto any tool to use the tool on it, without looking for the file again: onto **Compress** to make it smaller, onto **Fill & Sign** to sign it, or several in turn onto **Combine files** to merge them.
+- **Organize pages** on the start screen works with a file that needs a password: its pages show as a grid once you have typed the password.
+
 ### Viewer and tabs
 
 - Right-click selected text to translate it with Google Translate or DeepL, or to search for it on Google, DuckDuckGo, Wikipedia, Google Scholar, Semantic Scholar or JSTOR. Each opens the website in your browser, as the icon beside it shows. A website takes only so much text at a time: for a long passage, a notice says that only its start was sent.

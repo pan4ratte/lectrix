@@ -20,9 +20,10 @@ import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 import { protectedMessage, saveQuestion } from './protect.ts';
 
-export async function protectFile() {
+/** For a file the Open dialog asks for, or the recent file at index `recent`. */
+export async function protectFile(recent: number | null = null) {
 	try {
-		await advance(await protectPick());
+		await advance(await protectPick(recent));
 	} catch (e) {
 		app.showError(toAppError(e));
 	}

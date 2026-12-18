@@ -47,9 +47,7 @@ export function togglePrepare(tab: DocTab) {
 	else void prepareForm(tab);
 }
 
-/** The start screen's Prepare form: asks for a file and shows its fields to prepare. A
- * file that is open already is prepared in its tab. */
-export async function prepareFile() {
-	const tab = await app.open();
-	if (tab) await prepareForm(tab);
-}
+/** The start screen's Prepare form: asks for a file (or takes the recent file at index
+ * `recent`) and shows its fields to prepare. A file that is open already is prepared in its
+ * tab. */
+export const prepareFile = (recent: number | null = null) => app.openFor(prepareForm, recent);

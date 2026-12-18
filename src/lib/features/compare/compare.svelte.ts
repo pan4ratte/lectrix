@@ -171,12 +171,28 @@ export class CompareState {
 
 	// ----- the documents -----
 
-	/** Asks for a file for a slot in the Open dialog. */
-	async open(slot: 0 | 1) {
+	/** The slot a document that was given none goes to: the first empty one, or the first. */
+	private freeSlot(): 0 | 1 {
+		const taken = (slot: 0 | 1) => this.views[slot] !== null || this.opening[slot];
+		return taken(0) && !taken(1) ? 1 : 0;
+	}
+
+	/** Puts the recent file at `index` in the first empty slot, or the first one. */
+	async openRecent(index: number) {
+		if (this.running) {
+			this.host.notify({ kind: 'info', message: 'Lectrix is comparing documents.', suggestion: 'Stop it first, or wait for it to finish.' });
+			return;
+		}
+		await this.open(this.freeSlot(), index);
+	}
+
+	/** Fills a slot with a file the Open dialog asks for, or the recent file at index
+	 * `recent`. */
+	async open(slot: 0 | 1, recent: number | null = null) {
 		if (this.running || this.opening[slot]) return;
 		this.setOpening(slot, true);
 		try {
-			const result = await openCompareSource(slot === 1);
+			const result = await openCompareSource(slot === 1, recent);
 			if (result) await this.opened(slot, result);
 		} catch (e) {
 			this.host.showError(toAppError(e));
@@ -229,8 +245,7 @@ export class CompareState {
 		}
 		const one = results[0];
 		if (!one) return;
-		const to = slot ?? (this.views[0] === null ? 0 : this.views[1] === null ? 1 : 0);
-		await this.opened(to, one);
+		await this.opened(slot ?? this.freeSlot(), one);
 	}
 
 	private discard(results: OpenResult[]) {

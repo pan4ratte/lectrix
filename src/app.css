@@ -2622,10 +2622,16 @@ button.shortcut-key:hover,
 .start-tool:nth-child(3n + 2):last-child {
 	grid-column: span 3;
 }
-.start-tool:is(:hover, :focus-visible) {
+.start-tool:is(:hover, :focus-visible, .start-tool-drop) {
 	border-color: var(--lectrix-card-hover-line);
 	box-shadow: var(--lectrix-shadow-hover);
 	transform: translateY(-3px);
+}
+/* A recent file dragged over a tool: lifted as under the pointer, in the accent, which says
+   that the file can be dropped there. */
+.start-tool.start-tool-drop {
+	border-color: var(--lectrix-accent);
+	background: var(--lectrix-tint);
 }
 .start-tool:active {
 	transform: translateY(-1px) scale(0.98);
@@ -2651,7 +2657,7 @@ button.shortcut-key:hover,
 	transition-property: transform, background-color, box-shadow;
 	transition-timing-function: var(--lectrix-ease-spring);
 }
-.start-tool:is(:hover, :focus-visible) .start-tool-icon {
+.start-tool:is(:hover, :focus-visible, .start-tool-drop) .start-tool-icon {
 	background: var(--lectrix-tint);
 	box-shadow:
 		0 0 0 1px var(--lectrix-tint-line),
@@ -2676,7 +2682,7 @@ button.shortcut-key:hover,
 	transition-property: opacity, transform;
 	transition-timing-function: var(--lectrix-ease-out);
 }
-.start-tool:is(:hover, :focus-visible) .start-tool-arrow {
+.start-tool:is(:hover, :focus-visible, .start-tool-drop) .start-tool-arrow {
 	opacity: 1;
 	transform: none;
 }
@@ -2815,6 +2821,7 @@ button.shortcut-key:hover,
 	transition:
 		background-color var(--lectrix-duration-fast),
 		box-shadow var(--lectrix-duration-fast),
+		opacity var(--lectrix-duration-fast),
 		transform var(--lectrix-duration-base) var(--lectrix-ease-out);
 }
 .recent-row:is(:hover, :has(:focus-visible)) {
@@ -2940,7 +2947,8 @@ button.shortcut-key:hover,
 	transition:
 		transform var(--lectrix-duration-base) var(--lectrix-ease-out),
 		border-color var(--lectrix-duration-base),
-		box-shadow var(--lectrix-duration-base);
+		box-shadow var(--lectrix-duration-base),
+		opacity var(--lectrix-duration-fast);
 }
 .recent-card:is(:hover, :has(:focus-visible)) {
 	border-color: var(--lectrix-card-hover-line);
@@ -3910,8 +3918,32 @@ aside[data-pane].pane-overlay > .pane-resizer {
 :root.panel-dragging,
 :root.panel-dragging *,
 :root.tab-dragging,
-:root.tab-dragging * {
+:root.tab-dragging *,
+:root.recent-dragging,
+:root.recent-dragging * {
 	cursor: grabbing !important;
+}
+/* A recent file dragged to a tool: its name by the pointer; the other files fade, and they
+   and the dragged one's buttons do not answer to the pointer passing over them. */
+.recent-drag-ghost {
+	max-width: 320px;
+	gap: 10px;
+	padding: 10px 16px 10px 12px;
+	border-radius: 10px;
+	white-space: nowrap;
+}
+.recent-drag-icon {
+	display: flex;
+	flex-shrink: 0;
+	color: var(--lectrix-accent);
+}
+:root.recent-dragging :is(.recent-row, .recent-card):not(.recent-dragged) {
+	opacity: 0.5;
+	/* Over the inline `auto` of the context menu's trigger (Bits UI). */
+	pointer-events: none !important;
+}
+:root.recent-dragging .recent-dragged :is(.recent-pin, .recent-remove) {
+	pointer-events: none;
 }
 
 /* ----- bookmarks tree ----- */

@@ -64,8 +64,6 @@ export function toggleFillSign(tab: DocTab) {
 	else void fillAndSign(tab);
 }
 
-/** The start screen's Fill & Sign: asks for a file and shows the bar on it. */
-export async function fillSignFile() {
-	const tab = await app.open();
-	if (tab) await fillAndSign(tab);
-}
+/** The start screen's Fill & Sign: asks for a file (or takes the recent file at index
+ * `recent`) and shows the bar on it. */
+export const fillSignFile = (recent: number | null = null) => app.openFor(fillAndSign, recent);

@@ -18,9 +18,10 @@ import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 import { notProtectedMessage, saveFirstQuestion, saveQuestion, unlockedMessage } from './unprotect.ts';
 
-export async function unlockFile() {
+/** For a file the Open dialog asks for, or the recent file at index `recent`. */
+export async function unlockFile(recent: number | null = null) {
 	try {
-		await advance(await unprotectPick());
+		await advance(await unprotectPick(recent));
 	} catch (e) {
 		app.showError(toAppError(e));
 	}

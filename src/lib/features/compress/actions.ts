@@ -18,9 +18,10 @@ import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 import { compressedMessage, saveFirstQuestion } from './compress.ts';
 
-export async function compressFile() {
+/** For a file the Open dialog asks for, or the recent file at index `recent`. */
+export async function compressFile(recent: number | null = null) {
 	try {
-		await advance(await compressPick());
+		await advance(await compressPick(recent));
 	} catch (e) {
 		app.showError(toAppError(e));
 	}

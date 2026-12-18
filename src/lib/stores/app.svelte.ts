@@ -114,7 +114,12 @@ export interface PasswordRequest {
 	/** Takes the password (null for Cancel) in place of opening the file: Unlock's,
 	 * Protect's and Compress's. */
 	answer?: (password: string | null) => Promise<void>;
+	/** What the file is opened for a tab to do (a tool of the start screen), once it is open. */
+	use?: UseTab;
 }
+
+/** What to do with the tab a file opened in: show a tool on it. */
+type UseTab = (tab: DocTab) => Promise<void>;
 
 /** The Compress dialog (section 6.11), for a file Rust holds under `token`. */
 export type CompressRequest = Extract<CompressStep, { kind: 'ready' }>;
@@ -567,8 +572,9 @@ class AppStore {
 	}
 
 	/** Takes in what opening files gave: tabs, password prompts, errors. Returns the id of
-	 * the tab it shows, if it shows one. */
-	handleOpenResults(results: OpenResult[]): number | null {
+	 * the tab it shows, if it shows one. `use` gets that tab, or the one a password asked
+	 * for here opens. */
+	handleOpenResults(results: OpenResult[], use?: UseTab): number | null {
 		let activate: number | null = null;
 		for (const result of results) {
 			switch (result.kind) {
@@ -586,7 +592,7 @@ class AppStore {
 					if (this.tabs.some((t) => t.id === result.id)) activate = result.id;
 					break;
 				case 'needsPassword':
-					this.askPassword(result.token, result.name, result.retry, 'open');
+					this.askPassword(result.token, result.name, result.retry, 'open', undefined, use);
 					break;
 				case 'failed':
 					this.notify(
@@ -602,37 +608,49 @@ class AppStore {
 		}
 		if (activate !== null) this.activate(activate);
 		void this.refreshRecent();
+		const tab = use ? this.tabs.find((t) => t.id === activate) : undefined;
+		if (tab) void use?.(tab);
 		return activate;
 	}
 
-	/** Asks for files and opens them. Returns the tab shown for them, if one is. */
-	async open(): Promise<DocTab | null> {
+	/** Asks for files and opens them; `use` gets the tab shown for them. */
+	async open(use?: UseTab) {
 		try {
-			const shown = this.handleOpenResults(await openWithDialog());
-			return this.tabs.find((t) => t.id === shown) ?? null;
+			this.handleOpenResults(await openWithDialog(), use);
 		} catch (e) {
 			this.showError(toAppError(e));
-			return null;
 		}
 	}
 
-	async openRecent(index: number) {
+	/** Opens the recent file at `index`; `use` gets its tab. */
+	async openRecent(index: number, use?: UseTab) {
 		try {
-			const entry = this.recent.find((r) => r.index === index);
-			if (entry && !entry.exists) {
-				this.notify({
-					kind: 'error',
-					message: `${entry.name} is no longer in ${entry.folder}.`,
-					suggestion: 'It was moved or deleted. It has been removed from the list.'
-				});
-				await removeRecent(index);
-				await this.refreshRecent();
-				return;
-			}
-			this.handleOpenResults([await openRecent(index)]);
+			if (await this.recentGone(index)) return;
+			this.handleOpenResults([await openRecent(index)], use);
 		} catch (e) {
 			this.showError(toAppError(e));
 		}
+	}
+
+	/** Opens a file for a tool that works in its tab: one the Open dialog asks for, or the
+	 * recent file at index `recent`. */
+	openFor(use: UseTab, recent: number | null): Promise<void> {
+		return recent === null ? this.open(use) : this.openRecent(recent, use);
+	}
+
+	/** Whether the recent file at `index` is gone from its folder: then says so, and takes
+	 * it off the list. */
+	async recentGone(index: number): Promise<boolean> {
+		const entry = this.recent.find((r) => r.index === index);
+		if (!entry || entry.exists) return false;
+		this.notify({
+			kind: 'error',
+			message: `${entry.name} is no longer in ${entry.folder}.`,
+			suggestion: 'It was moved or deleted. It has been removed from the list.'
+		});
+		await removeRecent(index);
+		await this.refreshRecent();
+		return true;
 	}
 
 	async openStartup() {
@@ -720,9 +738,10 @@ class AppStore {
 		name: string,
 		retry: boolean,
 		purpose: PasswordRequest['purpose'],
-		answer?: PasswordRequest['answer']
+		answer?: PasswordRequest['answer'],
+		use?: UseTab
 	) {
-		this.passwordPrompts = [...this.passwordPrompts, { token, name, retry, purpose, answer }];
+		this.passwordPrompts = [...this.passwordPrompts, { token, name, retry, purpose, answer, use }];
 	}
 
 	async submitPassword(token: number, password: string | null) {
@@ -745,7 +764,7 @@ class AppStore {
 				else if (result.kind === 'opened') void closeDocument(result.document.id).catch(() => {});
 			}
 			else if (prompt?.purpose === 'insert') this.insertPasswordDone(token, result);
-			else this.handleOpenResults([result]);
+			else this.handleOpenResults([result], prompt?.use);
 		} catch (e) {
 			if (prompt?.purpose === 'insert') this.insertPasswordDone(token, null);
 			this.showError(toAppError(e));
@@ -939,6 +958,12 @@ class AppStore {
 		this.combineActive = true;
 	}
 
+	/** Adds the recent file at `index` to the Combine view, shown for it. */
+	async combineRecent(index: number) {
+		this.openCombine();
+		await this.combine?.addFiles(index);
+	}
+
 	private leaveCombine() {
 		this.combineActive = false;
 	}
@@ -971,6 +996,12 @@ class AppStore {
 		this.combineActive = false;
 		this.compareActive = true;
 		if (fresh && current && !current.untitled) void this.compare.openTab(0, current.id);
+	}
+
+	/** Puts the recent file at `index` in the Compare view, shown for it. */
+	async compareRecent(index: number) {
+		this.openCompare();
+		await this.compare?.openRecent(index);
 	}
 
 	private leaveCompare() {

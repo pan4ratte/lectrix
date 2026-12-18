@@ -300,6 +300,10 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       Delete the folder too: a notification says the folder is no longer there.
 - [ ] Pin a file with its star, close Lectrix and start it again: still at the top, its
       star filled.
+- [ ] Drag a recent file onto each tool, from the list and from the grid: its name follows
+      the pointer, the tool under it lifts in blue, and the tool works on that file. In a
+      narrow window with a long list, drag a file from the bottom to the top edge: the start
+      screen scrolls to the tools. On Linux and macOS too.
 
 ## Unlock
 

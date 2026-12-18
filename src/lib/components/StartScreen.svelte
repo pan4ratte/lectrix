@@ -8,7 +8,8 @@
 	// remembered in app data; switching brings the files in with a short animation). A click
 	// on a row or card opens the file; the folder is in the name's tooltip. A star pins a file
 	// to the top of the list, and a right-click offers opening it, pinning it, showing it in
-	// its folder and removing it. After an update, a block beside the app's name links to
+	// its folder and removing it. Dragged onto a tool, a file is what the tool works on
+	// (recentDrag.svelte.ts). After an update, a block beside the app's name links to
 	// What's new. Also shown over open documents, from the title bar's icon and name.
 	import { ArrowUpRight, FolderOpen, GitCompareArrows, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Signature, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
@@ -43,6 +44,7 @@
 	import FileSymbol from './FileSymbol.svelte';
 	import { NOTICE_MOTION_MS, NOTICE_SCALE } from './notices.ts';
 	import { motionMs } from './panes.ts';
+	import { endRecentDrag, recentDrag, startRecentDrag } from './recentDrag.svelte.ts';
 
 	/** The update's note comes and goes as a notification does: it grows from a little
 	 * smaller as it fades in, and shrinks as it fades out. Its row keeps its height, so
@@ -64,20 +66,21 @@
 		icon: Component<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true' }>;
 		/** The command whose shortcut the card shows. */
 		command?: CommandName;
-		run: () => void;
+		/** Starts it, asking for a file, or on the recent file at index `recent`. */
+		run: (recent?: number) => void;
 	}
 
 	/** The tools, as cards in a grid of three columns; more will come. */
 	const TOOLS: readonly Tool[] = [
-		{ id: 'open', label: 'Open', description: 'Browse for a PDF', icon: FolderOpen, command: 'open', run: () => void app.open() },
-		{ id: 'combine', label: 'Combine files', description: 'Merge PDFs into one', icon: Layers, run: () => app.openCombine() },
-		{ id: 'organize', label: 'Organize pages', description: 'Reorder, rotate or delete', icon: LayoutGrid, run: () => void organizeFile() },
-		{ id: 'unlock', label: 'Unlock', description: 'Remove a password', icon: LockOpen, command: 'unlockFile', run: () => void unlockFile() },
-		{ id: 'protect', label: 'Protect', description: 'Add a password', icon: Lock, command: 'protectFile', run: () => void protectFile() },
-		{ id: 'compress', label: 'Compress', description: 'Reduce file size', icon: Shrink, command: 'compressFile', run: () => void compressFile() },
-		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: () => app.openCompare() },
-		{ id: 'fillSign', label: 'Fill & Sign', description: 'Type, tick and sign anywhere', icon: Signature, command: 'fillSign', run: () => void fillSignFile() },
-		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: () => void prepareFile() }
+		{ id: 'open', label: 'Open', description: 'Browse for a PDF', icon: FolderOpen, command: 'open', run: (recent) => recent === undefined ? void app.open() : void app.openRecent(recent) },
+		{ id: 'combine', label: 'Combine files', description: 'Merge PDFs into one', icon: Layers, run: (recent) => recent === undefined ? app.openCombine() : void app.combineRecent(recent) },
+		{ id: 'organize', label: 'Organize pages', description: 'Reorder, rotate or delete', icon: LayoutGrid, run: (recent) => void organizeFile(recent) },
+		{ id: 'unlock', label: 'Unlock', description: 'Remove a password', icon: LockOpen, command: 'unlockFile', run: (recent) => void unlockFile(recent) },
+		{ id: 'protect', label: 'Protect', description: 'Add a password', icon: Lock, command: 'protectFile', run: (recent) => void protectFile(recent) },
+		{ id: 'compress', label: 'Compress', description: 'Reduce file size', icon: Shrink, command: 'compressFile', run: (recent) => void compressFile(recent) },
+		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: (recent) => recent === undefined ? app.openCompare() : void app.compareRecent(recent) },
+		{ id: 'fillSign', label: 'Fill & Sign', description: 'Type, tick and sign anywhere', icon: Signature, command: 'fillSign', run: (recent) => void fillSignFile(recent) },
+		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: (recent) => void prepareFile(recent) }
 	];
 
 	/** A press's ripple, from where it was pressed in the card or row (CSS pixels of it, as
@@ -117,6 +120,37 @@
 		if ((event.key !== 'Enter' && event.key !== ' ') || event.repeat) return;
 		const card = rippleHost(event);
 		ripple(card, card.offsetWidth / 2, card.offsetHeight / 2);
+	}
+
+	/** The recent file being dragged, once it is a drag and not a click. */
+	const dragged = $derived(recentDrag.current?.moving ? recentDrag.current : null);
+	$effect(() => {
+		document.documentElement.classList.toggle('recent-dragging', dragged !== null);
+	});
+	// The start screen goes away under a drag (a file opened from File Explorer).
+	$effect(() => () => {
+		endRecentDrag();
+		document.documentElement.classList.remove('recent-dragging');
+	});
+
+	const isDragged = (file: RecentFile) => dragged?.file.index === file.index;
+
+	/** A file dropped on a tool: the tool works on it. The list may have changed under the
+	 * drag (a file opened in another window), so the file is looked up in it again. */
+	async function dropOn(file: RecentFile, id: string, x: number, y: number) {
+		const now = app.recent.find((r) => r.name === file.name && r.folder === file.folder);
+		const tool = TOOLS.find((t) => t.id === id);
+		if (!now || !tool) return;
+		const card = document.querySelector<HTMLElement>(`[data-tool="${id}"]`);
+		if (card) {
+			const box = card.getBoundingClientRect();
+			ripple(card, x - box.left, y - box.top);
+		}
+		try {
+			if (!(await app.recentGone(now.index))) tool.run(now.index);
+		} catch (e) {
+			app.showError(toAppError(e));
+		}
 	}
 
 	/** The table or the grid was picked since the start screen showed: the files come in
@@ -244,12 +278,13 @@
 					<button
 						type="button"
 						class="start-tool"
+						class:start-tool-drop={dragged?.tool === tool.id}
 						data-tool={tool.id}
 						aria-labelledby="start-tool-{tool.id}"
 						aria-describedby={shortcut ? `start-tool-${tool.id}-about start-tool-${tool.id}-keys` : `start-tool-${tool.id}-about`}
 						onpointerdown={pressed}
 						onkeydown={keyed}
-						onclick={tool.run}
+						onclick={() => tool.run()}
 					>
 						<span class="start-ripples" aria-hidden="true"></span>
 						<span class="start-tool-top">
@@ -307,8 +342,14 @@
 										<ContextMenu.Root>
 											<ContextMenu.Trigger>
 												{#snippet child({ props })}
-													<li {...props} class="recent-card" class:recent-missing={!file.exists} style:--recent-i={Math.min(i, STAGGERED)}>
-														<button type="button" class="recent-open" data-tip={folderTip(file)} onclick={() => void app.openRecent(file.index)}>
+													<li {...props} class="recent-card" class:recent-missing={!file.exists} class:recent-dragged={isDragged(file)} style:--recent-i={Math.min(i, STAGGERED)}>
+														<button
+															type="button"
+															class="recent-open"
+															data-tip={folderTip(file)}
+															onpointerdown={(e) => startRecentDrag(file, e, dropOn)}
+															onclick={() => void app.openRecent(file.index)}
+														>
 															<span class="recent-preview">
 																{#if file.exists && !failed[url]}
 																	<img
@@ -354,13 +395,17 @@
 														class="recent-row"
 														class:recent-missing={!file.exists}
 														class:recent-row-pinned={file.pinned}
+														class:recent-dragged={isDragged(file)}
 														style:--recent-i={Math.min(i, STAGGERED)}
 													>
 														<span class="start-ripples" aria-hidden="true"></span>
 														<button
 															type="button"
 															class="recent-open recent-open-row"
-															onpointerdown={pressed}
+															onpointerdown={(e) => {
+																pressed(e);
+																startRecentDrag(file, e, dropOn);
+															}}
 															onkeydown={keyed}
 															onclick={() => void app.openRecent(file.index)}
 														>
@@ -398,3 +443,11 @@
 		</div>
 	</div>
 </div>
+
+<!-- The file being dragged, following the pointer. -->
+{#if dragged}
+	<div class="panel-drag-ghost recent-drag-ghost" style:left="{dragged.x + 12}px" style:top="{dragged.y + 12}px" aria-hidden="true">
+		<span class="recent-drag-icon"><FileSymbol /></span>
+		<span class="truncate">{dragged.file.name}</span>
+	</div>
+{/if}

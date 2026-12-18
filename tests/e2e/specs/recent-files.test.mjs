@@ -1,7 +1,8 @@
 // Recent files and the remembered view of each file (AGENTS.md section 6.1).
 // E2E runs keep app state in memory (LECTRIX_EPHEMERAL), so this happens in one session:
 // close a document, open it again from the start screen's recent files (as a grid).
-// Also the start screen shown over open documents, from the title bar's icon and name.
+// Also the start screen shown over open documents, from the title bar's icon and name, and
+// recent files dragged onto the tools.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -306,6 +307,209 @@ test('a recent file can be pinned to the top of the list, and its menu shows it 
 		);
 		const order = await browser.execute(() => [...document.querySelectorAll('.recent-card .recent-name')].map((n) => n.textContent.trim()));
 		assert.deepEqual(order, ['pin-b.pdf', 'pin-a.pdf'], 'unpinned, the file did not go back by when it was opened');
+	} finally {
+		await stop();
+	}
+});
+
+/** One pointer for a whole drag, which takes several actions. */
+const pointer = (browser) => browser.action('pointer', { id: 'drag' });
+const letGo = (browser) => pointer(browser).up().perform();
+
+/** The middle of a recent file's button, scrolled into view. */
+const recentAt = (browser, name) =>
+	browser.execute((wanted) => {
+		const el = [...document.querySelectorAll('.recent-open')].find((e) => e.textContent.includes(wanted));
+		el.scrollIntoView({ block: 'nearest' });
+		const box = el.getBoundingClientRect();
+		return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+	}, name);
+
+/** Where a tool's card is, and whether its middle is in sight. */
+const toolAt = (browser, tool) =>
+	browser.execute((id) => {
+		const screen = document.querySelector('.start-screen').getBoundingClientRect();
+		const box = document.querySelector(`[data-tool="${id}"]`).getBoundingClientRect();
+		const y = Math.round(box.top + box.height / 2);
+		return { x: Math.round(box.left + box.width / 2), y, shown: y > screen.top + 41 && y < screen.bottom - 41, top: Math.round(screen.top) };
+	}, tool);
+
+/** Presses on a recent file and drags it over a tool's card; the button stays down. With
+ * the card out of sight, the file is held at the top edge until the start screen has
+ * scrolled to it. */
+async function dragRecent(browser, name, tool) {
+	await (await browser.$(`.recent-open*=${name}`)).waitForExist({ timeoutMsg: `${name} is not in the recent list` });
+	const from = await recentAt(browser, name);
+	await pointer(browser)
+		.move({ ...from, origin: 'viewport' })
+		.down()
+		.move({ x: from.x + 3, y: from.y - 12, origin: 'viewport', duration: 50 })
+		.perform(true);
+	await (await browser.$('.recent-drag-ghost')).waitForExist({ timeoutMsg: 'the file is not dragged' });
+	let to = await toolAt(browser, tool);
+	if (!to.shown) {
+		await pointer(browser).move({ x: from.x, y: to.top + 4, origin: 'viewport', duration: 50 }).perform(true);
+		await browser.waitUntil(async () => (await toolAt(browser, tool)).shown, { timeoutMsg: 'the start screen did not scroll to the tools' });
+		to = await toolAt(browser, tool);
+	}
+	// Away from the edge the scrolling ends; the card is where it came to rest.
+	await pointer(browser).move({ x: to.x, y: to.y, origin: 'viewport', duration: 50 }).perform(true);
+	await browser.pause(50);
+	to = await toolAt(browser, tool);
+	await pointer(browser).move({ x: to.x, y: to.y, origin: 'viewport', duration: 20 }).perform(true);
+	await browser.waitUntil(
+		() => browser.execute((id) => document.querySelector('.start-tool-drop')?.getAttribute('data-tool') === id, tool),
+		{ timeoutMsg: `${tool} does not show that the file can be dropped on it` }
+	);
+}
+
+async function dropRecent(browser, name, tool) {
+	await dragRecent(browser, name, tool);
+	await letGo(browser);
+}
+
+/** Back to the start screen, from a document or a view. */
+async function toStart(browser) {
+	await (await startButton(browser)).click();
+	await (await browser.$('h2=Recent files')).waitForExist({ timeoutMsg: 'the start screen did not show' });
+}
+
+const openTabs = async (browser) => (await browser.$$('.doc-tab')).length;
+
+/** Two samples opened and closed again, so that they are in the recent list; a file dialog
+ * shown by mistake is given up. */
+async function withRecent(prefix) {
+	const files = [sample(`${prefix}-a.pdf`, 3), sample(`${prefix}-b.pdf`, 2)];
+	const app = await launch(files, { dialogs: [null, null] });
+	await waitForDocument(app.browser);
+	await app.browser.keys(['Control', 'w']);
+	await app.browser.keys(['Control', 'w']);
+	return app;
+}
+
+test('a recent file dropped on Protect, Compress or Unlock is the file they work on', async () => {
+	const { browser, stop } = await withRecent('drop-dialog');
+	try {
+		// Given up with Esc, or let go of over the file itself, a drag does nothing: the
+		// file does not open either.
+		await dragRecent(browser, 'drop-dialog-a.pdf', 'open');
+		const opacity = () =>
+			browser.execute(() =>
+				Object.fromEntries(
+					[...document.querySelectorAll('.recent-row')].map((r) => [r.querySelector('.recent-file-name').textContent.trim(), getComputedStyle(r).opacity])
+				)
+			);
+		await browser.waitUntil(async () => (await opacity())['drop-dialog-b.pdf'] === '0.5', { timeoutMsg: 'the other files did not fade' });
+		assert.equal((await opacity())['drop-dialog-a.pdf'], '1', 'the file dragged faded');
+		await browser.saveScreenshot(join(OUT, 'recent-drag.png'));
+		const other = await recentAt(browser, 'drop-dialog-b.pdf');
+		await pointer(browser).move({ ...other, origin: 'viewport', duration: 50 }).perform(true);
+		await browser.pause(200);
+		const over = await browser.execute(() => {
+			const row = [...document.querySelectorAll('.recent-row')].find((r) => r.textContent.includes('drop-dialog-b.pdf'));
+			return { hovered: row.matches(':hover'), background: getComputedStyle(row).backgroundColor, opacity: getComputedStyle(row).opacity };
+		});
+		assert.deepEqual(over, { hovered: false, background: 'rgba(0, 0, 0, 0)', opacity: '0.5' }, 'another file reacts to the drag over it');
+		await browser.keys(['Escape']);
+		await (await browser.$('.recent-drag-ghost')).waitForExist({ reverse: true, timeoutMsg: 'Esc did not end the drag' });
+		await letGo(browser);
+		const row = await recentAt(browser, 'drop-dialog-a.pdf');
+		await pointer(browser)
+			.move({ ...row, origin: 'viewport' })
+			.down()
+			.move({ x: row.x + 30, y: row.y, origin: 'viewport', duration: 50 })
+			.up()
+			.perform();
+		await browser.pause(300);
+		assert.equal(await openTabs(browser), 0, 'a file let go of where it was opened');
+
+		for (const tool of ['protect', 'compress']) {
+			await dropRecent(browser, 'drop-dialog-a.pdf', tool);
+			const dialog = await browser.$(`[data-${tool}-dialog]`);
+			await dialog.waitForDisplayed({ timeoutMsg: `${tool} did not open` });
+			await browser.waitUntil(async () => (await dialog.getText()).includes('drop-dialog-a.pdf'), {
+				timeoutMsg: `${tool} does not name the file dropped`
+			});
+			await browser.keys(['Escape']);
+			await dialog.waitForExist({ reverse: true, timeoutMsg: `${tool} did not close` });
+		}
+
+		await dropRecent(browser, 'drop-dialog-b.pdf', 'unlock');
+		await browser.waitUntil(
+			() => browser.execute(() => [...document.querySelectorAll('[role="status"]')].some((n) => n.textContent.includes('drop-dialog-b.pdf'))),
+			{ timeoutMsg: 'Unlock said nothing of the file dropped' }
+		);
+
+		// A plain click still opens a file.
+		await (await browser.$('.recent-open*=drop-dialog-a.pdf')).click();
+		await waitForDocument(browser);
+	} finally {
+		await stop();
+	}
+});
+
+test('recent files dropped on Combine files and Compare go into their views, one after another', async () => {
+	const { browser, stop } = await withRecent('drop-view');
+	const cells = async () => (await browser.$$('.page-cell')).length;
+	const pane = (side) => browser.execute((s) => document.querySelector(`[data-compare-pane="${s}"]`)?.textContent ?? '', side);
+	try {
+		await dropRecent(browser, 'drop-view-a.pdf', 'combine');
+		await browser.waitUntil(async () => (await cells()) === 3, { timeoutMsg: 'the file is not in the Combine view' });
+		// From the grid, as from the list.
+		await toStart(browser);
+		await (await browser.$('button[aria-label="Grid"]')).click();
+		await dropRecent(browser, 'drop-view-b.pdf', 'combine');
+		await browser.waitUntil(async () => (await cells()) === 5, { timeoutMsg: 'the second file was not added' });
+
+		await toStart(browser);
+		await dropRecent(browser, 'drop-view-a.pdf', 'compare');
+		await browser.waitUntil(async () => (await pane('old')).includes('drop-view-a.pdf'), { timeoutMsg: 'the file is not the first document' });
+		await toStart(browser);
+		await dropRecent(browser, 'drop-view-b.pdf', 'compare');
+		await browser.waitUntil(async () => (await pane('new')).includes('drop-view-b.pdf'), { timeoutMsg: 'the file is not the second document' });
+		assert.ok((await pane('old')).includes('drop-view-a.pdf'), 'the first document was replaced');
+	} finally {
+		await stop();
+	}
+});
+
+test('a recent file dropped on a tool that works in a tab opens there with the tool', async () => {
+	const { browser, stop } = await withRecent('drop-tab');
+	try {
+		await dropRecent(browser, 'drop-tab-a.pdf', 'open');
+		await waitForDocument(browser);
+		for (const [tool, shown] of [
+			['organize', '[data-organize-bar]'],
+			['fillSign', '[data-fill-sign-bar]'],
+			['prepare', '[data-prepare-bar]']
+		]) {
+			await toStart(browser);
+			await dropRecent(browser, 'drop-tab-a.pdf', tool);
+			await (await browser.$(shown)).waitForDisplayed({ timeoutMsg: `${tool} did not start` });
+			assert.equal(await openTabs(browser), 1, `${tool} opened the file again`);
+		}
+	} finally {
+		await stop();
+	}
+});
+
+test('a protected recent file dropped on a tool starts it once its password is given', async () => {
+	const locked = sample('drop-locked.pdf', 2, ['--password', 'user', '--owner-password', 'owner']);
+	const { browser, stop } = await launch([locked]);
+	const givePassword = async () => {
+		const field = await browser.$('input[type="password"]');
+		await field.waitForDisplayed({ timeoutMsg: 'no password was asked for' });
+		// The owner's, which allows every change.
+		await field.setValue('owner');
+		await browser.keys(['Enter']);
+	};
+	try {
+		await givePassword();
+		await waitForDocument(browser);
+		await browser.keys(['Control', 'w']);
+		await dropRecent(browser, 'drop-locked.pdf', 'fillSign');
+		await givePassword();
+		await (await browser.$('[data-fill-sign-bar]')).waitForDisplayed({ timeoutMsg: 'Fill & Sign did not start after the password' });
 	} finally {
 		await stop();
 	}

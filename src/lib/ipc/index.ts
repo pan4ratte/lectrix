@@ -368,8 +368,9 @@ export const unlockDocument = (token: number, password: string) =>
 	invoke<OpenResult>('unlock_document', { token, password });
 export const cancelUnlock = (token: number) => invoke<void>('cancel_unlock', { token });
 // Unlock (section 6.8, ADR 0025): a file's password and restrictions removed, in the file
-// itself or a copy.
-export const unprotectPick = () => invoke<UnprotectStep>('unprotect_pick');
+// itself or a copy. The tools that ask for a file (Unlock, Protect, Compress, Compare and
+// Combine files) take a recent file's index instead, for one dropped on them.
+export const unprotectPick = (recent: number | null = null) => invoke<UnprotectStep>('unprotect_pick', { recent });
 export const unprotectPassword = (token: number, password: string) =>
 	invoke<UnprotectStep>('unprotect_password', { token, password });
 export const unprotectSave = (token: number, copy: boolean) =>
@@ -379,7 +380,7 @@ export const unprotectCancel = (token: number) => invoke<void>('unprotect_cancel
 export const unprotectDocument = (id: number) => invoke<UnprotectStep>('unprotect_document', { id });
 // Compress (section 6.11, ADR 0027): a file written smaller, computed first into a file of
 // Lectrix's own, then saved over the file or as a copy.
-export const compressPick = () => invoke<CompressStep>('compress_pick');
+export const compressPick = (recent: number | null = null) => invoke<CompressStep>('compress_pick', { recent });
 export const compressPassword = (token: number, password: string) =>
 	invoke<CompressStep>('compress_password', { token, password });
 /** Compress for a document open in a tab: its file as saved. */
@@ -397,7 +398,8 @@ export const compressCancel = (token: number) => invoke<void>('compress_cancel',
 // Compare (section 6.13): two documents opened as sources (not tabs) and compared; the
 // comparison waits in Rust, by the pair, for the annotated copies and the report.
 /** Asks for one of the documents to compare in the Open dialog; null when none was picked. */
-export const openCompareSource = (second: boolean) => invoke<OpenResult | null>('open_compare_source', { second });
+export const openCompareSource = (second: boolean, recent: number | null = null) =>
+	invoke<OpenResult | null>('open_compare_source', { second, recent });
 /** Opens the file of document `id`, open in a tab, as a source to compare (as saved). */
 export const openCompareSourceOf = (id: number) => invoke<OpenResult>('open_compare_source_of', { id });
 /** The Compare panel's options used last. */
@@ -504,7 +506,7 @@ export function embeddedThumbnailUrl(id: number, num: number, key: string): stri
 }
 // Protect (section 6.9, ADR 0026): a file given a password, restrictions or both, as a tool
 // on a file or as a change of a document's protection that its next save writes.
-export const protectPick = () => invoke<ProtectStep>('protect_pick');
+export const protectPick = (recent: number | null = null) => invoke<ProtectStep>('protect_pick', { recent });
 export const protectPassword = (token: number, password: string) =>
 	invoke<ProtectStep>('protect_password', { token, password });
 export const protectSave = (token: number, copy: boolean, protection: ProtectionInput) =>
@@ -613,7 +615,7 @@ export const setBookmarkOpen = (id: number, bookmark: number, open: boolean) =>
 export const enableEditing = (id: number) => invoke<void>('enable_editing', { id });
 // Combining files and inserting pages (section 6.4). Sources are documents opened for
 // that purpose only: not tabs. Close them with closeDocument when they are no longer needed.
-export const openMergeSources = () => invoke<OpenResult[]>('open_merge_sources');
+export const openMergeSources = (recent: number | null = null) => invoke<OpenResult[]>('open_merge_sources', { recent });
 export const openInsertSources = () => invoke<OpenResult[]>('open_insert_sources');
 /** Sends dropped files to the grid of pages on screen (true: the Combine view's, or that
  * of a document whose pages are being organized), opened as sources, or into tabs. */

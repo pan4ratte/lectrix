@@ -130,9 +130,14 @@ export class CombineState extends GridSelection {
 
 	// ----- adding files -----
 
-	async addFiles() {
+	/** Adds files the Open dialog asks for, or the recent file at index `recent`. */
+	async addFiles(recent: number | null = null) {
+		if (this.running) {
+			this.host.notify({ kind: 'info', message: 'Lectrix is combining files.', suggestion: 'Stop it first, or wait for it to finish.' });
+			return;
+		}
 		try {
-			this.addOpened(await openMergeSources());
+			this.addOpened(await openMergeSources(recent));
 		} catch (e) {
 			this.host.showError(toAppError(e));
 		}

@@ -96,6 +96,32 @@ fn pick_pdfs(
     picked.into_iter().map(picked_path).collect()
 }
 
+/// The path of the recent file at `index`: the recent list's, never one from the webview.
+fn recent_path(state: &AppState, index: u32) -> Result<PathBuf, AppError> {
+    state
+        .store
+        .lock()
+        .map_err(|_| AppError::bad_state())?
+        .recent()
+        .get(index as usize)
+        .map(|e| e.path.clone())
+        .ok_or_else(|| AppError::new("That file is no longer in the recent list.", None))
+}
+
+/// The PDF a tool works on: the recent file at `recent` (dropped on the tool, section 6.1),
+/// or else the one picked in the Open dialog. None if the user cancels.
+fn pick_pdf_or_recent(
+    app: &AppHandle,
+    state: &AppState,
+    title: &str,
+    recent: Option<u32>,
+) -> Result<Option<PathBuf>, AppError> {
+    match recent {
+        Some(index) => recent_path(state, index).map(Some),
+        None => Ok(pick_pdfs(app, Some(title), false)?.into_iter().next()),
+    }
+}
+
 /// Shows the Save dialog for a PDF and returns the chosen path (with `.pdf` added if it
 /// has no extension), or None if the user cancels.
 fn pick_save_target(
@@ -175,14 +201,7 @@ pub fn open_recent(
     state: State<'_, AppState>,
     index: u32,
 ) -> Result<OpenResult, AppError> {
-    let path = state
-        .store
-        .lock()
-        .map_err(|_| AppError::bad_state())?
-        .recent()
-        .get(index as usize)
-        .map(|e| e.path.clone())
-        .ok_or_else(|| AppError::new("That file is no longer in the recent list.", None))?;
+    let path = recent_path(&state, index)?;
     Ok(windows::adopt(&app, window.label(), state.open(&path)))
 }
 
@@ -216,14 +235,7 @@ pub fn set_recent_pinned(
 /// list's, never one from the webview.
 #[tauri::command(async)]
 pub fn show_recent_in_folder(state: State<'_, AppState>, index: u32) -> Result<(), AppError> {
-    let path = state
-        .store
-        .lock()
-        .map_err(|_| AppError::bad_state())?
-        .recent()
-        .get(index as usize)
-        .map(|e| e.path.clone())
-        .ok_or_else(|| AppError::new("That file is no longer in the recent list.", None))?;
+    let path = recent_path(&state, index)?;
     show_in_folder(state.platform, &path)
 }
 
@@ -390,17 +402,15 @@ pub fn cancel_unlock(state: State<'_, AppState>, token: u32) {
     state.documents.cancel_unlock(token);
 }
 
-/// The start screen's Unlock (ADR 0025): asks for a PDF and opens it to remove its
-/// password and restrictions.
+/// The start screen's Unlock (ADR 0025): asks for a PDF (or takes the recent file at
+/// `recent`) and opens it to remove its password and restrictions.
 #[tauri::command(async)]
 pub fn unprotect_pick(
     app: AppHandle,
     state: State<'_, AppState>,
+    recent: Option<u32>,
 ) -> Result<UnprotectStep, AppError> {
-    let Some(path) = pick_pdfs(&app, Some("Unlock a PDF"), false)?
-        .into_iter()
-        .next()
-    else {
+    let Some(path) = pick_pdf_or_recent(&app, &state, "Unlock a PDF", recent)? else {
         return Ok(UnprotectStep::Cancelled);
     };
     let token = state.documents.new_token();
@@ -503,14 +513,15 @@ pub fn unprotect_cancel(state: State<'_, AppState>, token: u32) {
     state.unprotect.cancel(token);
 }
 
-/// Protect as a tool on a file (section 6.9, ADR 0026): asks for a PDF and opens it, to
-/// give it a password, restrictions or both.
+/// Protect as a tool on a file (section 6.9, ADR 0026): asks for a PDF (or takes the recent
+/// file at `recent`) and opens it, to give it a password, restrictions or both.
 #[tauri::command(async)]
-pub fn protect_pick(app: AppHandle, state: State<'_, AppState>) -> Result<ProtectStep, AppError> {
-    let Some(path) = pick_pdfs(&app, Some("Protect a PDF"), false)?
-        .into_iter()
-        .next()
-    else {
+pub fn protect_pick(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    recent: Option<u32>,
+) -> Result<ProtectStep, AppError> {
+    let Some(path) = pick_pdf_or_recent(&app, &state, "Protect a PDF", recent)? else {
         return Ok(ProtectStep::Cancelled);
     };
     let token = state.documents.new_token();
@@ -620,14 +631,15 @@ fn remembered_compress(state: &AppState) -> Option<CompressSettings> {
     state.store.lock().ok().and_then(|s| s.compress_settings())
 }
 
-/// Compress (section 6.11, ADR 0027): asks for a PDF, opens it and reads what its size is
-/// made of.
+/// Compress (section 6.11, ADR 0027): asks for a PDF (or takes the recent file at `recent`),
+/// opens it and reads what its size is made of.
 #[tauri::command(async)]
-pub fn compress_pick(app: AppHandle, state: State<'_, AppState>) -> Result<CompressStep, AppError> {
-    let Some(path) = pick_pdfs(&app, Some("Compress a PDF"), false)?
-        .into_iter()
-        .next()
-    else {
+pub fn compress_pick(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    recent: Option<u32>,
+) -> Result<CompressStep, AppError> {
+    let Some(path) = pick_pdf_or_recent(&app, &state, "Compress a PDF", recent)? else {
         return Ok(CompressStep::Cancelled);
     };
     let token = state.documents.new_token();
@@ -764,22 +776,23 @@ pub fn compress_cancel(state: State<'_, AppState>, token: u32) {
 
 // ----- comparing documents (section 6.13) -----
 
-/// Shows the Open dialog for one of the two documents to compare and opens it as a source
-/// (not a tab). `None` when no file was picked.
+/// Shows the Open dialog for one of the two documents to compare (or takes the recent file
+/// at `recent`) and opens it as a source (not a tab). `None` when no file was picked.
 #[tauri::command(async)]
 pub fn open_compare_source(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     second: bool,
+    recent: Option<u32>,
 ) -> Result<Option<OpenResult>, AppError> {
     let title = if second {
         "Open the second document"
     } else {
         "Open the first document"
     };
-    Ok(pick_pdfs(&app, Some(title), false)?
-        .first()
+    Ok(pick_pdf_or_recent(&app, &state, title, recent)?
+        .as_ref()
         .map(|p| windows::adopt(&app, window.label(), state.open_source(p))))
 }
 
@@ -2360,14 +2373,20 @@ fn store_settings(
 
 // ----- combining files and inserting pages (section 6.4) -----
 
-/// Shows the Open dialog for files to combine and opens them as sources (not tabs).
+/// Shows the Open dialog for files to combine (or takes the recent file at `recent`) and
+/// opens them as sources (not tabs).
 #[tauri::command(async)]
 pub fn open_merge_sources(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
+    recent: Option<u32>,
 ) -> Result<Vec<OpenResult>, AppError> {
-    Ok(pick_pdfs(&app, Some("Add files to combine"), true)?
+    let paths = match recent {
+        Some(index) => vec![recent_path(&state, index)?],
+        None => pick_pdfs(&app, Some("Add files to combine"), true)?,
+    };
+    Ok(paths
         .iter()
         .map(|p| windows::adopt(&app, window.label(), state.open_source(p)))
         .collect())
