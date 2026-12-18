@@ -6,7 +6,7 @@ shows this file, and each GitHub release is written from it. How to write it (th
 the wording, translations): docs/releasing.md, "The changelog".
 -->
 
-## Unreleased
+## 1.6.0
 
 Fill in PDF forms, make your own, and fill in and sign any document with Fill & Sign; look up selected text on the web, and search without typing accents.
 
