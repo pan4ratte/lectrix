@@ -17,6 +17,8 @@ export const RIGHT_LIMITS: PaneLimits = { min: 240, max: 560, initial: 300 };
 
 /** The Combine view's pane, which holds its files and options. */
 export const COMBINE_LIMITS: PaneLimits = { min: 180, max: 480, initial: 224 };
+/** The Create view's pane (section 6.16): Combine's, a little wider for its options. */
+export const CREATE_LIMITS: PaneLimits = { min: 220, max: 480, initial: 264 };
 /** The Compare view's panel: its options and the differences (section 6.13). */
 export const COMPARE_LIMITS: PaneLimits = { min: 260, max: 560, initial: 320 };
 /** Prepare form's Fields pane: the fields and their properties (section 6.15). */

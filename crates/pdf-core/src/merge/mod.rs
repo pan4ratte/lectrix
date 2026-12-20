@@ -77,6 +77,10 @@ pub struct MergeSource {
     pub doc: PdfDocument,
     /// Shown as the top-level bookmark title (document title or file name).
     pub name: String,
+    /// Made from a picture (Create PDF, section 6.16): it gets no top-level bookmark of its
+    /// own, and its pages' labels continue the numbering of the pages before them rather
+    /// than starting again at 1.
+    pub picture: bool,
 }
 
 /// One page of the result: page `page` of source `source`, turned by `rotate` degrees
@@ -141,7 +145,11 @@ impl MergeSource {
             return Err(Error::CopyNotPermitted(file_name));
         }
         let name = source_name(&doc, path);
-        Ok(MergeSource { doc, name })
+        Ok(MergeSource {
+            doc,
+            name,
+            picture: false,
+        })
     }
 }
 
@@ -195,7 +203,7 @@ pub fn merge(
         let mut items = Vec::new();
         for (first, s, part) in parts {
             match options.bookmarks {
-                BookmarkMode::NestUnderSource => {
+                BookmarkMode::NestUnderSource if !sources[s].picture => {
                     let mut dict = out.new_dict()?;
                     dict.dict_put("Title", text_string(&out, &sources[s].name)?)?;
                     dict.dict_put("Dest", xyz_dest(&out, first)?)?;
@@ -217,10 +225,15 @@ pub fn merge(
                 .iter()
                 .map(|s| page_labels::read_rules(&s.doc))
                 .collect::<Result<Vec<_>>>()?;
-            let per_page: Vec<PageLabel> = picks
-                .iter()
-                .map(|p| labels::page_label(&source_rules[p.source], p.page))
-                .collect();
+            let mut per_page: Vec<PageLabel> = Vec::with_capacity(picks.len());
+            for p in picks {
+                let label = if sources[p.source].picture {
+                    labels::following(per_page.last())
+                } else {
+                    labels::page_label(&source_rules[p.source], p.page)
+                };
+                per_page.push(label);
+            }
             let rules = labels::rules_for(&per_page, 0);
             if labels::is_plain(&rules) {
                 Vec::new()

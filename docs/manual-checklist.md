@@ -399,6 +399,32 @@ take two versions of a document of your own, and compare them in Lectrix.
 - [ ] A scanned document and a copy with one page changed: compared as images, the changed
       area is marked.
 
+## Create PDF
+
+Copy the pictures in `crates/pdf-core/tests/fixtures/pictures/` somewhere, and add photos
+of your own: phone photos taken upright, sideways and upside down, a screenshot, a scanned
+multi-page TIFF, a CMYK JPEG if you have one.
+
+- [ ] **Create PDF** on the start screen, then **Add files**: every picture shows as a page,
+      upright, each TIFF page as a page of its own. A WebP or HEIC file is refused by name.
+- [ ] Create with **Same as the picture**, save, and open the file in Acrobat Reader, Edge,
+      Firefox and Foxit: every page upright, the size Acrobat's **Create PDF** gives the
+      same picture, the colours the same (the CMYK one not inverted), transparent PNGs
+      transparent. Print a page from Acrobat Reader.
+- [ ] **Fit on paper** with A4 and Medium margins: landscape pictures on landscape pages,
+      each centred within the margins. Turn a page in Acrobat: it turns from upright.
+- [ ] **Custom size** 100 × 150 mm (4 × 6 in): Acrobat's Document Properties gives the
+      page that size, turned to each picture; a side of 10 mm is refused with the limits.
+- [ ] **Balanced** and **Compact** with a folder of phone photos: each file smaller than the
+      last, the photos still sharp enough to read at 100%.
+- [ ] A labelled PDF (roman front matter) and pictures after it: the pictures' pages go on
+      with its numbering in Acrobat's page box; the PDF's bookmarks are there, nested under
+      its name, and the pictures have none.
+- [ ] Drop pictures on the window and on **Combine files**: a note offers **Create PDF**,
+      which opens the view with them. Drop them on the Create view: they are added.
+- [ ] **One PDF per file**: a tab for each file, named after it; the Save dialog starts in
+      its folder.
+
 ## Print
 
 On a paper printer of your own, with a document whose pages are not all alike (a book with

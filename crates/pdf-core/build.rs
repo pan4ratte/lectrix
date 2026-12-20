@@ -7,6 +7,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/ffi/shim.c");
     println!("cargo:rerun-if-changed=src/ffi/shim.h");
     println!("cargo:rerun-if-changed=src/ffi/compress.c");
+    println!("cargo:rerun-if-changed=src/ffi/create.c");
     println!("cargo:rerun-if-changed=src/ffi/images.c");
     println!("cargo:rerun-if-changed=src/ffi/scripts.c");
     println!("cargo:rerun-if-changed={include}");
@@ -14,6 +15,7 @@ fn main() {
     build
         .file("src/ffi/shim.c")
         .file("src/ffi/compress.c")
+        .file("src/ffi/create.c")
         .file("src/ffi/images.c")
         .file("src/ffi/scripts.c")
         .include(include)

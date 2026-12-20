@@ -348,6 +348,21 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 - **The annotated copy and the report** are not yet checked by a person in Acrobat Reader, Edge, Firefox and Foxit (`docs/manual-checklist.md`, "Compare"), nor compared with FineReader's on the same files.
 - **Speed:** a 2,881-page dictionary compared with itself takes 4.4 s and with three of its pages deleted 4.6 s; 328 JPEG-scanned pages compared as images 15 s (release build, on battery). Comparing does not start to list until it ends.
 
+## Create PDF
+
+- **WebP, HEIC, AVIF and JPEG XR** pictures can't be read: MuPDF has no decoder for them, and
+  HEIC's would bring an LGPL library and a patent-encumbered codec (ADR 0047). Such a file
+  is refused by name.
+- **A GIF's** first frame alone becomes a page.
+- **Pictures are made into pages as they are added,** on up to four threads: hundreds of
+  large PNG or TIFF pictures take a while to add (JPEGs are not decoded). Not yet measured
+  on a batch of 200 phone photos, nor memory while making them.
+- **Not yet checked by a person** in Acrobat Reader, Edge, Firefox and Foxit
+  (`docs/manual-checklist.md`, "Create PDF"); the pages were compared with Acrobat's on
+  the spike's pictures only.
+- **Drops** of pictures are not covered by automated tests (as for every drop from File
+  Explorer).
+
 ## Split view
 
 - **A joined tab moved to another window** (its menu, File > Move tab to new window, a drag) arrives there as one tab per document, not joined: a window gets its tabs from Rust (`list_open_documents`), which knows documents, not views. A second view of a document stays behind and goes. To keep them joined, the handoff would carry the group.

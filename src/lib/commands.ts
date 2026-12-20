@@ -68,13 +68,13 @@ function layOut(tab: DocTab, mode: ViewMode, cover: boolean) {
 	}
 }
 
-/** Zooms the pages in or out. In a grid of pages (the Combine view's, or that of a document
+/** Zooms the pages in or out. In a grid of pages (the Combine or Create view's, or that of a document
  * whose pages are being organized), the pictures get larger and smaller. */
 /** Shows the tab after the one shown (the one before, from the last) beside it (section
  * 6.1, split view). */
 function joinNextTab() {
 	const group = app.activeGroup;
-	if (!group || app.combineActive || app.startShown) return;
+	if (!group || app.combineActive || app.createActive || app.startShown) return;
 	const i = app.groups.indexOf(group);
 	const next = app.groups[i + 1] ?? app.groups[i - 1];
 	if (next && !app.joinTabs(group, next)) tooManyPanes();
@@ -92,7 +92,7 @@ export function tooManyPanes() {
 /** Puts the focus on the next or the previous pane of the tab shown, and the keyboard's. */
 function stepPane(direction: 1 | -1) {
 	const group = app.activeGroup;
-	if (!group?.joined || app.combineActive || app.startShown) return;
+	if (!group?.joined || app.combineActive || app.createActive || app.startShown) return;
 	const n = group.views.length;
 	const view = group.views[(group.focus + direction + n) % n];
 	if (!view) return;
@@ -102,6 +102,7 @@ function stepPane(direction: 1 | -1) {
 
 function zoom(direction: 1 | -1) {
 	if (app.combineActive) app.combine?.zoom.zoomStep(direction);
+	else if (app.createActive) app.create?.zoom.zoomStep(direction);
 	else if (app.active?.organize) app.active.organize.zoom.zoomStep(direction);
 	else app.active?.viewer?.zoomStep(direction);
 }
@@ -137,11 +138,14 @@ export const commands = {
 	/** Closes the tab shown; in a joined tab, the pane in focus (section 6.1, split view). */
 	closeTab: () => {
 		if (app.combineActive) void app.closeCombine();
+		else if (app.createActive) void app.closeCreate();
 		else if (app.compareActive) void app.closeCompare();
 		else if (app.active && app.activeGroup?.joined) void app.closePane(app.active);
 		else if (app.active) void app.closeTab(app.active.id);
 	},
 	combineFiles: () => app.openCombine(),
+	/** The Create view (section 6.16): a PDF made of pictures and PDFs. */
+	createPdf: () => app.openCreate(),
 	/** The Compare view (section 6.13), with the document shown as the first document. */
 	compareFiles: () => app.openCompare(),
 	/** The next and the previous difference in the Compare view. */
@@ -211,10 +215,12 @@ export const commands = {
 
 	undo: () => {
 		if (app.combineActive) app.combine?.undo();
+		else if (app.createActive) app.create?.undo();
 		else if (app.active) void app.undo(app.active);
 	},
 	redo: () => {
 		if (app.combineActive) app.combine?.redo();
+		else if (app.createActive) app.create?.redo();
 		else if (app.active) void app.redo(app.active);
 	},
 	/** With an area framed by the Snapshot tool, copies it as an image (section 6.14). */

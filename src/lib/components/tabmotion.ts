@@ -60,6 +60,8 @@ export function tabOut(node: HTMLElement) {
 	node.removeAttribute('role');
 	node.removeAttribute('data-tab');
 	node.removeAttribute('data-combine-tab');
+	node.removeAttribute('data-create-tab');
+	node.removeAttribute('data-compare-tab');
 	node.setAttribute('aria-hidden', 'true');
 	node.inert = true;
 	return { duration: motionMs(TAB_MOTION_MS), css: (t: number) => tabStyle(t, box) };

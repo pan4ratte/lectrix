@@ -6,6 +6,7 @@
 mod annot;
 pub mod compress;
 mod content;
+pub mod create;
 mod crypt;
 pub mod forms;
 pub mod images;

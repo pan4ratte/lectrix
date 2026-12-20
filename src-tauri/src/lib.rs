@@ -8,6 +8,7 @@ mod combine;
 mod commands;
 mod compare;
 mod compress;
+mod create;
 mod documents;
 mod export;
 mod fieldclip;
@@ -38,7 +39,7 @@ use pdf_core::render::ImageCache;
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
 
 use documents::Documents;
-use ipc::OpenResult;
+use ipc::{CreateSource, DropTarget, OpenResult, PicturesDropped};
 use platform::Platform;
 use protocol::RenderGate;
 use recovery::Recovery;
@@ -66,6 +67,11 @@ const FILE_CHANGED: &str = "file-changed";
 /// Event carrying `Vec<OpenResult>` for files dropped on a window's Combine view (opened
 /// as sources, not tabs).
 const MERGE_SOURCES_ADDED: &str = "merge-sources-added";
+/// Event carrying `Vec<CreateSource>` for files dropped on a window's Create view.
+const CREATE_SOURCES_ADDED: &str = "create-sources-added";
+/// Event carrying `PicturesDropped` for pictures dropped where they can't go (tabs, a grid
+/// of pages), which the user may make a PDF of.
+const PICTURES_DROPPED: &str = "pictures-dropped";
 /// Event carrying `Settings`, for the windows other than the one that changed them.
 pub(crate) const SETTINGS_CHANGED: &str = "settings-changed";
 /// Event carrying `DocumentSaved`, for the window that shows a document another one saved.
@@ -95,6 +101,8 @@ pub struct AppState {
     protect: protect::Protect,
     /// Files waiting to be compressed, and their results (section 6.11).
     compress: compress::Compress,
+    /// Pictures dropped where they couldn't go, for Create PDF (section 6.16).
+    create_drops: create::Drops,
     /// Comparisons, waiting for their annotated copies and reports (section 6.13).
     compare: compare::Compare,
     /// Printers' sheets, and jobs printing (section 6.12).
@@ -174,7 +182,7 @@ fn hand_over(app: &AppHandle, paths: Vec<PathBuf>) {
         Err(_) => paths,
     };
     if let Some(label) = windows::for_new_files(app) {
-        open_in_background(app, paths, false, label.clone());
+        open_in_background(app, paths, DropTarget::Tabs, label.clone());
         windows::focus(app, &label);
     }
 }
@@ -188,14 +196,70 @@ fn opened_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Opens paths off the main thread and tells the window `label`, which gets them: as
-/// tabs, or as sources when they were dropped on its Combine view (`as_sources`).
-fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, as_sources: bool, label: String) {
+/// Opens paths off the main thread and tells the window `label`, which gets them as
+/// `target` says: as tabs, as sources of the grid of pages it shows, or added to its Create
+/// view (pictures made into PDFs). Pictures dropped elsewhere are kept for the user to make
+/// a PDF of (`pictures-dropped`); other files that are not PDFs are left alone.
+fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, label: String) {
+    let app = app.clone();
+    if target == DropTarget::Create {
+        if paths.is_empty() {
+            return;
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            let state = app.state::<AppState>();
+            let settings = state
+                .store
+                .lock()
+                .ok()
+                .and_then(|s| s.create_settings())
+                .unwrap_or_default();
+            let added: Vec<CreateSource> = create::add(
+                &state.documents,
+                &paths,
+                &settings,
+                state.platform,
+                &state.store,
+            )
+            .into_iter()
+            .map(|s| CreateSource {
+                result: windows::adopt(&app, &label, s.result),
+                picture: s.picture,
+            })
+            .collect();
+            if let Err(e) = app.emit_to(label.as_str(), CREATE_SOURCES_ADDED, added) {
+                applog::warn(format!("could not notify the window of added files: {e}"));
+            }
+        });
+        return;
+    }
+    let pictures: Vec<PathBuf> = paths
+        .iter()
+        .filter(|p| !is_pdf(p) && create::is_picture_name(p))
+        .cloned()
+        .collect();
+    if !pictures.is_empty() {
+        let names = pictures
+            .iter()
+            .filter_map(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect();
+        let token = app.state::<AppState>().create_drops.keep(pictures);
+        if let Err(e) = app.emit_to(
+            label.as_str(),
+            PICTURES_DROPPED,
+            PicturesDropped { token, names },
+        ) {
+            applog::warn(format!(
+                "could not tell the window of dropped pictures: {e}"
+            ));
+        }
+    }
     let paths: Vec<PathBuf> = paths.into_iter().filter(|p| is_pdf(p)).collect();
     if paths.is_empty() {
         return;
     }
-    let app = app.clone();
+    let as_sources = target == DropTarget::Sources;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let opened: Vec<OpenResult> = if as_sources {
@@ -432,6 +496,7 @@ pub fn run() {
                 unprotect: unprotect::Unprotect::default(),
                 protect: protect::Protect::default(),
                 compress: compress::Compress::new(compress_folder),
+                create_drops: create::Drops::default(),
                 compare: compare::Compare::default(),
                 print: print::Print::default(),
                 export: export::Export::default(),
@@ -467,8 +532,8 @@ pub fn run() {
             WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
                 let app = window.app_handle();
                 let label = window.label();
-                let to_combine = app.state::<AppState>().windows.drops_to_combine(label);
-                open_in_background(app, paths.clone(), to_combine, label.to_owned());
+                let target = app.state::<AppState>().windows.drop_target(label);
+                open_in_background(app, paths.clone(), target, label.to_owned());
             }
             // A window made for a tab, asked to close before its page runs: the page could
             // not ask about the tab's unsaved changes yet, so the window stays.
@@ -621,6 +686,12 @@ pub fn run() {
             commands::open_merge_sources,
             commands::open_insert_sources,
             commands::set_drop_target,
+            commands::create_settings,
+            commands::set_create_settings,
+            commands::open_create_sources,
+            commands::open_create_dropped,
+            commands::convert_create_sources,
+            commands::execute_create,
             commands::plan_merge,
             commands::execute_merge,
             commands::extract_pages,

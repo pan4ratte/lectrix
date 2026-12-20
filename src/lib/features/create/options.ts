@@ -1,0 +1,119 @@
+// The Create view's options (section 6.16), in words: paper sizes, margins in the
+// system's units, and picture quality.
+
+import type { CreatePaper, CreateQuality, CreateSettings } from '#lib/ipc/index.ts';
+import { usesInches } from '#lib/features/properties/properties.ts';
+
+/** Regions whose paper is Letter. */
+const LETTER_REGIONS = new Set(['US', 'CA', 'MX', 'PH', 'PR', 'CL', 'CO', 'VE', 'GT', 'CR', 'PA', 'DO', 'SV']);
+
+/** The paper of the system's region: Letter in the Americas that use it, A4 elsewhere. */
+export function regionPaper(locale: string): 'a4' | 'letter' {
+	let region: string | undefined;
+	try {
+		region = new Intl.Locale(locale).maximize().region;
+	} catch {
+		region = undefined;
+	}
+	return region && LETTER_REGIONS.has(region) ? 'letter' : 'a4';
+}
+
+/** The options the first time: each picture at its own size, the region's paper (and as
+ * the custom size), no margins, pictures as they are, one PDF. */
+export function defaultSettings(locale: string): CreateSettings {
+	const paper = regionPaper(locale);
+	const [customWidth, customHeight] = PAPER_SIZES[paper];
+	return { pageSize: 'picture', paper, customWidth, customHeight, margin: 0, quality: 'original', perFile: false };
+}
+
+export const PAPERS: readonly { value: CreatePaper; label: string }[] = [
+	{ value: 'a4', label: 'A4 (210 × 297 mm)' },
+	{ value: 'letter', label: 'Letter (8.5 × 11 in)' },
+	{ value: 'legal', label: 'Legal (8.5 × 14 in)' },
+	{ value: 'a3', label: 'A3 (297 × 420 mm)' },
+	{ value: 'a5', label: 'A5 (148 × 210 mm)' },
+	{ value: 'custom', label: 'Custom size' }
+];
+
+const MM = 72 / 25.4;
+
+/** Each standard paper's size, portrait, in points (pdf-core's `Paper::size`). */
+const PAPER_SIZES: Record<Exclude<CreatePaper, 'custom'>, [number, number]> = {
+	a4: [round(210 * MM), round(297 * MM)],
+	letter: [612, 792],
+	legal: [612, 1008],
+	a3: [round(297 * MM), round(420 * MM)],
+	a5: [round(148 * MM), round(210 * MM)]
+};
+
+/** A custom paper's sides, in points: an inch to the 200 inches a PDF page may have
+ * (pdf-core's `PageSize::custom`). */
+export const CUSTOM_LIMITS = { min: 72, max: 14400 };
+
+/** The unit custom sizes are typed in: inches where the system measures in them. */
+export function sizeUnit(locale: string): 'in' | 'mm' {
+	return usesInches(locale) ? 'in' : 'mm';
+}
+
+/** A side of `points`, in the system's unit, as it is typed: millimetres to a tenth,
+ * inches to a hundredth, without trailing zeros. */
+export function sizeText(points: number, locale: string): string {
+	const inches = sizeUnit(locale) === 'in';
+	return (inches ? points / 72 : points / MM).toLocaleString(locale, {
+		maximumFractionDigits: inches ? 2 : 1,
+		useGrouping: false
+	});
+}
+
+/** A side typed in the system's unit, in points; null for what isn't a size, or one
+ * outside `CUSTOM_LIMITS`. A comma is a decimal point too. */
+export function parseSize(text: string, locale: string): number | null {
+	const trimmed = text.trim().replace(',', '.');
+	if (!/^\d+(\.\d*)?$|^\.\d+$/.test(trimmed)) return null;
+	const value = Number(trimmed) * (sizeUnit(locale) === 'in' ? 72 : MM);
+	if (value < CUSTOM_LIMITS.min - 0.01 || value > CUSTOM_LIMITS.max + 0.01) return null;
+	return round(Math.min(Math.max(value, CUSTOM_LIMITS.min), CUSTOM_LIMITS.max));
+}
+
+/** What a custom side may be, in words: "Between 25.4 and 5080 mm." */
+export function sizeLimitsText(locale: string): string {
+	const unit = sizeUnit(locale);
+	return `Between ${sizeText(CUSTOM_LIMITS.min, locale)} and ${sizeText(CUSTOM_LIMITS.max, locale)} ${unit}.`;
+}
+
+/** Margins offered, in points, with their names in the system's units, and which of them
+ * is `current` (Rust keeps it as a 32-bit number, a little off). A margin kept from
+ * elsewhere (another region's units) is offered too, so the list shows it. */
+export function marginOptions(locale: string, current: number): { options: { value: number; label: string }[]; value: number } {
+	const options = usesInches(locale)
+		? [
+				{ value: 0, label: 'None' },
+				{ value: 18, label: 'Small (¼ in)' },
+				{ value: 36, label: 'Medium (½ in)' },
+				{ value: 72, label: 'Large (1 in)' }
+			]
+		: [
+				{ value: 0, label: 'None' },
+				{ value: round(5 * MM), label: 'Small (5 mm)' },
+				{ value: round(10 * MM), label: 'Medium (10 mm)' },
+				{ value: round(20 * MM), label: 'Large (20 mm)' }
+			];
+	const near = options.find((o) => Math.abs(o.value - current) < 0.05);
+	if (near) return { options, value: near.value };
+	const shown = usesInches(locale)
+		? `${(current / 72).toLocaleString(locale, { maximumFractionDigits: 2 })} in`
+		: `${(current / MM).toLocaleString(locale, { maximumFractionDigits: 0 })} mm`;
+	options.push({ value: current, label: shown });
+	options.sort((a, b) => a.value - b.value);
+	return { options, value: current };
+}
+
+function round(points: number): number {
+	return Math.round(points * 100) / 100;
+}
+
+export const QUALITIES: readonly { value: CreateQuality; label: string; detail: string }[] = [
+	{ value: 'original', label: 'Original', detail: 'Every picture as it is: photos keep their JPEG data, the rest is stored without loss.' },
+	{ value: 'balanced', label: 'Balanced', detail: 'For reading on screen and sharing: pictures at 150 dpi, JPEG quality 75.' },
+	{ value: 'compact', label: 'Compact', detail: 'For email: pictures at 96 dpi, JPEG quality 50.' }
+];

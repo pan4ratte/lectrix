@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+
+import { defaultSettings, marginOptions, parseSize, regionPaper, sizeLimitsText, sizeText, sizeUnit } from './options.ts';
+
+describe('the paper of the system’s region', () => {
+	it('is Letter where Letter is used, A4 elsewhere', () => {
+		expect(regionPaper('en-US')).toBe('letter');
+		expect(regionPaper('es-MX')).toBe('letter');
+		expect(regionPaper('fr-CA')).toBe('letter');
+		expect(regionPaper('en-GB')).toBe('a4');
+		expect(regionPaper('ru-RU')).toBe('a4');
+		expect(regionPaper('de')).toBe('a4');
+		// A language alone stands for its likeliest region.
+		expect(regionPaper('en')).toBe('letter');
+		expect(regionPaper('not a locale')).toBe('a4');
+	});
+
+	it('starts each picture at its own size, without margins, as it is, in one PDF', () => {
+		expect(defaultSettings('en-GB')).toEqual({
+			pageSize: 'picture',
+			paper: 'a4',
+			customWidth: 595.28,
+			customHeight: 841.89,
+			margin: 0,
+			quality: 'original',
+			perFile: false
+		});
+	});
+});
+
+describe('margins', () => {
+	it('are offered in the system’s units', () => {
+		expect(marginOptions('en-US', 0).options.map((o) => o.label)).toEqual(['None', 'Small (¼ in)', 'Medium (½ in)', 'Large (1 in)']);
+		expect(marginOptions('de-DE', 0).options.map((o) => o.label)).toEqual(['None', 'Small (5 mm)', 'Medium (10 mm)', 'Large (20 mm)']);
+	});
+
+	it('find the one picked though Rust keeps it a little off', () => {
+		const { options, value } = marginOptions('de-DE', 28.346457);
+		expect(options).toHaveLength(4);
+		expect(value).toBe(28.35);
+		expect(marginOptions('en-US', 36.00001).value).toBe(36);
+	});
+
+	it('show one kept from other units among them', () => {
+		const { options, value } = marginOptions('en-US', 28.35);
+		expect(value).toBe(28.35);
+		expect(options.map((o) => o.label)).toEqual(['None', 'Small (¼ in)', '0.39 in', 'Medium (½ in)', 'Large (1 in)']);
+	});
+});
+
+describe('a custom paper size', () => {
+	it('starts as the region’s paper', () => {
+		expect(defaultSettings('en-US')).toMatchObject({ customWidth: 612, customHeight: 792 });
+		expect(defaultSettings('de-DE')).toMatchObject({ customWidth: 595.28, customHeight: 841.89 });
+	});
+
+	it('is typed in the system’s unit', () => {
+		expect(sizeUnit('en-US')).toBe('in');
+		expect(sizeUnit('en-GB')).toBe('mm');
+		expect(sizeText(612, 'en-US')).toBe('8.5');
+		expect(sizeText(595.28, 'en-GB')).toBe('210');
+		expect(parseSize('8.5', 'en-US')).toBe(612);
+		expect(parseSize(' 210 ', 'en-GB')).toBe(595.28);
+		expect(parseSize('100,5', 'de-DE')).toBe(284.88);
+	});
+
+	it('is a number between an inch and 200 inches', () => {
+		expect(parseSize('25.4', 'en-GB')).toBe(72);
+		expect(parseSize('5080', 'en-GB')).toBe(14400);
+		expect(parseSize('20', 'en-GB')).toBeNull();
+		expect(parseSize('201', 'en-US')).toBeNull();
+		expect(parseSize('', 'en-GB')).toBeNull();
+		expect(parseSize('1e3', 'en-GB')).toBeNull();
+		expect(parseSize('-50', 'en-GB')).toBeNull();
+		expect(sizeLimitsText('en-GB')).toBe('Between 25.4 and 5080 mm.');
+		expect(sizeLimitsText('en-US')).toBe('Between 1 and 200 in.');
+	});
+});

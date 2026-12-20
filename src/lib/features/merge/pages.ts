@@ -125,6 +125,12 @@ export class History<T> {
 	get canRedo() {
 		return this.future.length > 0;
 	}
+
+	/** Changes every state kept, both ways (a file's pages made again under a new id). */
+	map(f: (state: T) => T) {
+		this.past = this.past.map(f);
+		this.future = this.future.map(f);
+	}
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -146,14 +152,15 @@ export function summary(pageCount: number, fileCount: number): string {
  * signature is valid only in the file it signed, so it shows as invalid where its pages
  * go. The fields are copied as they are; nothing is removed.
  */
-export function signedWarning(names: string[], inserting: boolean) {
+export function signedWarning(names: string[], inserting: boolean, creating = false) {
 	const one = names.length === 1;
+	const where = inserting ? 'this document' : creating ? 'the new PDF' : 'the combined file';
 	return {
 		title: one ? 'This file is signed' : 'These files are signed',
-		message: `The ${one ? 'signature' : 'signatures'} in ${list(names)} will not be valid in ${inserting ? 'this document' : 'the combined file'}.`,
+		message: `The ${one ? 'signature' : 'signatures'} in ${list(names)} will not be valid in ${where}.`,
 		detail: `A signature is valid only in the file that was signed. The signature ${one ? 'field is' : 'fields are'} copied as ${one ? 'it is' : 'they are'}, and readers will show ${one ? 'it' : 'them'} as invalid. The original ${one ? 'file is' : 'files are'} not changed.`,
 		buttons: [
-			{ id: 'go', label: inserting ? 'Insert anyway' : 'Combine anyway', primary: true },
+			{ id: 'go', label: inserting ? 'Insert anyway' : creating ? 'Create anyway' : 'Combine anyway', primary: true },
 			{ id: 'cancel', label: 'Cancel' }
 		],
 		cancel: 'cancel'

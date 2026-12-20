@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-create-settings"
+description = "Enables the set_create_settings command without any pre-configured scope."
+commands.allow = ["set_create_settings"]
+
+[[permission]]
+identifier = "deny-set-create-settings"
+description = "Denies the set_create_settings command without any pre-configured scope."
+commands.deny = ["set_create_settings"]

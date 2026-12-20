@@ -20,6 +20,7 @@ import {
 	rehearsePagesDeleted,
 	rehearsePdfa,
 	rehearsePdfaRemoved,
+	rehearsePicturesDropped,
 	rehearseRecovery,
 	rehearseUpdate,
 	rehearseUpdated,
@@ -46,8 +47,8 @@ const separator: MenuEntry = { kind: 'separator' };
 
 export function debugMenu(): AppMenu {
 	const hasDoc = app.active !== null;
-	/** The start screen is on screen: no document, and not the Combine view. */
-	const onStartScreen = app.active === null && !app.combineActive;
+	/** The start screen is on screen: no document, and not the Combine or Create view. */
+	const onStartScreen = app.active === null && !app.combineActive && !app.createActive;
 	return {
 		label: 'Debug',
 		items: [
@@ -73,6 +74,8 @@ export function debugMenu(): AppMenu {
 				item('pdfa-removed', 'PDF/A claim removed', rehearsePdfaRemoved),
 				item('full-screen', 'Full screen started', rehearseFullScreen),
 				item('pages-deleted', 'Pages deleted', rehearsePagesDeleted),
+				item('picture-dropped', 'Picture dropped where only PDFs go', () => rehearsePicturesDropped(false)),
+				item('pictures-dropped', 'Pictures dropped where only PDFs go', () => rehearsePicturesDropped(true)),
 				item('exported', 'Pages exported as images', () => rehearseExported(false)),
 				item('exported-tiff', 'Pages exported as one TIFF file', () => rehearseExported(true)),
 				item('copied', 'Page copied as an image', () => rehearseCopied(false)),

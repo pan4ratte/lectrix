@@ -31,5 +31,5 @@ export function showUpdated(version: string, where: 'start screen' | 'notificati
 
 export async function announceUpdate() {
 	const version = await getVersion().catch(() => '');
-	showUpdated(version, app.tabs.length === 0 && !app.combine ? 'start screen' : 'notification');
+	showUpdated(version, app.tabs.length === 0 && !app.combine && !app.create ? 'start screen' : 'notification');
 }

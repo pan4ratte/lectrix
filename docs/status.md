@@ -49,6 +49,7 @@ In full, with measurements: [known-gaps.md](status/known-gaps.md).
 - **Compress:** scans gain little (JBIG2 and MRC come with OCR); some images are not downsampled or are left as they are; one threshold for black and white; not yet compared with Acrobat and FineReader by a person.
 - **Compare:** scans compare only as pictures (until OCR); moved text shows as deleted and inserted; two-column pages scroll together less closely; formatting changes are not found; not yet checked by a person in other readers or against FineReader.
 - **Export as images:** a page stops at 150 million pixels and a TIFF file at 4 GB (36 million copied to the clipboard); up to 1 GB of memory while exporting; not yet opened in other apps by a person. Images in the document: inline and Type 3 images are left out, 16-bit images come out as 8 bits, a layered scan's text images are slow to write.
+- **Create PDF:** no WebP, HEIC, AVIF or JPEG XR; a GIF's first frame only; not measured on large batches; not yet checked by a person in other readers.
 - **Print:** on Windows each sheet is an image (large spool jobs); no pages per sheet, booklets, posters or tray by page size; the preview's greys are the webview's; not yet on a paper printer; landscape duplex edges to be settled.
 
 ## Split view
@@ -108,6 +109,13 @@ In full: [forms.md](status/forms.md).
 - **Finding fields:** not measured on real forms without fields nor against Acrobat's; scans wait for OCR; can add a stray field on maps or tables of words.
 - **Fill & Sign:** Acrobat's handling of Lectrix's items (a vector signature and turned items above all) not yet checked by a person; when Acrobat moves items to `/excludedFields` learnt from files without a test signature; snapping only to horizontal lines; typed signatures need an installed handwriting font, which most Linux systems lack; text in installed fonts not yet retyped in Acrobat; fonts with PostScript outlines not offered.
 - **Not yet checked by a person** in Acrobat (its Prepare Form, form data and flattened copies too), Foxit and the browsers, nor on real forms; no corpus form with many fillable fields.
+
+## Planned: Create PDF
+
+A PDF made from pictures, e-books (EPUB, FB2, MOBI) and PDFs in a view of its own, in
+three jobs. Job 1, the view with PDFs and pictures, is built (section 6.16, ADR 0047);
+next, Insert pages from file taking pictures, then e-books. In full:
+[planned-create.md](status/planned-create.md).
 
 ## Planned translation
 

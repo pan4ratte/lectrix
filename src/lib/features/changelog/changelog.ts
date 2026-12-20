@@ -41,6 +41,7 @@ export const SECTIONS = [
 	'Exporting images',
 	'Comparing documents',
 	'Forms',
+	'Creating PDFs',
 	'Settings',
 	'Installation and updates',
 	'General'

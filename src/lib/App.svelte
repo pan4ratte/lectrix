@@ -36,6 +36,7 @@
 	import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 	import { applySettings } from '#lib/features/settings/apply.ts';
 	import CombineView from '#lib/features/merge/CombineView.svelte';
+	import CreateView from '#lib/features/create/CreateView.svelte';
 	import CompareView from '#lib/features/compare/CompareView.svelte';
 	import PageLabelsDialog from '#lib/features/labels/PageLabelsDialog.svelte';
 	import Presentation from '#lib/features/presentation/Presentation.svelte';
@@ -81,6 +82,8 @@
 		onFormPrint,
 		onFormRefused,
 		onMergeSourcesAdded,
+		onCreateSourcesAdded,
+		onPicturesDropped,
 		onRecentChanged,
 		onSettingsChanged,
 		onShowDocument,
@@ -254,7 +257,8 @@
 		if (presentation.on && app.active !== presentation.tab) void presentation.stop();
 	});
 
-	// Only a document is shown full screen: with the last one closed, or the Combine view up,
+	// Only a document is shown full screen: with the last one closed, or a view such as
+	// Combine's up,
 	// the window goes back to what it was.
 	$effect(() => {
 		if (fullscreen.on && !app.active) void fullscreen.leave().catch(() => {});
@@ -339,7 +343,10 @@
 		const tab = app.active;
 		const group = tab ? app.activeGroup : null;
 		const names = group?.joined ? [...new Set(group.views.map((v) => v.name))].join(', ') : null;
-		const shown = names ?? tab?.name ?? (app.combineActive ? 'Combine files' : app.compareActive ? 'Compare documents' : null);
+		const shown =
+			names ??
+			tab?.name ??
+			(app.combineActive ? 'Combine files' : app.createActive ? 'Create PDF' : app.compareActive ? 'Compare documents' : null);
 		void getCurrentWindow()
 			.setTitle(shown ? `${shown} - ${APP_NAME}` : APP_NAME)
 			.catch(() => {});
@@ -388,6 +395,13 @@
 				// The grid closed while the files were opening.
 				else app.discardSources(results);
 			}),
+			// Files dropped on the Create view, added (section 6.16).
+			onCreateSourcesAdded((added) => {
+				if (app.create) app.create.addCreated(added);
+				else app.discardSources(added.map((a) => a.result));
+			}),
+			// Pictures dropped where only PDFs go: offered to the Create view.
+			onPicturesDropped((event) => app.picturesDropped(event)),
 			onFileChanged((event) => app.fileChanged(event.id, event.exists)),
 			// Other windows (section 8): tabs moved into this one, a file opened elsewhere that
 			// is open here, a save and a change of settings made in another window.
@@ -527,6 +541,10 @@
 		{#if app.combineActive && app.combine}
 			<main class="flex min-w-0 flex-1 flex-col bg-canvas">
 				<CombineView combine={app.combine} />
+			</main>
+		{:else if app.createActive && app.create}
+			<main class="flex min-w-0 flex-1 flex-col bg-canvas">
+				<CreateView create={app.create} />
 			</main>
 		{:else if app.compareActive && app.compare}
 			<main class="flex min-w-0 flex-1 flex-col bg-canvas">
@@ -674,6 +692,12 @@
 		class="pointer-events-none fixed inset-2 z-40 flex items-center justify-center rounded-panel border-2 border-dashed border-accent bg-surface/80 text-lg"
 		aria-hidden="true"
 	>
-		{app.combineActive ? 'Drop PDFs to add them' : app.compareActive ? 'Drop one PDF on a side, or two to compare them' : 'Drop PDFs to open them'}
+		{app.combineActive
+			? 'Drop PDFs to add them'
+			: app.createActive
+				? 'Drop pictures and PDFs to add them'
+				: app.compareActive
+					? 'Drop one PDF on a side, or two to compare them'
+					: 'Drop PDFs to open them'}
 	</div>
 {/if}

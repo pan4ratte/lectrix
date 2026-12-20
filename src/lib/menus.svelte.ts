@@ -108,10 +108,11 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 		)
 	};
 
-	const undoName = app.combineActive ? null : tab?.state.undoName;
-	const redoName = app.combineActive ? null : tab?.state.redoName;
-	const canUndo = app.combineActive ? !!app.combine?.canUndo : !!undoName;
-	const canRedo = app.combineActive ? !!app.combine?.canRedo : !!redoName;
+	const grid = app.combineActive ? app.combine : app.createActive ? app.create : null;
+	const undoName = grid ? null : tab?.state.undoName;
+	const redoName = grid ? null : tab?.state.redoName;
+	const canUndo = grid ? grid.canUndo : !!undoName;
+	const canRedo = grid ? grid.canRedo : !!redoName;
 	// On macOS, Undo and Redo also edit a text field that has the focus, since the menu bar
 	// gets their keys there; they then name no step of the document.
 	const text = mac && editing.text;
@@ -125,13 +126,14 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					command('open', 'Open…'),
 					recent,
 					command('reopenClosedTab', 'Reopen closed tab', app.closedTabs > 0),
+					command('createPdf', 'Create PDF…'),
 					command('combineFiles', 'Combine files…'),
 					command('compareFiles', 'Compare documents…'),
 					command('unlockFile', 'Unlock…'),
 					command('protectFile', 'Protect…'),
 					command('compressFile', 'Compress…'),
 					separator,
-					command('closeTab', 'Close', hasDoc || app.combineActive || app.compareActive),
+					command('closeTab', 'Close', hasDoc || app.combineActive || app.createActive || app.compareActive),
 					command('save', 'Save', hasDoc),
 					command('saveAs', 'Save as…', hasDoc),
 					command('saveAsOptimized', 'Save as (optimized)…', hasDoc),
@@ -157,6 +159,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					command('open', 'Open…'),
 					recent,
 					command('reopenClosedTab', 'Reopen closed tab', app.closedTabs > 0),
+					command('createPdf', 'Create PDF…'),
 					command('combineFiles', 'Combine files…'),
 					command('compareFiles', 'Compare documents…'),
 					command('unlockFile', 'Unlock…'),
@@ -183,7 +186,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 					command('importFormData', 'Import form data…', reading && hasForm),
 					separator,
 					command('reload', 'Reload from disk', hasDoc && !tab?.untitled),
-					command('closeTab', 'Close', hasDoc || app.combineActive || app.compareActive),
+					command('closeTab', 'Close', hasDoc || app.combineActive || app.createActive || app.compareActive),
 					command('moveTabToNewWindow', 'Move tab to new window', !!group && hasDoc && !app.isOnlyGroup(group)),
 					separator,
 					command('settings', 'Settings…'),
@@ -255,8 +258,8 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 			panelItem('showBookmarks', 'Bookmarks', 'bookmarks', reading),
 			panelItem('showAnnotations', 'Annotations', 'annotations', reading),
 			separator,
-			command('zoomIn', 'Zoom in', hasDoc || app.combineActive),
-			command('zoomOut', 'Zoom out', hasDoc || app.combineActive),
+			command('zoomIn', 'Zoom in', hasDoc || app.combineActive || app.createActive),
+			command('zoomOut', 'Zoom out', hasDoc || app.combineActive || app.createActive),
 			command('fitWidth', 'Fit width', viewing),
 			command('fitPage', 'Fit page', viewing),
 			separator,

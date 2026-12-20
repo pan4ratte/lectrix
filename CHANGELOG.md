@@ -6,6 +6,22 @@ shows this file, and each GitHub release is written from it. How to write it (th
 the wording, translations): docs/releasing.md, "The changelog".
 -->
 
+## Unreleased
+
+Make a PDF of your photos, scans and screenshots with Create PDF.
+
+### Start screen
+
+- A **Create PDF** card makes a PDF of pictures and PDFs. Drag a file from **Recent files** onto it to start with that file.
+
+### Creating PDFs
+
+- Make a PDF of pictures and PDFs with **File > Create PDF…** or **Ctrl+N**: add JPEG, PNG, TIFF, BMP, GIF and JPEG 2000 pictures and PDFs, put their pages in order, turn or remove them, and create. The new PDF opens in a tab, ready to save.
+- Each picture becomes a page its own size, or is fitted on A4, Letter, another paper size or a size you type, with the margins you choose. Phone photos stand upright, and every page of a multi-page TIFF is added.
+- Pictures keep their quality: photos are stored as they are, and screenshots and scans without loss. Pick **Balanced** or **Compact** under **Picture quality** for a smaller file.
+- **One PDF per file** makes a separate PDF of each file you add.
+- A picture dropped on the window or on **Combine files** offers to make a PDF of it. WebP and HEIC pictures can't be read yet, and Lectrix says so.
+
 ## 1.6.0
 
 Fill in PDF forms, make your own, and fill in and sign any document with Fill & Sign; look up selected text on the web, and search without typing accents.

@@ -3,6 +3,7 @@
 pub mod annot;
 pub mod compare;
 pub mod compress;
+pub mod create;
 pub mod docinfo;
 pub mod error;
 pub mod export;

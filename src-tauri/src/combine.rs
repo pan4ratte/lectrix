@@ -33,9 +33,15 @@ fn page_delay() -> Option<Duration> {
 pub struct Job {
     /// Each source's file and password.
     pub sources: Vec<(PathBuf, Option<String>)>,
+    /// Which sources were made from pictures (Create PDF, section 6.16), by place; empty
+    /// for none.
+    pub pictures: Vec<bool>,
     pub picks: Vec<PagePick>,
     pub options: MergeOptions,
     pub target: PathBuf,
+    /// The app that made the document, for a new one (Create PDF): its `/Info` says so,
+    /// with the date (`create::stamp_new`). None for Combine, whose result is like its files.
+    pub creator: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,11 +68,14 @@ pub fn run(
 }
 
 fn run_here(job: &Job, cancel: &AtomicBool, progress: &dyn Fn(Progress)) -> Result<MergeReport> {
-    let sources = job
+    let mut sources = job
         .sources
         .iter()
         .map(|(path, password)| MergeSource::open(path, password.as_deref()))
         .collect::<Result<Vec<_>>>()?;
+    for (source, &picture) in sources.iter_mut().zip(&job.pictures) {
+        source.picture = picture;
+    }
     let mut last: Option<Instant> = None;
     let delay = page_delay();
     let (doc, report) = merge::merge(&sources, &job.picks, job.options, &mut |done, total| {
@@ -82,6 +91,10 @@ fn run_here(job: &Job, cancel: &AtomicBool, progress: &dyn Fn(Progress)) -> Resu
         }
         true
     })?;
+    let mut doc = doc;
+    if let Some(creator) = job.creator {
+        pdf_core::create::stamp_new(&mut doc, creator)?;
+    }
     progress(Progress::Writing);
     // Copied streams keep their compression; nothing is left unreferenced, so a plain full
     // save is enough (and much faster than an optimizing one on large scans).
@@ -169,9 +182,11 @@ mod tests {
             .collect();
         Job {
             sources,
+            pictures: Vec::new(),
             picks,
             options: MergeOptions::default(),
             target: dir.join("combined.pdf"),
+            creator: None,
         }
     }
 

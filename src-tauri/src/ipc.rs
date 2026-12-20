@@ -1216,6 +1216,9 @@ pub struct MergeRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MergeStage {
+    /// Creating a PDF (section 6.16): the pictures' images stored at the quality asked
+    /// for, a file at a time (`done` of `total` files).
+    Preparing,
     Copying,
     Writing,
 }
@@ -1262,6 +1265,181 @@ pub struct MergePlan {
     pub unsaved: Vec<UnsavedSource>,
     /// Sources whose files were moved or deleted since they were added.
     pub missing: Vec<String>,
+}
+
+/// What size a picture's page is (Create PDF, section 6.16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CreatePageSize {
+    /// The picture at its resolution.
+    Picture,
+    /// Fitted on paper, within margins.
+    Paper,
+}
+
+/// The paper pictures are fitted on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CreatePaper {
+    A3,
+    A4,
+    A5,
+    Letter,
+    Legal,
+    /// The size in `CreateSettings::custom_width` and `custom_height`.
+    Custom,
+}
+
+impl CreatePaper {
+    /// The standard paper, none for a custom size.
+    fn standard(self) -> Option<pdf_core::create::Paper> {
+        use pdf_core::create::Paper;
+        match self {
+            CreatePaper::A3 => Some(Paper::A3),
+            CreatePaper::A4 => Some(Paper::A4),
+            CreatePaper::A5 => Some(Paper::A5),
+            CreatePaper::Letter => Some(Paper::Letter),
+            CreatePaper::Legal => Some(Paper::Legal),
+            CreatePaper::Custom => None,
+        }
+    }
+}
+
+/// How pictures' images are stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CreateQuality {
+    Original,
+    Balanced,
+    Compact,
+}
+
+impl From<CreateQuality> for pdf_core::create::Quality {
+    fn from(q: CreateQuality) -> Self {
+        use pdf_core::create::Quality;
+        match q {
+            CreateQuality::Original => Quality::Original,
+            CreateQuality::Balanced => Quality::Balanced,
+            CreateQuality::Compact => Quality::Compact,
+        }
+    }
+}
+
+/// The Create view's options (section 6.16), as they are remembered for the next time and
+/// used for pictures added.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct CreateSettings {
+    pub page_size: CreatePageSize,
+    pub paper: CreatePaper,
+    /// The custom paper's size, in points (either way round: the page is turned to suit
+    /// each picture).
+    pub custom_width: f32,
+    pub custom_height: f32,
+    /// The margin round a picture on paper, in points.
+    pub margin: f32,
+    pub quality: CreateQuality,
+    /// A PDF for each file, rather than one for them all.
+    pub per_file: bool,
+}
+
+impl Default for CreateSettings {
+    fn default() -> Self {
+        CreateSettings {
+            page_size: CreatePageSize::Picture,
+            paper: CreatePaper::A4,
+            custom_width: 595.28,
+            custom_height: 841.89,
+            margin: 0.0,
+            quality: CreateQuality::Original,
+            per_file: false,
+        }
+    }
+}
+
+impl CreateSettings {
+    /// What size the pictures' pages are.
+    pub fn page_size(&self) -> pdf_core::create::PageSize {
+        match self.page_size {
+            CreatePageSize::Picture => pdf_core::create::PageSize::Picture,
+            CreatePageSize::Paper => {
+                let margin = self.margin.clamp(0.0, 288.0);
+                match self.paper.standard() {
+                    Some(paper) => paper.page_size(margin),
+                    None => pdf_core::create::PageSize::custom(
+                        self.custom_width,
+                        self.custom_height,
+                        margin,
+                    ),
+                }
+            }
+        }
+    }
+}
+
+/// A file added to the Create view: opened as a source, and whether it is a picture made
+/// into a PDF (its pages are made again when the pictures' options change).
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateSource {
+    pub result: OpenResult,
+    pub picture: bool,
+}
+
+/// "Create": the sources (ids of documents opened with `open_create_sources`), the pages
+/// of the result in order, and the options.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateRequest {
+    pub sources: Vec<u32>,
+    pub pages: Vec<MergePage>,
+    pub bookmarks: BookmarkMode,
+    pub labels: LabelMode,
+    pub quality: CreateQuality,
+    pub per_file: bool,
+}
+
+/// The new documents, opened in tabs and not saved yet: one, or one for each file.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CreateOutcome {
+    pub opened: Vec<OpenResult>,
+    /// Their names, as their tabs show them.
+    pub names: Vec<String>,
+    /// What combining did, summed over the documents.
+    pub report: MergeReport,
+}
+
+/// Pictures dropped where they can't go (a document's tabs, the Combine view): Rust keeps
+/// their paths under `token` for `open_create_dropped`, should the user make a PDF of them.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PicturesDropped {
+    pub token: u32,
+    pub names: Vec<String>,
+}
+
+/// Where files dropped on a window go (`set_drop_target`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DropTarget {
+    /// Opened in tabs.
+    Tabs,
+    /// Opened as sources of a grid of pages (the Combine view, a document being
+    /// organized, the Compare view): reported as `merge-sources-added`.
+    Sources,
+    /// Added to the Create view, pictures made into PDFs: reported as
+    /// `create-sources-added`.
+    Create,
 }
 
 /// How a page's label is numbered (AGENTS.md section 6.3).
@@ -2140,6 +2318,8 @@ pub struct PaneLayout {
     pub recent_files_grid: bool,
     /// The width of the Combine view's pane (its files and options), CSS pixels.
     pub combine_width: u32,
+    /// The width of the Create view's pane (its files and options), CSS pixels.
+    pub create_width: u32,
     /// The width of the Compare view's panel (its options and differences), CSS pixels.
     pub compare_width: u32,
     /// The width of Prepare form's Fields pane (the fields and their properties), CSS pixels.
@@ -2162,6 +2342,7 @@ impl Default for PaneLayout {
             thumbnails_grid: false,
             recent_files_grid: false,
             combine_width: 224,
+            create_width: 264,
             compare_width: 320,
             form_fields_width: 300,
         }

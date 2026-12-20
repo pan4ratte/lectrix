@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-execute-create"
+description = "Enables the execute_create command without any pre-configured scope."
+commands.allow = ["execute_create"]
+
+[[permission]]
+identifier = "deny-execute-create"
+description = "Denies the execute_create command without any pre-configured scope."
+commands.deny = ["execute_create"]

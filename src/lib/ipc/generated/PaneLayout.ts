@@ -35,6 +35,10 @@ recentFilesGrid: boolean,
  */
 combineWidth: number, 
 /**
+ * The width of the Create view's pane (its files and options), CSS pixels.
+ */
+createWidth: number, 
+/**
  * The width of the Compare view's panel (its options and differences), CSS pixels.
  */
 compareWidth: number, 

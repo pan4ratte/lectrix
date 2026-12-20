@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-create-sources"
+description = "Enables the open_create_sources command without any pre-configured scope."
+commands.allow = ["open_create_sources"]
+
+[[permission]]
+identifier = "deny-open-create-sources"
+description = "Denies the open_create_sources command without any pre-configured scope."
+commands.deny = ["open_create_sources"]

@@ -328,6 +328,7 @@ fn combine_file(file: &Path, out: &Path) -> Result<Vec<String>, String> {
         })
         .unwrap(),
         name: "Sample".into(),
+        picture: false,
     };
     let started = std::time::Instant::now();
     let (merged, report) = merge::merge_all(&[sample, source], MergeOptions::default())

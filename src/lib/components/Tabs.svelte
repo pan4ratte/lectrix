@@ -14,7 +14,7 @@
 	// away as it closes. A row too long for the bar scrolls sideways, with no scrollbar: an end
 	// with tabs hidden past it fades out, the wheel scrolls it, the row glides to the tab shown,
 	// and a tab dragged against an end scrolls it.
-	import { FileText, GitCompareArrows, Layers, Lock, X } from '@lucide/svelte';
+	import { FileText, GitCompareArrows, ImagePlus, Layers, Lock, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
 	import { onDestroy, tick } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -280,10 +280,18 @@
 		return () => row.removeEventListener('wheel', onWheel);
 	});
 
-	/** The tab shown: a document's (its key), the Combine view's or the Compare view's; none
+	/** The tab shown: a document's (its key), the Combine, Create or Compare view's; none
 	 * under the start screen. */
 	const shownKey = $derived(
-		app.startShown ? null : app.combineActive ? 'combine' : app.compareActive ? 'compare' : app.activeKey
+		app.startShown
+			? null
+			: app.combineActive
+				? 'combine'
+				: app.createActive
+					? 'create'
+					: app.compareActive
+						? 'compare'
+						: app.activeKey
 	);
 
 	/** The row gliding to the tab shown: its animation frame, 0 when still. */
@@ -365,6 +373,16 @@
 		}
 	}
 
+	function onCreateKeyDown(event: KeyboardEvent) {
+		if (event.key === 'Delete') {
+			event.preventDefault();
+			void app.closeCreate();
+		} else if (isPick(event)) {
+			event.preventDefault();
+			app.openCreate();
+		}
+	}
+
 	function onCombineKeyDown(event: KeyboardEvent) {
 		if (event.key === 'Delete') {
 			event.preventDefault();
@@ -415,9 +433,9 @@
 
 	// ----- context menu -----
 
-	/** The tab that was right-clicked: a document's (its key), or the Combine view's or the
+	/** The tab that was right-clicked: a document's (its key), or the Combine, Create or
 	 * Compare view's. */
-	let contextKey = $state<number | 'combine' | 'compare'>('combine');
+	let contextKey = $state<number | 'combine' | 'create' | 'compare'>('combine');
 	const contextGroup = $derived(typeof contextKey === 'number' ? groupOf(contextKey) : null);
 	const contextIndex = $derived(contextGroup ? app.groups.indexOf(contextGroup) : -1);
 	/** The tab shown, which the right-clicked one can go beside. */
@@ -425,7 +443,7 @@
 	/** Lectrix's other windows, asked for as the menu opens. */
 	let otherWindows = $state<WindowEntry[]>([]);
 
-	function onContextMenu(key: number | 'combine' | 'compare') {
+	function onContextMenu(key: number | 'combine' | 'create' | 'compare') {
 		contextKey = key;
 		otherWindows = [];
 		if (typeof key !== 'number') return;
@@ -590,9 +608,48 @@
 						</button>
 					</div>
 				{/if}
+				{#if app.create}
+					{@const active = app.createActive}
+					{@const reachable = active || (app.startShown && app.groups.length === 0 && !app.combine)}
+					<div
+						in:tabIn
+						out:tabOut
+						data-create-tab
+						{@attach watchSize}
+						class="doc-tab group relative flex h-8 max-w-56 min-w-28 shrink items-center gap-2 pr-[4px] pl-3"
+						role="tab"
+						tabindex={reachable ? 0 : -1}
+						aria-selected={active}
+						data-tip="Create PDF"
+						onpointerdown={(e) => {
+							if (e.button === 1) {
+								e.preventDefault();
+								void app.closeCreate();
+							} else if (e.button === 0 && !(e.target as HTMLElement).closest('[data-close]')) {
+								app.openCreate();
+							}
+						}}
+						onkeydown={onCreateKeyDown}
+						oncontextmenu={() => onContextMenu('create')}
+					>
+						<ImagePlus size={14} aria-hidden="true" class="shrink-0" />
+						<span class="truncate" class:text-fg-muted={!active}>Create PDF</span>
+						<button
+							type="button"
+							data-close
+							class="icon-button tab-close ml-auto shrink-0"
+							aria-label="Close Create PDF"
+							data-tip={app.hint('Close', 'closeTab')}
+							tabindex={reachable ? 0 : -1}
+							onclick={() => void app.closeCreate()}
+						>
+							<X size={14} aria-hidden="true" />
+						</button>
+					</div>
+				{/if}
 				{#if app.compare}
 					{@const active = app.compareActive}
-					{@const reachable = active || (app.startShown && app.groups.length === 0 && !app.combine)}
+					{@const reachable = active || (app.startShown && app.groups.length === 0 && !app.combine && !app.create)}
 					<div
 						in:tabIn
 						out:tabOut
@@ -636,6 +693,10 @@
 		<ContextMenu.Content class="menu-content">
 			{#if contextKey === 'combine'}
 				<ContextMenu.Item class="menu-item" onSelect={() => void app.closeCombine()}>
+					Close<span class="menu-shortcut">{app.shortcut('closeTab')}</span>
+				</ContextMenu.Item>
+			{:else if contextKey === 'create'}
+				<ContextMenu.Item class="menu-item" onSelect={() => void app.closeCreate()}>
 					Close<span class="menu-shortcut">{app.shortcut('closeTab')}</span>
 				</ContextMenu.Item>
 			{:else if contextKey === 'compare'}

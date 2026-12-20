@@ -15,6 +15,7 @@ use mupdf::text_page::TextPageFlags;
 
 use pdf_core::annot::quads::Quad;
 use pdf_core::annot::{self, AnnotationEdit, Body, MarkupKind, MarkupSpec, NewAnnotation, Rgb};
+use pdf_core::create;
 use pdf_core::docinfo::{self, PdfA};
 use pdf_core::forms::script::{AlertAnswer, RefusedAction, ScriptAlert, ScriptHost};
 use pdf_core::geometry::{Point, Rect};
@@ -309,6 +310,28 @@ enum Command {
         /// `@DEGREES` rotation, e.g. `2:1-3,1:5@90,2:4`.
         #[arg(long)]
         pages: Option<String>,
+    },
+    /// Make a PDF from pictures and PDFs, as Create PDF does (section 6.16): each picture
+    /// made into pages, then everything combined in the order given.
+    Create {
+        out: PathBuf,
+        #[arg(required = true, num_args = 1..)]
+        inputs: Vec<PathBuf>,
+        /// Fit each picture on this paper (default: the picture at its own size).
+        #[arg(long, value_enum, conflicts_with = "paper_size")]
+        paper: Option<PaperArg>,
+        /// Fit each picture on paper of this size, in points: `WIDTHxHEIGHT`.
+        #[arg(long, value_parser = parse_paper_size)]
+        paper_size: Option<(f32, f32)>,
+        /// The margin round a picture on paper, in points.
+        #[arg(long, default_value_t = 0.0)]
+        margin: f32,
+        #[arg(long, value_enum, default_value_t = QualityArg::Original)]
+        quality: QualityArg,
+        #[arg(long, value_enum, default_value_t = BookmarksArg::Nest)]
+        bookmarks: BookmarksArg,
+        #[arg(long, value_enum, default_value_t = LabelsArg::Keep)]
+        labels: LabelsArg,
     },
     /// Insert pages from another file, as the app does (one journal step through a
     /// session, then an incremental save).
@@ -911,6 +934,49 @@ enum LabelsArg {
     Keep,
     Continuous,
     None,
+}
+
+/// `WIDTHxHEIGHT` in points, as `--paper-size` takes it.
+fn parse_paper_size(s: &str) -> std::result::Result<(f32, f32), String> {
+    let (w, h) = s
+        .split_once(['x', 'X'])
+        .ok_or_else(|| format!("{s:?} is not WIDTHxHEIGHT"))?;
+    let n = |v: &str| {
+        v.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .ok_or_else(|| format!("{v:?} is not a size in points"))
+    };
+    Ok((n(w)?, n(h)?))
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PaperArg {
+    A3,
+    A4,
+    A5,
+    Letter,
+    Legal,
+}
+
+impl From<PaperArg> for create::Paper {
+    fn from(p: PaperArg) -> Self {
+        match p {
+            PaperArg::A3 => create::Paper::A3,
+            PaperArg::A4 => create::Paper::A4,
+            PaperArg::A5 => create::Paper::A5,
+            PaperArg::Letter => create::Paper::Letter,
+            PaperArg::Legal => create::Paper::Legal,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum QualityArg {
+    Original,
+    Balanced,
+    Compact,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -1815,6 +1881,88 @@ fn run(command: Command) -> Result<()> {
             println!("wrote {} ({} pages)", out.display(), merged.page_count()?);
             print_report(&report);
         }
+        Command::Create {
+            out,
+            inputs,
+            paper,
+            paper_size,
+            margin,
+            quality,
+            bookmarks,
+            labels,
+        } => {
+            if inputs.iter().any(|i| same_file(i, &out)) {
+                return Err(Error::InvalidArgument(
+                    "write to a new file; pdf-cli never modifies its input".into(),
+                ));
+            }
+            let size = match (paper, paper_size) {
+                (Some(p), _) => create::Paper::from(p).page_size(margin),
+                (None, Some((w, h))) => create::PageSize::custom(w, h, margin),
+                (None, None) => create::PageSize::Picture,
+            };
+            let quality = match quality {
+                QualityArg::Original => create::Quality::Original,
+                QualityArg::Balanced => create::Quality::Balanced,
+                QualityArg::Compact => create::Quality::Compact,
+            };
+            let work = std::env::temp_dir().join(format!("pdf-cli-create-{}", std::process::id()));
+            std::fs::create_dir_all(&work)?;
+            let result = (|| -> Result<()> {
+                let mut sources = Vec::new();
+                for (i, input) in inputs.iter().enumerate() {
+                    match create::source_kind(input)? {
+                        create::SourceKind::Pdf => sources.push(MergeSource::open(input, None)?),
+                        create::SourceKind::Picture { .. } => {
+                            let converted = work.join(format!("{i}.pdf"));
+                            create::write_picture_pdf(input, size, &converted)?;
+                            let reduced = work.join(format!("{i}-q.pdf"));
+                            let path = if create::apply_quality(
+                                &converted,
+                                quality,
+                                &reduced,
+                                &mut || true,
+                            )? {
+                                reduced
+                            } else {
+                                converted
+                            };
+                            let mut source = MergeSource::open(&path, None)?;
+                            source.picture = true;
+                            sources.push(source);
+                        }
+                        create::SourceKind::UnreadablePicture(kind) => {
+                            return Err(Error::InvalidArgument(format!(
+                                "{}: {kind} pictures can't be read",
+                                input.display()
+                            )));
+                        }
+                        create::SourceKind::Other => {
+                            return Err(Error::InvalidArgument(format!(
+                                "{}: not a PDF or a picture",
+                                input.display()
+                            )));
+                        }
+                    }
+                }
+                let options = MergeOptions {
+                    bookmarks: bookmarks.into(),
+                    labels: match labels {
+                        LabelsArg::Keep => LabelMode::KeepSources,
+                        LabelsArg::Continuous => LabelMode::Continuous,
+                        LabelsArg::None => LabelMode::None,
+                    },
+                };
+                let (mut made, report) = merge::merge_all(&sources, options)?;
+                create::stamp_new(&mut made, "Lectrix")?;
+                save::save_atomic(&made, SaveKind::Full, None, &out)?;
+                println!("wrote {} ({} pages)", out.display(), made.page_count()?);
+                print_report(&report);
+                Ok(())
+            })();
+            let _ = std::fs::remove_dir_all(&work);
+            result?;
+        }
         Command::Insert {
             input,
             out,
@@ -2204,18 +2352,27 @@ fn info(path: &Path) -> Result<()> {
         );
     }
     let mut rotated = Vec::new();
+    let mut sizes = Vec::new();
     for p in 0..count {
         let obj = doc.find_page(i32::try_from(p).unwrap_or(i32::MAX))?;
-        let rotation =
-            pdf_core::geometry::PageGeometry::new(&pdf_core::geometry::read_page_boxes(&obj)?)
-                .rotation;
-        if rotation != 0 {
-            rotated.push(format!("{}:{rotation}", p + 1));
+        let geometry =
+            pdf_core::geometry::PageGeometry::new(&pdf_core::geometry::read_page_boxes(&obj)?);
+        if geometry.rotation != 0 {
+            rotated.push(format!("{}:{}", p + 1, geometry.rotation));
+        }
+        if p < 12 {
+            // As shown, in points, to two places without trailing zeros.
+            let pt = |v: f64| {
+                let s = format!("{v:.2}");
+                s.trim_end_matches('0').trim_end_matches('.').to_owned()
+            };
+            sizes.push(format!("{}x{}", pt(geometry.width), pt(geometry.height)));
         }
     }
     if !rotated.is_empty() {
         println!("rotated pages (page:degrees): {}", rotated.join(" "));
     }
+    println!("first page sizes (pt): {}", sizes.join(" "));
     let rules = labels::read_rules(&doc)?;
     if rules.is_empty() {
         println!("labels: none");

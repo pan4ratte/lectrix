@@ -64,6 +64,9 @@ struct OpenDoc {
     /// Not saved under a name yet: `path` is a working copy in Lectrix's folder for such
     /// documents.
     unsaved: Option<Unsaved>,
+    /// A source made from a picture (Create PDF, section 6.16): `path` is a working copy,
+    /// made from the picture at this path.
+    converted: Option<PathBuf>,
 }
 
 /// What is kept for a document that has no file of its own yet.
@@ -244,6 +247,7 @@ impl Documents {
                     password: None,
                     source: false,
                     unsaved: Some(Unsaved { folder }),
+                    converted: None,
                 };
                 match self.docs.lock() {
                     Ok(mut docs) => {
@@ -479,6 +483,7 @@ impl Documents {
                     password: password.map(str::to_owned),
                     source,
                     unsaved: None,
+                    converted: None,
                 };
                 match self.docs.lock() {
                     Ok(mut docs) => {
@@ -600,6 +605,7 @@ impl Documents {
                     password: password.map(str::to_owned),
                     source: false,
                     unsaved: unsaved.then_some(Unsaved { folder: None }),
+                    converted: None,
                 };
                 match self.docs.lock() {
                     Ok(mut docs) => {
@@ -737,10 +743,49 @@ impl Documents {
         let doc = self.docs.lock().ok()?.remove(&id)?;
         doc.session.close();
         self.recovery.discard(id);
-        if doc.unsaved.is_some() {
+        if doc.unsaved.is_some() || doc.converted.is_some() {
             self.remove_working_copy(&doc.path);
         }
         Some(doc.session)
+    }
+
+    /// Opens the PDF at `work` (a working copy, from [`Documents::new_working_copy`]) made
+    /// from the picture at `picture` as a source for the Create view (section 6.16). It
+    /// shows the picture's name and path, and its working copy goes when it is closed (or
+    /// at once, if it fails to open).
+    pub fn open_converted(
+        &self,
+        work: &Path,
+        picture: &Path,
+        platform: &dyn Platform,
+        store: &Mutex<Store>,
+    ) -> OpenResult {
+        let mut result = self.open_as(work, None, true, platform, store);
+        match &mut result {
+            OpenResult::Opened { document } => {
+                if let Ok(mut docs) = self.docs.lock()
+                    && let Some(doc) = docs.get_mut(&document.id)
+                {
+                    doc.converted = Some(picture.to_path_buf());
+                }
+                document.name = file_name(picture);
+                document.path = picture.display().to_string();
+            }
+            OpenResult::Failed { name, .. } => {
+                *name = file_name(picture);
+                self.remove_working_copy(work);
+            }
+            _ => self.remove_working_copy(work),
+        }
+        result
+    }
+
+    /// The picture a source was made from (Create PDF), if it was made from one.
+    pub fn converted_from(&self, id: u32) -> Result<Option<PathBuf>, AppError> {
+        lock(&self.docs)?
+            .get(&id)
+            .map(|d| d.converted.clone())
+            .ok_or_else(AppError::document_closed)
     }
 
     /// Saves document `id` in place or (with `target`) to a new file. A document not saved

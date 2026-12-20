@@ -403,10 +403,12 @@ fn merge_keeps_pages_outlines_and_labels() {
             MergeSource {
                 doc: open(&a),
                 name: "Alpha".into(),
+                picture: false,
             },
             MergeSource {
                 doc: doc_b,
                 name: "Beta".into(),
+                picture: false,
             },
         ],
         MergeOptions::default(),

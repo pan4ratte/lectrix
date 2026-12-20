@@ -10,10 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::ipc::{
-    AnnotationSort, Appearance, CompareSettings, CompressSettings, DateFormat, ExportPreferences,
-    ImagesPreferences, PageAdjustments, PaneLayout, PrintPreferences, QuickTool, ScrollMode,
-    StartLayout, ToolbarDock, ToolbarPosition, ToolbarStyle, ToolbarVisibility, ViewState,
-    WebLookup,
+    AnnotationSort, Appearance, CompareSettings, CompressSettings, CreateSettings, DateFormat,
+    ExportPreferences, ImagesPreferences, PageAdjustments, PaneLayout, PrintPreferences, QuickTool,
+    ScrollMode, StartLayout, ToolbarDock, ToolbarPosition, ToolbarStyle, ToolbarVisibility,
+    ViewState, WebLookup,
 };
 use crate::placement::WindowPlacement;
 
@@ -68,6 +68,10 @@ struct Data {
     /// are.
     #[serde(default, deserialize_with = "or_none")]
     compare: Option<CompareSettings>,
+    /// The Create view's options used last (section 6.16), read as the Compress settings
+    /// are.
+    #[serde(default, deserialize_with = "or_none")]
+    create: Option<CreateSettings>,
     /// The Print dialog's choices used last (section 6.12), read as the Compress settings
     /// are.
     #[serde(default, deserialize_with = "or_none")]
@@ -524,6 +528,17 @@ impl Store {
     pub fn set_compare_settings(&mut self, settings: CompareSettings) {
         if self.data.compare != Some(settings) {
             self.data.compare = Some(settings);
+            self.persist();
+        }
+    }
+
+    pub fn create_settings(&self) -> Option<CreateSettings> {
+        self.data.create
+    }
+
+    pub fn set_create_settings(&mut self, settings: CreateSettings) {
+        if self.data.create != Some(settings) {
+            self.data.create = Some(settings);
             self.persist();
         }
     }
@@ -1095,6 +1110,7 @@ mod tests {
             thumbnails_grid: true,
             recent_files_grid: true,
             combine_width: 300,
+            create_width: 310,
             compare_width: 360,
             form_fields_width: 340,
         };
@@ -1116,6 +1132,7 @@ mod tests {
         assert!(!partial.thumbnails_fit);
         assert!(!partial.thumbnails_grid);
         assert_eq!(partial.combine_width, 224);
+        assert_eq!(partial.create_width, 264);
         assert_eq!(partial.compare_width, 320);
         // From before panels could move: the sidebar and annotation pane's names.
         fs::write(

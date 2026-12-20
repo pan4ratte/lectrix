@@ -55,10 +55,12 @@ import {
 	type UpdateInfo,
 	type SaveResult,
 	type Settings,
+	type PicturesDropped,
 	type StartupInfo
 } from '#lib/ipc/index.ts';
 import {
 	COMBINE_LIMITS,
+	CREATE_LIMITS,
 	COMPARE_LIMITS,
 	DEFAULT_ARRANGEMENT,
 	FIELDS_LIMITS,
@@ -74,6 +76,7 @@ import {
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { CompareState } from '#lib/features/compare/compare.svelte.ts';
 import { CombineState } from '#lib/features/merge/combine.svelte.ts';
+import { CreateState } from '#lib/features/create/create.svelte.ts';
 import { reportDetail, signedWarning } from '#lib/features/merge/pages.ts';
 import { clampThumbWidth, DEFAULT_THUMB_WIDTH } from '#lib/features/viewer/thumbs.ts';
 import { pdfaName } from '#lib/format.ts';
@@ -108,9 +111,10 @@ export interface PasswordRequest {
 	token: number;
 	name: string;
 	retry: boolean;
-	/** What the file is opened for: a tab, the Combine view, inserting its pages, removing
-	 * its password (Unlock), changing its protection (Protect) or compressing it. */
-	purpose: 'open' | 'combine' | 'compare' | 'insert' | 'unlock' | 'protect' | 'compress';
+	/** What the file is opened for: a tab, the Combine or Create view, inserting its
+	 * pages, removing its password (Unlock), changing its protection (Protect) or
+	 * compressing it. */
+	purpose: 'open' | 'combine' | 'create' | 'compare' | 'insert' | 'unlock' | 'protect' | 'compress';
 	/** Takes the password (null for Cancel) in place of opening the file: Unlock's,
 	 * Protect's and Compress's. */
 	answer?: (password: string | null) => Promise<void>;
@@ -245,6 +249,8 @@ class AppStore {
 	recentFilesGrid = $state(false);
 	/** The width of the Combine view's pane (its files and options). */
 	combineWidth = $state(COMBINE_LIMITS.initial);
+	/** The width of the Create view's pane (its files and options). */
+	createWidth = $state(CREATE_LIMITS.initial);
 	compareWidth = $state(COMPARE_LIMITS.initial);
 	/** The width of Prepare form's Fields pane (section 6.15). */
 	formFieldsWidth = $state(FIELDS_LIMITS.initial);
@@ -358,6 +364,10 @@ class AppStore {
 	combine = $state<CombineState | null>(null);
 	/** The Combine view is the tab on screen. */
 	combineActive = $state(false);
+	/** The Create view (section 6.16), while it is open (shown as a tab of its own). */
+	create = $state<CreateState | null>(null);
+	/** The Create view is the tab on screen. */
+	createActive = $state(false);
 	/** The Compare view, while it is open (shown as a tab of its own, section 6.13). */
 	compare = $state<CompareState | null>(null);
 	/** The Compare view is the tab on screen. */
@@ -380,7 +390,7 @@ class AppStore {
 	startShown = $state(false);
 	/** The view the start screen was shown over (the Combine or the Compare view), which
 	 * going back returns to. */
-	private startOver: 'combine' | 'compare' | null = null;
+	private startOver: 'combine' | 'create' | 'compare' | null = null;
 	private exiting = false;
 	/** Tabs on their way to another window. */
 	private moving = new Set<number>();
@@ -388,7 +398,9 @@ class AppStore {
 	/** The document on screen (the pane in focus, in a joined tab); null while the Combine
 	 * view or the start screen is. */
 	get active(): DocTab | null {
-		return this.combineActive || this.compareActive || this.startShown ? null : (this.activeGroup?.focused ?? null);
+		return this.combineActive || this.createActive || this.compareActive || this.startShown
+			? null
+			: (this.activeGroup?.focused ?? null);
 	}
 
 	/** One view of each document in the window. */
@@ -453,6 +465,7 @@ class AppStore {
 		this.thumbnailsGrid = panes.thumbnailsGrid;
 		this.recentFilesGrid = panes.recentFilesGrid;
 		this.combineWidth = clampWidth(panes.combineWidth, COMBINE_LIMITS);
+		this.createWidth = clampWidth(panes.createWidth, CREATE_LIMITS);
 		this.compareWidth = clampWidth(panes.compareWidth, COMPARE_LIMITS);
 		this.formFieldsWidth = clampWidth(panes.formFieldsWidth, FIELDS_LIMITS);
 		this.panesRestored = true;
@@ -473,6 +486,7 @@ class AppStore {
 			thumbnailsGrid: this.thumbnailsGrid,
 			recentFilesGrid: this.recentFilesGrid,
 			combineWidth: this.combineWidth,
+			createWidth: this.createWidth,
 			compareWidth: this.compareWidth,
 			formFieldsWidth: this.formFieldsWidth
 		};
@@ -758,9 +772,10 @@ class AppStore {
 		}
 		try {
 			const result = await unlockDocument(token, password);
-			if (prompt?.purpose === 'combine') {
-				if (this.combine) this.combine.addOpened([result]);
-				// The Combine view closed while the password was asked for.
+			if (prompt?.purpose === 'combine' || prompt?.purpose === 'create') {
+				const view = prompt.purpose === 'combine' ? this.combine : this.create;
+				if (view) view.addOpened([result]);
+				// The view closed while the password was asked for.
 				else if (result.kind === 'opened') void closeDocument(result.document.id).catch(() => {});
 			}
 			else if (prompt?.purpose === 'insert') this.insertPasswordDone(token, result);
@@ -788,6 +803,7 @@ class AppStore {
 		if (!this.groups.includes(group)) return;
 		this.startShown = false;
 		if (this.combineActive) this.leaveCombine();
+		if (this.createActive) this.leaveCreate();
 		if (this.compareActive) this.leaveCompare();
 		if (this.activeKey === group.key && (!view || group.focused === view)) return;
 		const previous = this.active;
@@ -818,7 +834,9 @@ class AppStore {
 	focusView(view: DocTab) {
 		const group = this.groupOf(view);
 		if (!group) return;
-		if (group !== this.activeGroup || this.startShown || this.combineActive || this.compareActive) this.show(group, view);
+		if (group !== this.activeGroup || this.startShown || this.combineActive || this.createActive || this.compareActive) {
+			this.show(group, view);
+		}
 		else group.focusOn(view);
 	}
 
@@ -955,6 +973,7 @@ class AppStore {
 		}
 		this.startShown = false;
 		this.compareActive = false;
+		this.createActive = false;
 		this.combineActive = true;
 	}
 
@@ -966,6 +985,110 @@ class AppStore {
 
 	private leaveCombine() {
 		this.combineActive = false;
+	}
+
+	// ----- creating PDFs (section 6.16) -----
+
+	/** Opens (or shows) the Create view. */
+	openCreate() {
+		const current = this.active;
+		if (current) this.rememberView(current);
+		if (!this.create) {
+			this.create = new CreateState({
+				notify: (toast, timeoutMs) => this.notify(toast, timeoutMs),
+				showError: (error) => this.showError(error),
+				ask: (request) => this.ask(request),
+				askPassword: (token, name, retry) => this.askPassword(token, name, retry, 'create'),
+				saveTab: async (id) => {
+					const tab = this.tabs.find((t) => t.id === id);
+					if (tab) return (await this.save(tab)) !== null;
+					try {
+						await saveCommand(id);
+						return true;
+					} catch (e) {
+						const error = toAppError(e);
+						if (error.code === 'documentClosed') return true;
+						this.showError(error);
+						return false;
+					}
+				},
+				opened: (result) => this.handleOpenResults([result]),
+				openedAll: (results) => this.handleOpenResults(results),
+				smoothZoom: () => this.settings?.smoothZoom !== false
+			});
+		}
+		this.startShown = false;
+		this.combineActive = false;
+		this.compareActive = false;
+		this.createActive = true;
+	}
+
+	/** Adds the recent file at `index` to the Create view, shown for it. */
+	async createRecent(index: number) {
+		this.openCreate();
+		await this.create?.addFiles(index);
+	}
+
+	/** Adds pictures dropped where they couldn't go (kept in Rust under `token`) to the
+	 * Create view, shown for them. */
+	async createFromDropped(token: number) {
+		this.openCreate();
+		await this.create?.addDropped(token);
+	}
+
+	private leaveCreate() {
+		this.createActive = false;
+	}
+
+	/** Pictures were dropped where only PDFs go (kept in Rust under the event's token): a
+	 * note that offers to make a PDF of them, which `create` does (the Debug menu's
+	 * rehearsal only opens the view). */
+	picturesDropped(event: PicturesDropped, create: () => void = () => void this.createFromDropped(event.token)) {
+		const [first] = event.names;
+		if (first === undefined) return;
+		this.notify({
+			kind: 'info',
+			message: event.names.length === 1 ? `${first} is a picture, not a PDF.` : `${event.names.length} files are pictures, not PDFs.`,
+			suggestion: 'Create PDF makes a PDF of pictures.',
+			action: { label: 'Create PDF', run: create }
+		});
+	}
+
+	/** Closes the Create view, after asking if pages were arranged and nothing was made. */
+	async closeCreate() {
+		const create = this.create;
+		if (!create) return;
+		if (create.running) {
+			this.notify({ kind: 'info', message: 'Lectrix is making a PDF.', suggestion: 'Stop it first, or wait for it to finish.' });
+			return;
+		}
+		if (create.pages.length > 0 && !create.combinedAs) {
+			const choice = await this.ask({
+				title: 'Close Create PDF?',
+				message: 'The pages you arranged will be lost.',
+				detail: 'The files themselves are not changed.',
+				buttons: [
+					{ id: 'close', label: 'Close', primary: true },
+					{ id: 'cancel', label: 'Cancel' }
+				],
+				cancel: 'cancel'
+			});
+			if (choice !== 'close') return;
+		}
+		this.leaveCreate();
+		this.create = null;
+		this.endStartIfAlone();
+		this.showViewLeft();
+		await create.dispose();
+	}
+
+	/** With the last document closed, a view still open shows (the Combine, Create or
+	 * Compare view), unless the start screen does. */
+	private showViewLeft() {
+		if (this.tabs.length > 0 || this.startShown || this.combineActive || this.createActive || this.compareActive) return;
+		if (this.combine) this.openCombine();
+		else if (this.create) this.openCreate();
+		else if (this.compare) this.openCompare();
 	}
 
 	// ----- comparing documents (section 6.13) -----
@@ -994,6 +1117,7 @@ class AppStore {
 		}
 		this.startShown = false;
 		this.combineActive = false;
+		this.createActive = false;
 		this.compareActive = true;
 		if (fresh && current && !current.untitled) void this.compare.openTab(0, current.id);
 	}
@@ -1016,22 +1140,24 @@ class AppStore {
 		this.leaveCompare();
 		this.compare = null;
 		this.endStartIfAlone();
-		if (this.tabs.length === 0 && this.combine && !this.startShown) this.openCombine();
+		this.showViewLeft();
 		await compare.dispose();
 	}
 
 	/** The grid of pages on screen, if one is: the Combine view's, or that of a document
 	 * whose pages are being organized; or the Compare view. Files dropped on the window go
 	 * there. */
-	get dropGrid(): 'combine' | 'compare' | 'organize' | null {
+	get dropGrid(): 'combine' | 'create' | 'compare' | 'organize' | null {
 		if (this.combineActive) return 'combine';
+		if (this.createActive) return 'create';
 		if (this.compareActive) return 'compare';
 		return !this.startShown && this.active?.organize ? 'organize' : null;
 	}
 
 	/** Tells Rust where dropped files go: opened as sources for a grid of pages, or as tabs. */
 	syncDropTarget() {
-		void setDropTarget(this.dropGrid !== null).catch(() => {});
+		const grid = this.dropGrid;
+		void setDropTarget(grid === 'create' ? 'create' : grid === null ? 'tabs' : 'sources').catch(() => {});
 	}
 
 	/** Closes the Combine view, after asking if pages were arranged and not combined. */
@@ -1058,6 +1184,7 @@ class AppStore {
 		this.leaveCombine();
 		this.combine = null;
 		this.endStartIfAlone();
+		this.showViewLeft();
 		await combine.dispose();
 	}
 
@@ -1071,23 +1198,25 @@ class AppStore {
 	toggleStart() {
 		if (this.startShown) {
 			this.startShown = false;
-			// (Or to the Combine view when the documents were closed meanwhile.)
+			// (Or to a view when the documents were closed meanwhile.)
 			if ((this.startOver === 'combine' || this.tabs.length === 0) && this.combine) this.openCombine();
+			else if ((this.startOver === 'create' || this.tabs.length === 0) && this.create) this.openCreate();
 			else if ((this.startOver === 'compare' || this.tabs.length === 0) && this.compare) this.openCompare();
 			return;
 		}
 		const current = this.active;
-		if (!current && !this.combineActive && !this.compareActive) return;
+		if (!current && !this.combineActive && !this.createActive && !this.compareActive) return;
 		if (current) this.rememberView(current);
-		this.startOver = this.combineActive ? 'combine' : this.compareActive ? 'compare' : null;
+		this.startOver = this.combineActive ? 'combine' : this.createActive ? 'create' : this.compareActive ? 'compare' : null;
 		if (this.combineActive) this.leaveCombine();
+		if (this.createActive) this.leaveCreate();
 		if (this.compareActive) this.leaveCompare();
 		this.startShown = true;
 	}
 
 	/** With the last tab closed, the start screen is simply what shows. */
 	private endStartIfAlone() {
-		if (this.tabs.length === 0 && !this.combine && !this.compare) this.startShown = false;
+		if (this.tabs.length === 0 && !this.combine && !this.create && !this.compare) this.startShown = false;
 	}
 
 	// ----- inserting pages from files (section 6.4) -----
@@ -1320,12 +1449,14 @@ class AppStore {
 	/** The document's tab is all this window shows: in a new window it would be this window
 	 * again. */
 	isOnlyTab(id: number): boolean {
-		return this.groups.length === 1 && !this.combine && !this.compare && this.groups[0]!.views.every((v) => v.id === id);
+		return (
+			this.groups.length === 1 && !this.combine && !this.create && !this.compare && this.groups[0]!.views.every((v) => v.id === id)
+		);
 	}
 
 	/** The tab is all this window shows. */
 	isOnlyGroup(group: TabGroup): boolean {
-		return this.groups.length === 1 && this.groups[0] === group && !this.combine && !this.compare;
+		return this.groups.length === 1 && this.groups[0] === group && !this.combine && !this.create && !this.compare;
 	}
 
 	/**
@@ -1348,7 +1479,7 @@ class AppStore {
 			const label = await moveDocument(id, target, tab.handoff());
 			if (label === null) return null;
 			this.removeDocument(id);
-			if (this.tabs.length === 0 && !this.combine && !this.compare) void getCurrentWindow().close();
+			if (this.tabs.length === 0 && !this.combine && !this.create && !this.compare) void getCurrentWindow().close();
 			return label;
 		} catch (e) {
 			this.showError(toAppError(e));
@@ -1410,8 +1541,9 @@ class AppStore {
 		if (before && !groups.includes(before)) {
 			const next = groups[Math.min(index, groups.length - 1)];
 			this.activeKey = next?.key ?? null;
-			// The last document gone while the Combine view is open: show it.
+			// The last document gone while the Combine, Create or Compare view is open: show it.
 			if (!next && this.combine && !this.startShown) this.openCombine();
+			else if (!next && this.create && !this.startShown) this.openCreate();
 			else if (!next && this.compare && !this.startShown) this.openCompare();
 		}
 		this.endStartIfAlone();
@@ -1501,6 +1633,23 @@ class AppStore {
 			const combine = this.combine;
 			combine.stop();
 			while (combine.running) await new Promise((r) => setTimeout(r, 50));
+		}
+		if (this.create?.running) {
+			// Making a PDF writes only working copies, which stopping leaves nothing of.
+			const choice = await this.ask({
+				title: 'Lectrix is making a PDF',
+				message: 'Stop making it and close Lectrix?',
+				detail: 'Nothing is kept when creating is stopped.',
+				buttons: [
+					{ id: 'stop', label: 'Stop and close', primary: true },
+					{ id: 'cancel', label: 'Keep creating' }
+				],
+				cancel: 'cancel'
+			});
+			if (choice !== 'stop') return false;
+			const create = this.create;
+			create.stop();
+			while (create.running) await new Promise((r) => setTimeout(r, 50));
 		}
 		await this.settled();
 		// Tabs Rust has just handed this window are in before it answers: asked to close a

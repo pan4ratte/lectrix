@@ -117,6 +117,8 @@ test('the title bar shows the start screen over open documents, which stay open'
 		// tools above stay theirs (in WebKit, an overlay on the row covered the whole screen).
 		const hits = await browser.execute(() => {
 			const hit = (/** @type {Element | null} */ el) => {
+				// In view first: with four rows of tools, the list starts below a short window's fold.
+				el?.scrollIntoView({ block: 'center' });
 				const box = el?.getBoundingClientRect();
 				return box ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) : null;
 			};

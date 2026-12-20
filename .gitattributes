@@ -5,4 +5,8 @@
 *.woff2 binary
 *.pdf binary
 *.jp2 binary
+*.jpg binary
+*.gif binary
+*.bmp binary
+*.tif binary
 tests/corpus/** filter=lfs diff=lfs merge=lfs -text

@@ -31,6 +31,23 @@ pub(crate) fn page_label(rules: &[LabelRule], page: usize) -> PageLabel {
     }
 }
 
+/// The label of a page that continues the numbering of the page before it (`previous`),
+/// or that starts it at 1.
+pub(crate) fn following(previous: Option<&PageLabel>) -> PageLabel {
+    match previous {
+        Some(p) if p.style != LabelStyle::None => PageLabel {
+            style: p.style,
+            prefix: p.prefix.clone(),
+            number: p.number.saturating_add(1),
+        },
+        _ => PageLabel {
+            style: LabelStyle::Decimal,
+            prefix: String::new(),
+            number: 1,
+        },
+    }
+}
+
 /// The fewest rules giving page `offset + i` the label `labels[i]`.
 pub(crate) fn rules_for(labels: &[PageLabel], offset: usize) -> Vec<LabelRule> {
     let mut rules: Vec<LabelRule> = Vec::new();

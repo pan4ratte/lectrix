@@ -256,6 +256,23 @@ a font that is not embedded), which is why a save that may break the claim remov
 decided in `session.rs` (`Operation::may_break_pdfa`); tested in
 `crates/pdf-core/tests/pdfa.rs` and `tests/e2e/specs/pdfa.test.mjs`.
 
+## Pages Lectrix makes (ADR 0047)
+
+Create PDF (section 6.16) makes pages of pictures. Each is written conservatively, as
+Acrobat writes such pages, and checked by `crates/pdf-core/tests/create.rs`:
+
+- One image XObject drawn by `q a b c d e f cm /Im0 Do Q`, the page's only content; a
+  `/MediaBox` at (0, 0), no `/CropBox` and no `/Rotate`. The EXIF orientation is in the
+  drawing's matrix, so the page is upright in every reader.
+- JPEG (`/DCTDecode`), JPEG 2000 (`/JPXDecode`) and fax (`/CCITTFaxDecode`) data as the
+  picture file has it; anything else decoded and stored with `/FlateDecode`. A CMYK JPEG
+  written by Adobe's convention keeps `/Decode [1 0 1 0 1 0 1 0]`.
+- `/DeviceRGB`, `/DeviceGray` or `/DeviceCMYK` for pictures without a colour profile;
+  `/ICCBased` with the picture's own profile otherwise. Transparency is an `/SMask`.
+- The document's `/Info` has `/Creator` (Lectrix), `/CreationDate` and `/ModDate` with a
+  time zone, and no `/Title`. Bookmarks and page labels follow Combine's rules (section
+  6.4).
+
 ## Engine notes (from the interop harness)
 
 - PDFium ignores `/UserUnit` when sizing pages; MuPDF and pdf.js honour it. Annotations stay

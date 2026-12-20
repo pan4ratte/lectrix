@@ -23,11 +23,14 @@
 	const last = held(() => progress);
 	const shown = $derived(last.current);
 	/** How many pages are copied, while that is what goes on (writing the file has no count). */
-	const done = $derived(shown?.stage === 'copying' && shown.total > 0 ? shown.done : null);
+	const done = $derived(shown && shown.stage !== 'writing' && shown.total > 0 ? shown.done : null);
 	const status = $derived.by(() => {
 		if (stopping) return 'Stopping…';
 		if (!shown) return '';
 		if (shown.stage === 'writing') return 'Writing the file…';
+		if (shown.stage === 'preparing') {
+			return `Storing the pictures: ${Math.min(shown.done + 1, shown.total).toLocaleString()} of ${shown.total.toLocaleString()}`;
+		}
 		return `Copying pages: ${shown.done.toLocaleString()} of ${shown.total.toLocaleString()}`;
 	});
 </script>

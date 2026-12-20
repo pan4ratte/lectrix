@@ -52,6 +52,8 @@ export interface CombineSource {
 	signed: boolean;
 	/** Which `--lectrix-source-N` color marks its pages (1-based). */
 	color: number;
+	/** A picture made into a PDF (the Create view, section 6.16). */
+	picture: boolean;
 }
 
 /** What the Combine view needs from the rest of the app. */
@@ -68,7 +70,7 @@ export interface CombineHost {
 	smoothZoom(): boolean;
 }
 
-interface Snapshot {
+export interface Snapshot {
 	pages: CombinePage[];
 	selected: number[];
 	/** The files' ids, as they are listed. */
@@ -87,9 +89,9 @@ export class CombineState extends GridSelection {
 	/** Set once a merge succeeded and nothing changed since. */
 	combinedAs = $state<string | null>(null);
 
-	private history = new History<Snapshot>();
+	protected history = new History<Snapshot>();
 	/** Bumped on every change, so undo availability is reactive. */
-	private version = $state(0);
+	protected version = $state(0);
 	private nextKey = 1;
 	private colorCount = 0;
 	/** The size of the pictures (the toolbar's buttons, the keys, the wheel, a pinch). */
@@ -110,7 +112,10 @@ export class CombineState extends GridSelection {
 	});
 	summary = $derived(summary(this.pages.length, this.usedSources.length));
 
-	constructor(private readonly host: CombineHost) {
+	/** What a notification says when files are added while the view is busy. */
+	protected busyMessage = 'Lectrix is combining files.';
+
+	constructor(protected readonly host: CombineHost) {
 		super();
 		this.zoom = new GridZoom(() => host.smoothZoom());
 	}
@@ -132,10 +137,7 @@ export class CombineState extends GridSelection {
 
 	/** Adds files the Open dialog asks for, or the recent file at index `recent`. */
 	async addFiles(recent: number | null = null) {
-		if (this.running) {
-			this.host.notify({ kind: 'info', message: 'Lectrix is combining files.', suggestion: 'Stop it first, or wait for it to finish.' });
-			return;
-		}
+		if (this.refuseBusy()) return;
 		try {
 			this.addOpened(await openMergeSources(recent));
 		} catch (e) {
@@ -143,10 +145,18 @@ export class CombineState extends GridSelection {
 		}
 	}
 
-	/** Adds files opened as sources (from the dialog, a drop, or a password prompt). */
-	addOpened(results: OpenResult[]) {
+	/** True, after saying so, while files can't be added. */
+	protected refuseBusy(): boolean {
+		if (!this.running) return false;
+		this.host.notify({ kind: 'info', message: this.busyMessage, suggestion: 'Stop it first, or wait for it to finish.' });
+		return true;
+	}
+
+	/** Adds files opened as sources (from the dialog, a drop, or a password prompt);
+	 * `pictures` says which were made from pictures, by place. */
+	addOpened(results: OpenResult[], pictures: readonly boolean[] = []) {
 		const added: CombinePage[] = [];
-		for (const result of results) {
+		for (const [i, result] of results.entries()) {
 			switch (result.kind) {
 				case 'opened': {
 					const doc = result.document;
@@ -172,7 +182,8 @@ export class CombineState extends GridSelection {
 							labels: doc.labels,
 							revision: doc.state.revision,
 							signed: doc.flags.signed,
-							color: (this.colorCount++ % SOURCE_COLORS) + 1
+							color: (this.colorCount++ % SOURCE_COLORS) + 1,
+							picture: pictures[i] ?? false
 						}
 					];
 					added.push(...this.newPages(doc.id, doc.pages.map((_, i) => i)));
@@ -235,11 +246,11 @@ export class CombineState extends GridSelection {
 
 	// ----- editing the list (undoable) -----
 
-	private snapshot(): Snapshot {
+	protected snapshot(): Snapshot {
 		return { pages: this.pages, selected: this.selected, order: this.sources.map((s) => s.id) };
 	}
 
-	private change(next: Partial<Snapshot>) {
+	protected change(next: Partial<Snapshot>) {
 		this.history.push(this.snapshot());
 		if (next.pages) this.pages = next.pages;
 		if (next.selected) this.selected = next.selected;

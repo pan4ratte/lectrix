@@ -34,6 +34,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 		commands: [
 			{ command: 'open', label: 'Open', keys: ['Ctrl+O'], inInputs: true },
 			{ command: 'reopenClosedTab', label: 'Reopen closed tab', keys: ['Ctrl+Shift+T'], inInputs: true },
+			{ command: 'createPdf', label: 'Create PDF', keys: ['Ctrl+N'], inInputs: true },
 			{ command: 'combineFiles', label: 'Combine files', keys: [], inInputs: true },
 			{ command: 'compareFiles', label: 'Compare documents', keys: [], inInputs: true },
 			{ command: 'unlockFile', label: 'Unlock', keys: [], inInputs: true },

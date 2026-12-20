@@ -10,7 +10,13 @@ import type { DocumentInfo } from './generated/DocumentInfo';
 import type { DocumentSaved } from './generated/DocumentSaved';
 import type { DocumentState } from './generated/DocumentState';
 import type { FileChangedEvent } from './generated/FileChangedEvent';
+import type { CreateOutcome } from './generated/CreateOutcome';
+import type { CreateRequest } from './generated/CreateRequest';
+import type { CreateSettings } from './generated/CreateSettings';
+import type { CreateSource } from './generated/CreateSource';
+import type { DropTarget } from './generated/DropTarget';
 import type { MergeOutcome } from './generated/MergeOutcome';
+import type { PicturesDropped } from './generated/PicturesDropped';
 import type { MergePlan } from './generated/MergePlan';
 import type { MergeProgress } from './generated/MergeProgress';
 import type { MergeRequest } from './generated/MergeRequest';
@@ -67,6 +73,10 @@ export type {
 	WindowEntry
 };
 export type { Bookmark } from './generated/Bookmark';
+export type { CreateOutcome, CreateRequest, CreateSettings, CreateSource, DropTarget, PicturesDropped };
+export type { CreatePageSize } from './generated/CreatePageSize';
+export type { CreatePaper } from './generated/CreatePaper';
+export type { CreateQuality } from './generated/CreateQuality';
 export type { FieldValueInput } from './generated/FieldValueInput';
 export type { FormField } from './generated/FormField';
 export type { KeyFilter } from './generated/KeyFilter';
@@ -617,9 +627,10 @@ export const enableEditing = (id: number) => invoke<void>('enable_editing', { id
 // that purpose only: not tabs. Close them with closeDocument when they are no longer needed.
 export const openMergeSources = (recent: number | null = null) => invoke<OpenResult[]>('open_merge_sources', { recent });
 export const openInsertSources = () => invoke<OpenResult[]>('open_insert_sources');
-/** Sends dropped files to the grid of pages on screen (true: the Combine view's, or that
- * of a document whose pages are being organized), opened as sources, or into tabs. */
-export const setDropTarget = (combine: boolean) => invoke<void>('set_drop_target', { combine });
+/** Where dropped files go: into tabs, to the grid of pages on screen (the Combine view's,
+ * that of a document whose pages are being organized, the Compare view), opened as
+ * sources, or to the Create view. */
+export const setDropTarget = (target: DropTarget) => invoke<void>('set_drop_target', { target });
 export const planMerge = (sources: number[]) => invoke<MergePlan>('plan_merge', { sources });
 /** Asks where to save, combines with progress, and opens the result. Null if the user cancels the dialog. */
 export function executeMerge(request: MergeRequest, onProgress: (p: MergeProgress) => void) {
@@ -635,8 +646,25 @@ export function extractPages(id: number, pages: number[], onProgress: (p: MergeP
 	channel.onmessage = onProgress;
 	return invoke<MergeOutcome>('extract_pages', { id, pages, onProgress: channel });
 }
-/** Stops the merge or extraction in progress. */
+/** Stops the merge, extraction or creation in progress. */
 export const cancelMerge = () => invoke<void>('cancel_merge');
+// Creating PDFs (section 6.16). PDFs are opened as sources, as for combining; pictures are
+// made into PDFs first and opened as sources under their own names.
+/** The Create view's options used last; null the first time. */
+export const createSettings = () => invoke<CreateSettings | null>('create_settings');
+export const setCreateSettings = (settings: CreateSettings) => invoke<void>('set_create_settings', { settings });
+/** Files picked in the Open dialog (or the recent file at `recent`) added to the Create view. */
+export const openCreateSources = (recent: number | null = null) => invoke<CreateSource[]>('open_create_sources', { recent });
+/** Pictures dropped where they couldn't go, added to the Create view. */
+export const openCreateDropped = (token: number) => invoke<CreateSource[]>('open_create_dropped', { token });
+/** The pictures of sources `ids` made again with the remembered options; new ids in their place. */
+export const convertCreateSources = (ids: number[]) => invoke<CreateSource[]>('convert_create_sources', { ids });
+/** Makes the new documents with progress and opens them, not saved yet. `cancelMerge` stops it. */
+export function executeCreate(request: CreateRequest, onProgress: (p: MergeProgress) => void) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<CreateOutcome>('execute_create', { request, onProgress: channel });
+}
 // Updates from GitHub releases (ADR 0011).
 /** A newer release, or null: none, checks are off, or there is no network. `manual` (Help >
  * Check for updates): checks whatever Settings say, and rejects when the check fails. */
@@ -753,6 +781,14 @@ export const onSettingsChanged = (handler: (settings: Settings) => void): Promis
 /** Files dropped on this window's Combine view, opened as sources. */
 export const onMergeSourcesAdded = (handler: (results: OpenResult[]) => void): Promise<UnlistenFn> =>
 	listen<OpenResult[]>('merge-sources-added', (e) => handler(e.payload));
+
+/** Files dropped on this window's Create view, added (pictures made into PDFs). */
+export const onCreateSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
+	listen<CreateSource[]>('create-sources-added', (e) => handler(e.payload));
+
+/** Pictures dropped where they can't go, which the user may make a PDF of. */
+export const onPicturesDropped = (handler: (event: PicturesDropped) => void): Promise<UnlistenFn> =>
+	listen<PicturesDropped>('pictures-dropped', (e) => handler(e.payload));
 
 /** An open document's file was changed or removed by another program (every window hears
  * of it; the one that shows the document acts). */

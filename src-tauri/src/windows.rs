@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
-use crate::ipc::{OpenResult, TabHandoff};
+use crate::ipc::{DropTarget, OpenResult, TabHandoff};
 use crate::{AppState, applog, placement, platform};
 
 /// The first window's label; later ones are `window-2`, `window-3`…
@@ -39,9 +39,10 @@ pub struct Windows {
     handoffs: Mutex<HashMap<u32, TabHandoff>>,
     /// The window that last had the focus: files from a second launch open there.
     focused: Mutex<Option<String>>,
-    /// Windows whose dropped files go to the grid of pages they show (the Combine view, a
-    /// document's pages being organized) instead of tabs.
-    drop_to_combine: Mutex<HashSet<String>>,
+    /// Where files dropped on a window go, for windows whose dropped files don't go into
+    /// tabs: the grid of pages they show (the Combine view, a document's pages being
+    /// organized, the Compare view) or the Create view.
+    drop_targets: Mutex<HashMap<String, DropTarget>>,
     /// Minimized windows (their webviews then use less memory).
     minimized: Mutex<HashSet<String>>,
     /// Windows made for a tab whose page does not show it yet, and when they were made.
@@ -95,8 +96,8 @@ impl Windows {
         for &id in &ids {
             self.release(id);
         }
-        if let Ok(mut set) = self.drop_to_combine.lock() {
-            set.remove(label);
+        if let Ok(mut targets) = self.drop_targets.lock() {
+            targets.remove(label);
         }
         if let Ok(mut set) = self.minimized.lock() {
             set.remove(label);
@@ -164,20 +165,22 @@ impl Windows {
         self.focused.lock().ok().and_then(|f| f.clone())
     }
 
-    pub fn set_drop_to_combine(&self, label: &str, combine: bool) {
-        if let Ok(mut set) = self.drop_to_combine.lock() {
-            if combine {
-                set.insert(label.to_owned());
+    pub fn set_drop_target(&self, label: &str, target: DropTarget) {
+        if let Ok(mut targets) = self.drop_targets.lock() {
+            if target == DropTarget::Tabs {
+                targets.remove(label);
             } else {
-                set.remove(label);
+                targets.insert(label.to_owned(), target);
             }
         }
     }
 
-    pub fn drops_to_combine(&self, label: &str) -> bool {
-        self.drop_to_combine
+    pub fn drop_target(&self, label: &str) -> DropTarget {
+        self.drop_targets
             .lock()
-            .is_ok_and(|set| set.contains(label))
+            .ok()
+            .and_then(|targets| targets.get(label).copied())
+            .unwrap_or(DropTarget::Tabs)
     }
 
     /// Notes whether a window is minimized; true if that changed.
@@ -582,17 +585,17 @@ mod tests {
     #[test]
     fn per_window_flags() {
         let windows = Windows::default();
-        assert!(!windows.drops_to_combine(MAIN));
-        windows.set_drop_to_combine(MAIN, true);
-        assert!(windows.drops_to_combine(MAIN));
-        assert!(!windows.drops_to_combine("window-2"));
+        assert_eq!(windows.drop_target(MAIN), DropTarget::Tabs);
+        windows.set_drop_target(MAIN, DropTarget::Create);
+        assert_eq!(windows.drop_target(MAIN), DropTarget::Create);
+        assert_eq!(windows.drop_target("window-2"), DropTarget::Tabs);
         // Minimizing reports a change once.
         assert!(windows.set_minimized(MAIN, true));
         assert!(!windows.set_minimized(MAIN, true));
         assert!(windows.set_minimized(MAIN, false));
         assert!(!windows.set_minimized(MAIN, false));
         windows.forget(MAIN);
-        assert!(!windows.drops_to_combine(MAIN));
+        assert_eq!(windows.drop_target(MAIN), DropTarget::Tabs);
     }
 
     #[test]

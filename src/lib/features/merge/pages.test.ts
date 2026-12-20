@@ -122,6 +122,17 @@ describe('history', () => {
 		h.push(2);
 		expect(h.canRedo).toBe(false);
 	});
+
+	it('changes every snapshot, before and after, in place (a picture made again)', () => {
+		const h = new History<number[]>();
+		h.push([1, 2]);
+		h.push([1, 2, 3]);
+		expect(h.undo([1, 3])).toEqual([1, 2, 3]);
+		h.map((state) => state.map((id) => (id === 1 ? 7 : id)));
+		expect(h.redo([7, 2, 3])).toEqual([7, 3]);
+		expect(h.undo([7, 3])).toEqual([7, 2, 3]);
+		expect(h.undo([7, 2, 3])).toEqual([7, 2]);
+	});
 });
 
 describe('messages', () => {
@@ -133,6 +144,9 @@ describe('messages', () => {
 		expect(two.title).toBe('These files are signed');
 		expect(two.message).toBe('The signatures in a.pdf and b.pdf will not be valid in this document.');
 		expect(two.buttons[0]!.label).toBe('Insert anyway');
+		const making = signedWarning(['contract.pdf'], false, true);
+		expect(making.message).toBe('The signature in contract.pdf will not be valid in the new PDF.');
+		expect(making.buttons[0]!.label).toBe('Create anyway');
 	});
 
 	it('summarizes pages and files', () => {

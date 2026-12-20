@@ -13,7 +13,7 @@
 	import type { CombineState } from './combine.svelte.ts';
 	import type { CombinePage } from './pages.ts';
 
-	let { combine }: { combine: CombineState } = $props();
+	let { combine, label = 'Pages of the combined file' }: { combine: CombineState; label?: string } = $props();
 
 	function picture(page: CombinePage): GridPicture | null {
 		const source = combine.source(page.source);
@@ -29,7 +29,10 @@
 	}
 
 	function labelOf(page: CombinePage): string {
-		const label = combine.source(page.source)?.labels?.[page.page];
+		const source = combine.source(page.source);
+		// A picture's page is told by the picture's name (its pages are numbered 1 each).
+		if (source?.picture) return source.pages.length > 1 ? `${source.name} (${page.page + 1})` : source.name;
+		const label = source?.labels?.[page.page];
 		const number = String(page.page + 1);
 		return label && label !== number ? `${label} (${number})` : number;
 	}
@@ -48,7 +51,8 @@
 	function describe(page: CombinePage, index: number): string {
 		const source = combine.source(page.source);
 		const turned = page.rotation ? `, turned ${page.rotation}°` : '';
-		return `${index + 1} of ${combine.pages.length}: ${source?.name ?? ''}, page ${labelOf(page)}${turned}`;
+		const what = source?.picture ? labelOf(page) : `${source?.name ?? ''}, page ${labelOf(page)}`;
+		return `${index + 1} of ${combine.pages.length}: ${what}${turned}`;
 	}
 </script>
 
@@ -57,7 +61,7 @@
 	model={combine}
 	{picture}
 	{describe}
-	label="Pages of the combined file"
+	{label}
 	idPrefix="combine-page"
 	thumb={combine.zoom.thumb}
 	renderThumb={combine.zoom.renderThumb}

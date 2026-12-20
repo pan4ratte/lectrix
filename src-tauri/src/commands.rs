@@ -22,16 +22,16 @@ use crate::combine::{self, Progress};
 use crate::ipc::{
     AppError, CompareOutcome, CompareProgress, CompareSaved, CompareSettings, CompareSide,
     CompressOutcome, CompressProgress, CompressSaved, CompressSettings, CompressStep, CopiedPage,
-    DocumentChange, DocumentInfo, DocumentSaved, ExportDone, ExportPreferences, ExportPreview,
-    ExportProgress, ExportSettings, ExportTarget, ImageFormat, ImagesDone, ImagesFound,
-    ImagesPreferences, ImagesSettings, LabelMode, LinkPlace, LookedUp, MenuEntry, MergeOutcome,
-    MergePlan, MergeProgress, MergeRequest, MergeStage, MoveTarget, OpenResult, OperationInput,
-    PageHits, PagePresentation, PageText, PaneLayout, PrintDone, PrintLayout, PrintProgress,
-    PrintSettings, PrintStart, PrinterDetails, ProtectSaved, ProtectStep, ProtectionChangeInput,
-    ProtectionInfo, ProtectionInput, RecentFile, RecoveredDocument, Reopened, SaveResult,
-    SearchChunk, SearchWord, Settings, SettingsInput, StartupInfo, TabHandoff, UnprotectSaved,
-    UnprotectStep, UnsavedSource, ViewState, WebLookup, WebPage, WindowChrome, WindowDocument,
-    WindowEntry,
+    CreateOutcome, CreateRequest, CreateSettings, CreateSource, DocumentChange, DocumentInfo,
+    DocumentSaved, DropTarget, ExportDone, ExportPreferences, ExportPreview, ExportProgress,
+    ExportSettings, ExportTarget, ImageFormat, ImagesDone, ImagesFound, ImagesPreferences,
+    ImagesSettings, LabelMode, LinkPlace, LookedUp, MenuEntry, MergeOutcome, MergePlan,
+    MergeProgress, MergeRequest, MergeStage, MoveTarget, OpenResult, OperationInput, PageHits,
+    PagePresentation, PageText, PaneLayout, PrintDone, PrintLayout, PrintProgress, PrintSettings,
+    PrintStart, PrinterDetails, ProtectSaved, ProtectStep, ProtectionChangeInput, ProtectionInfo,
+    ProtectionInput, RecentFile, RecoveredDocument, Reopened, SaveResult, SearchChunk, SearchWord,
+    Settings, SettingsInput, StartupInfo, TabHandoff, UnprotectSaved, UnprotectStep, UnsavedSource,
+    ViewState, WebLookup, WebPage, WindowChrome, WindowDocument, WindowEntry,
 };
 use crate::platform::Platform;
 use crate::store::StoredSettings;
@@ -2405,12 +2405,13 @@ pub fn open_insert_sources(
         .collect())
 }
 
-/// Where files dropped on the asking window go: to the grid of pages it shows (`true`: its
-/// Combine view, or a document whose pages are being organized; they are opened as
-/// sources and reported as `merge-sources-added`) or into tabs.
+/// Where files dropped on the asking window go: into tabs; to the grid of pages it shows
+/// (its Combine view, a document whose pages are being organized, the Compare view: they
+/// are opened as sources and reported as `merge-sources-added`); or to its Create view
+/// (`create-sources-added`).
 #[tauri::command]
-pub fn set_drop_target(window: WebviewWindow, state: State<'_, AppState>, combine: bool) {
-    state.windows.set_drop_to_combine(window.label(), combine);
+pub fn set_drop_target(window: WebviewWindow, state: State<'_, AppState>, target: DropTarget) {
+    state.windows.set_drop_target(window.label(), target);
 }
 
 /// Checks the sources before combining: files moved or deleted, and files open in a tab
@@ -2493,6 +2494,7 @@ pub fn execute_merge(
     let cancel = start_page_job(&state)?;
     let job = combine::Job {
         sources,
+        pictures: Vec::new(),
         picks: request
             .pages
             .iter()
@@ -2511,6 +2513,7 @@ pub fn execute_merge(
             },
         },
         target: target.clone(),
+        creator: None,
     };
     let started = Instant::now();
     let result = combine::run(job, cancel, report_progress(on_progress));
@@ -2641,6 +2644,235 @@ pub fn extract_pages(
         opened: windows::adopt(&app, window.label(), opened),
         report: report.into(),
         name: file_name(&target),
+    })
+}
+
+// ----- creating PDFs (section 6.16) -----
+
+/// The Create view's options used last; null the first time (the view then picks the
+/// paper for the system's region).
+#[tauri::command]
+pub fn create_settings(state: State<'_, AppState>) -> Option<CreateSettings> {
+    state.store.lock().ok().and_then(|s| s.create_settings())
+}
+
+/// Remembers the Create view's options; pictures added from now on are made with them.
+#[tauri::command]
+pub fn set_create_settings(state: State<'_, AppState>, settings: CreateSettings) {
+    if let Ok(mut store) = state.store.lock() {
+        store.set_create_settings(settings);
+    }
+}
+
+fn create_settings_now(state: &AppState) -> CreateSettings {
+    state
+        .store
+        .lock()
+        .ok()
+        .and_then(|s| s.create_settings())
+        .unwrap_or_default()
+}
+
+/// Shows the Open dialog for PDFs and pictures to make a PDF of.
+fn pick_create_files(app: &AppHandle) -> Result<Vec<PathBuf>, AppError> {
+    if let Some(answer) = scripted_answer() {
+        return Ok(answer.unwrap_or_default());
+    }
+    let mut both: Vec<&str> = vec!["pdf"];
+    both.extend_from_slice(crate::create::PICTURE_EXTENSIONS);
+    app.dialog()
+        .file()
+        .set_title("Add files")
+        .add_filter("PDFs and pictures", &both)
+        .add_filter("Pictures", crate::create::PICTURE_EXTENSIONS)
+        .add_filter("PDF documents", &["pdf"])
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .map(picked_path)
+        .collect()
+}
+
+/// Adds files to the Create view, each opened as a source (a picture made into a PDF
+/// first, with the options remembered): those picked in the Open dialog, or the recent
+/// file at `recent`.
+#[tauri::command(async)]
+pub fn open_create_sources(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    recent: Option<u32>,
+) -> Result<Vec<CreateSource>, AppError> {
+    let paths = match recent {
+        Some(index) => vec![recent_path(&state, index)?],
+        None => pick_create_files(&app)?,
+    };
+    Ok(add_create_sources(&app, &window, &state, &paths))
+}
+
+/// Adds the pictures dropped where they couldn't go (`pictures-dropped`) to the Create
+/// view.
+#[tauri::command(async)]
+pub fn open_create_dropped(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    token: u32,
+) -> Result<Vec<CreateSource>, AppError> {
+    let paths = state.create_drops.take(token).ok_or_else(|| {
+        AppError::new(
+            "Those pictures are no longer at hand.",
+            Some("Drop them on the Create PDF view, or add them with its Add files button."),
+        )
+    })?;
+    Ok(add_create_sources(&app, &window, &state, &paths))
+}
+
+fn add_create_sources(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    state: &AppState,
+    paths: &[PathBuf],
+) -> Vec<CreateSource> {
+    let settings = create_settings_now(state);
+    crate::create::add(
+        &state.documents,
+        paths,
+        &settings,
+        state.platform,
+        &state.store,
+    )
+    .into_iter()
+    .map(|s| CreateSource {
+        result: windows::adopt(app, window.label(), s.result),
+        picture: s.picture,
+    })
+    .collect()
+}
+
+/// Makes the pictures of sources `ids` into PDFs again with the options remembered (their
+/// pages change size). Each comes back as a new source in place of the old one, which is
+/// closed; one that can't be made again keeps its old source and says why.
+#[tauri::command(async)]
+pub fn convert_create_sources(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    ids: Vec<u32>,
+) -> Result<Vec<CreateSource>, AppError> {
+    let settings = create_settings_now(&state);
+    Ok(crate::create::convert_again(
+        &state.documents,
+        &ids,
+        &settings,
+        state.platform,
+        &state.store,
+    )
+    .into_iter()
+    .map(|s| CreateSource {
+        result: windows::adopt(&app, window.label(), s.result),
+        picture: s.picture,
+    })
+    .collect())
+}
+
+/// Makes the new documents from the Create view's pages, reporting progress on
+/// `on_progress`, and opens them in tabs, not saved yet (ADR 0019): one, or one for each
+/// file. Stopped with `cancel_merge`, it fails with the `cancelled` code and leaves
+/// nothing behind.
+#[tauri::command(async)]
+pub fn execute_create(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: CreateRequest,
+    on_progress: Channel<MergeProgress>,
+) -> Result<CreateOutcome, AppError> {
+    if request.pages.is_empty() {
+        return Err(AppError::new(
+            "There are no pages to make a PDF of.",
+            Some("Add files, or put back pages you removed."),
+        ));
+    }
+    let mut sources = Vec::with_capacity(request.sources.len());
+    for &id in &request.sources {
+        let (path, password) = state.documents.source(id)?;
+        sources.push(crate::create::JobSource {
+            path,
+            password,
+            picture: state.documents.converted_from(id)?,
+        });
+    }
+    let job = crate::create::Job {
+        sources,
+        picks: request
+            .pages
+            .iter()
+            .map(|p| PagePick {
+                source: p.source as usize,
+                page: p.page as usize,
+                rotate: p.rotation,
+            })
+            .collect(),
+        options: MergeOptions {
+            bookmarks: request.bookmarks.into(),
+            labels: match request.labels {
+                LabelMode::Keep => CoreLabelMode::KeepSources,
+                LabelMode::Continuous => CoreLabelMode::Continuous,
+                LabelMode::None => CoreLabelMode::None,
+            },
+        },
+        quality: request.quality.into(),
+        per_file: request.per_file,
+    };
+
+    let cancel = start_page_job(&state)?;
+    let started = Instant::now();
+    let channel = on_progress.clone();
+    let preparing = move |done: usize, total: usize| {
+        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        let _ = channel.send(MergeProgress {
+            stage: MergeStage::Preparing,
+            done: n(done),
+            total: n(total),
+        });
+    };
+    let result = crate::create::run(
+        &state.documents,
+        job,
+        cancel,
+        Arc::new(report_progress(on_progress)),
+        &preparing,
+    );
+    if let Ok(mut current) = state.merge_cancel.lock() {
+        *current = None;
+    }
+    let (made, report) = result.map_err(|e| match e {
+        pdf_core::Error::Cancelled => AppError::new("Creating was stopped. No PDF was made.", None)
+            .with_code(crate::ipc::ErrorCode::Cancelled),
+        e => e.into(),
+    })?;
+    crate::applog::info(format!(
+        "created {} documents of {} pages in {:.0} ms",
+        made.len(),
+        report.pages,
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    let names = made.iter().map(|m| file_name(&m.path)).collect();
+    let opened = made
+        .into_iter()
+        .map(|m| {
+            windows::adopt(
+                &app,
+                window.label(),
+                state.documents.open_unsaved(&m.path, m.folder),
+            )
+        })
+        .collect();
+    Ok(CreateOutcome {
+        opened,
+        names,
+        report,
     })
 }
 
