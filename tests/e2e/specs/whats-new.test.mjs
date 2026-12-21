@@ -15,6 +15,10 @@ import { sample } from '../lib/pdfcli.mjs';
 const STATE = join(OUT, 'whats-new-state.json');
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
+/** The sections of the newest version in the changelog, which is the one shown open. */
+const newest = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').split(/^## /m)[1];
+const SECTIONS = [...newest.matchAll(/^### (.+?)\r?$/gm)].map((m) => m[1]);
+
 /** A state file left by an older version. */
 function updatedState() {
 	rmSync(STATE, { force: true });
@@ -71,7 +75,8 @@ test('on the start screen, the update is told beside the name, once', async () =
 		const shown = await waitForChanges(browser, 'What’s new');
 		await browser.saveScreenshot(join(OUT, 'whats-new.png'));
 		assert.ok(shown.versions.includes(`Version ${version}`), `versions shown: ${shown.versions.join(', ')}`);
-		assert.ok(shown.sections.includes('Viewer and tabs'), `sections shown: ${shown.sections.join(', ')}`);
+		assert.ok(SECTIONS.length > 0);
+		assert.deepEqual(shown.sections, SECTIONS, 'the newest version shows its sections, in order');
 		assert.equal(shown.focused, 'Changes by version', 'the list takes the focus, to scroll from the keyboard');
 
 		// The newest version is open, the others closed to their number and headline.
