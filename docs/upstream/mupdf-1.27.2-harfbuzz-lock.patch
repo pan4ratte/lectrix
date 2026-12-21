@@ -1,0 +1,35 @@
+--- a/source/fitz/harfbuzz.c
++++ b/source/fitz/harfbuzz.c
+@@ -136,9 +136,24 @@
+ 	return fz_hb_secret;
+ }
+ 
++/* one lock for the process. fz_ft_lock's is that of a context and its clones, but
++ * there may be more than one base context, and only one HarfBuzz. */
++#ifdef _WIN32
++#include <windows.h>
++static SRWLOCK fz_hb_process_lock = SRWLOCK_INIT;
++#define LOCK_HB() AcquireSRWLockExclusive(&fz_hb_process_lock)
++#define UNLOCK_HB() ReleaseSRWLockExclusive(&fz_hb_process_lock)
++#else
++#include <pthread.h>
++static pthread_mutex_t fz_hb_process_lock = PTHREAD_MUTEX_INITIALIZER;
++#define LOCK_HB() pthread_mutex_lock(&fz_hb_process_lock)
++#define UNLOCK_HB() pthread_mutex_unlock(&fz_hb_process_lock)
++#endif
++
+ void fz_hb_lock(fz_context *ctx)
+ {
+ 	fz_ft_lock(ctx);
++	LOCK_HB();
+ 
+ 	set_hb_context(ctx);
+ }
+@@ -146,6 +161,7 @@
+ void fz_hb_unlock(fz_context *ctx)
+ {
+ 	set_hb_context(NULL);
++	UNLOCK_HB();
+ 
+ 	fz_ft_unlock(ctx);
+ }

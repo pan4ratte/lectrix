@@ -92,7 +92,7 @@ const COMMANDS: &[&str] = &[
     "apply_operation",
     "open_merge_sources",
     "open_insert_sources",
-    "stop_insert_reading",
+    "stop_reading",
     "insert_picture_settings",
     "prepare_insert_pictures",
     "set_drop_target",

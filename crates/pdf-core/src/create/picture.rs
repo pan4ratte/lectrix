@@ -19,7 +19,7 @@ use crate::ffi::create::{Picture, PictureFormat, picture_count};
 
 /// The largest page PDF readers take (Acrobat's limit, 200 inches); a picture larger than
 /// that at its resolution is made smaller to fit.
-const MAX_PAGE: f32 = 14400.0;
+pub const MAX_PAGE: f32 = 14400.0;
 /// The resolution of a picture that states none, as Acrobat takes it.
 const UNSTATED_DPI: u32 = 72;
 
@@ -124,6 +124,32 @@ pub fn add_pages(doc: &mut PdfDocument, data: &[u8], size: PageSize) -> Result<u
         picture.add_page(doc, placed.page.0, placed.page.1, matrix)?;
     }
     Ok(count)
+}
+
+/// Adds a page of `width` × `height` points at the end of `doc` with the first picture in
+/// `data` as large as fits on it, centred: a book's cover.
+pub fn add_filling(doc: &mut PdfDocument, data: &[u8], width: f32, height: f32) -> Result<()> {
+    let picture = Picture::load(data, 0)?;
+    let facts = picture.facts;
+    let natural = (
+        facts.width as f32 / facts.xres.max(1) as f32,
+        facts.height as f32 / facts.yres.max(1) as f32,
+    );
+    let (w, h) = if facts.quarter_turned {
+        (natural.1, natural.0)
+    } else {
+        natural
+    };
+    let scale = (width / w).min(height / h);
+    let placed = Placed {
+        page: (width, height),
+        left: (width - w * scale) / 2.0,
+        top: (height - h * scale) / 2.0,
+        width: w * scale,
+        height: h * scale,
+    };
+    picture.add_page(doc, width, height, pdf_matrix(facts.orient, placed))?;
+    Ok(())
 }
 
 /// Where a picture goes on its page: the page's size, and the box the picture fills

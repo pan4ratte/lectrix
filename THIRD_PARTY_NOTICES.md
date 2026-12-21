@@ -1,13 +1,15 @@
 # Third-party notices
 
 Lectrix is licensed under AGPL-3.0-or-later (see `LICENSE`). It includes or links the
-following third-party components. Every one has an AGPL-compatible license.
+following third-party components. Every one has an AGPL-compatible license,
+but for some of the hyphenation patterns, which are data under the LPPL (below).
 
 | Component | License | Use |
 | --- | --- | --- |
 | MuPDF 1.27.2 (Artifex Software) and its bundled third-party libraries (freetype, harfbuzz, jbig2dec, lcms2mt, openjpeg, zlib, brotli, gumbo, extract, mujs; its libjpeg is replaced by libjpeg-turbo, below) | AGPL-3.0 (MuPDF); FTL/MIT/BSD-style/zlib/ISC (third-party; mujs, the JavaScript of forms, ISC, ADR 0039) | PDF engine, statically linked via `mupdf-sys` |
+| Hyphenation patterns of the tex-hyphen project (CTAN 2025.06.02; their authors, language by language), bundled in MuPDF | MIT, BSD or similar for most; LPPL 1.x for Russian, Turkish, Swedish, Thai, Catalan and Icelandic; LGPL (or MPL or GPL, by choice) for Hungarian, Armenian and Latvian (each file's own notice: `resources/hyphen/license` in MuPDF) | dividing words of e-books at line ends (section 6.16, ADR 0048). Data, used unchanged; in earlier releases too, unused |
 | MuPDF public headers (`third_party/mupdf-include/`) | AGPL-3.0 | compiling the FFI shim |
-| `mupdf`, `mupdf-sys` crates (messense/mupdf-rs) | AGPL-3.0 | Rust bindings; `mupdf` vendored with patches in `third_party/mupdf-rs/`; `mupdf-sys` built from Lectrix's fork (pan4ratte/mupdf-rs), which patches MuPDF's JPEG 2000 and JPEG decoding and its reading of text from fonts without a ToUnicode map at build time (ADR 0008, ADR 0024, ADR 0029) |
+| `mupdf`, `mupdf-sys` crates (messense/mupdf-rs) | AGPL-3.0 | Rust bindings; `mupdf` vendored with patches in `third_party/mupdf-rs/`; `mupdf-sys` built from Lectrix's fork (pan4ratte/mupdf-rs), which patches MuPDF's JPEG 2000 and JPEG decoding and its reading of text from fonts without a ToUnicode map, and its layout of e-books, at build time (ADR 0008, ADR 0024, ADR 0029, ADR 0048) |
 | libjpeg-turbo's decoder and MozJPEG's encoder, as MozJPEG 4 (the libjpeg-turbo Project, Mozilla and others; built by the `mozjpeg-sys` crate) | IJG AND BSD-3-Clause AND Zlib | JPEG decoding in MuPDF, statically linked in place of MuPDF's bundled libjpeg (ADR 0024), and JPEG encoding in Compress (ADR 0027). This software is based in part on the work of the Independent JPEG Group. |
 | Tauri, tauri-build, tauri-plugin-dialog, tauri-plugin-single-instance | MIT OR Apache-2.0 | app shell |
 | tauri-plugin-updater, and through it reqwest, hyper, rustls, ring, rustls-platform-verifier, minisign-verify and zip | MIT, Apache-2.0, ISC (ring: Apache-2.0 AND ISC) | updates from GitHub releases (ADR 0011) |
@@ -22,7 +24,7 @@ following third-party components. Every one has an AGPL-compatible license.
 | unicode-normalization | (MIT OR Apache-2.0) AND Unicode-3.0 | search without accents (`pdf-core` `fold` module) |
 | png | MIT OR Apache-2.0 | page image encoding, and pages exported as PNG (section 6.14) |
 | tiff, and through it weezl and flate2 | MIT; MIT OR Apache-2.0 | pages exported as TIFF (section 6.14, ADR 0034) |
-| quick-xml | MIT | reading XFDF form data (section 6.15, ADR 0044); already in the app through Tauri's plist reader |
+| quick-xml | MIT | reading XFDF form data (section 6.15, ADR 0044) and e-books (section 6.16, ADR 0048); already in the app through Tauri's plist reader |
 | clap | MIT OR Apache-2.0 | `pdf-cli` argument parsing |
 | cc | MIT OR Apache-2.0 | build-time C compilation |
 | Svelte, SvelteKit, Vite | MIT | frontend |

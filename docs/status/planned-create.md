@@ -4,9 +4,9 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 Planned 2026-12-20. A PDF made from pictures, e-books and PDFs, in a view of its own, to
 Acrobat's and FineReader's bar where an open-source approach can reach it, in three jobs.
-**Jobs 1 and 2 are built** (2026-12-21): what is built is described by the specs,
-`docs/spec/create.md` (section 6.16) and `docs/spec/organize.md` (section 6.7), and ADR
-0047; this file keeps the plan of job 3, and what jobs 1 and 2 found.
+**All three are built** (2026-12-21): what is built is described by the specs,
+`docs/spec/create.md` (section 6.16) and `docs/spec/organize.md` (section 6.7), and ADRs
+0047 and 0048; this file keeps the plan, and what each job found.
 
 **How to run a job.** Each job is committed before the next starts, after the user has
 tried it in the app. A session that starts one reads this file, the Combine spec
@@ -156,7 +156,15 @@ this plan leaves room for but does not build.
    into the Organize grid works as dropping PDFs does. The inserted pages are one undo
    step ("Insert pages"), as now. Spec: `organize.md`, `combine.md` ("Insert pages").
 
-3. **E-books: EPUB, FB2, MOBI, in the Create view and in Insert.**
+3. **E-books: EPUB, FB2, MOBI, in the Create view and in Insert.** *Built 2026-12-21*
+   (sections 6.16 and 6.7, ADR 0048). The spike, on 17 books of the user's (1 to 28 MB, up
+   to 3,478 pages), changed the plan below: MuPDF lays FB2 and MOBI out as one endless
+   page, loses a MOBI's contents, cover and links and misplaces an EPUB's, so Lectrix
+   reads the three formats itself and hands MuPDF chapters; and the fork did need changes
+   (Russian hyphenation, tall pictures, a crash with two books at once). Against the spike:
+   a 3,121-page MOBI in 14.5 s instead of 43.6, most books in 0.4 to 5 s; files about as
+   large as Calibre's. Type size 11 pt, margins 15 mm. A new layout is applied with a
+   button. The `create` interop suite came with this job, for the pictures of job 1 too.
    - *Build:* the fork's `mupdf-sys` feature `epub` turned on in `Cargo.toml` (FB2 and
      MOBI are compiled already with the HTML engine; the fork needs no change); the size it
      adds to `lectrix.exe` and the installer measured and put in the commit message and

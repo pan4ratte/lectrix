@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MergeProgress } from '#lib/ipc/index.ts';
 
-import { InsertReading, SHOWN_AFTER } from './reading.svelte.ts';
+import { FilesReading, SHOWN_AFTER } from './reading.svelte.ts';
 
-const read = (done: number): MergeProgress => ({ stage: 'reading', done, total: 3 });
+const read = (done: number, part = 0): MergeProgress => ({ stage: 'reading', done, total: 3, part });
 
-describe('reading the files to insert', () => {
+describe('reading files', () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
 	it('shows how far only once it takes a moment', () => {
-		const reading = new InsertReading(() => {});
+		const reading = new FilesReading(() => {});
 		reading.report(read(0));
 		reading.report(read(1));
 		vi.advanceTimersByTime(SHOWN_AFTER - 1);
@@ -26,8 +26,17 @@ describe('reading the files to insert', () => {
 		expect(reading.progress).toBeNull();
 	});
 
+	it('goes on within a file', () => {
+		const reading = new FilesReading(() => {});
+		reading.report(read(1, 0.25));
+		vi.advanceTimersByTime(SHOWN_AFTER);
+		reading.report(read(1, 0.5));
+		reading.report(read(1, 0.4));
+		expect(reading.progress).toEqual(read(1, 0.5));
+	});
+
 	it('shows nothing for files read at once', () => {
-		const reading = new InsertReading(() => {});
+		const reading = new FilesReading(() => {});
 		reading.report(read(3));
 		reading.end();
 		vi.advanceTimersByTime(SHOWN_AFTER * 2);
@@ -36,7 +45,7 @@ describe('reading the files to insert', () => {
 
 	it('is stopped once, and starts afresh', () => {
 		const cancel = vi.fn();
-		const reading = new InsertReading(cancel);
+		const reading = new FilesReading(cancel);
 		reading.report(read(2));
 		reading.stop();
 		reading.stop();

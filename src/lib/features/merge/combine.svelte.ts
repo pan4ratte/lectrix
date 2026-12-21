@@ -11,7 +11,9 @@ import {
 	planMerge,
 	toAppError,
 	type AppError,
+	type BookLayout,
 	type BookmarkMode,
+	type CreateKind,
 	type LabelMode,
 	type MergeProgress,
 	type MergeRequest,
@@ -52,8 +54,10 @@ export interface CombineSource {
 	signed: boolean;
 	/** Which `--lectrix-source-N` color marks its pages (1-based). */
 	color: number;
-	/** A picture made into a PDF (the Create view, section 6.16). */
-	picture: boolean;
+	/** What it was made into a PDF from (the Create view, section 6.16); `pdf` for a PDF. */
+	kind: CreateKind;
+	/** How an e-book's pages are laid out. */
+	book: BookLayout | null;
 }
 
 /** What the Combine view needs from the rest of the app. */
@@ -153,8 +157,8 @@ export class CombineState extends GridSelection {
 	}
 
 	/** Adds files opened as sources (from the dialog, a drop, or a password prompt);
-	 * `pictures` says which were made from pictures, by place. */
-	addOpened(results: OpenResult[], pictures: readonly boolean[] = []) {
+	 * `made` says what each was made from, by place, if not all are PDFs. */
+	addOpened(results: OpenResult[], made: readonly { kind: CreateKind; book: BookLayout | null }[] = []) {
 		const added: CombinePage[] = [];
 		for (const [i, result] of results.entries()) {
 			switch (result.kind) {
@@ -183,7 +187,8 @@ export class CombineState extends GridSelection {
 							revision: doc.state.revision,
 							signed: doc.flags.signed,
 							color: (this.colorCount++ % SOURCE_COLORS) + 1,
-							picture: pictures[i] ?? false
+							kind: made[i]?.kind ?? 'pdf',
+							book: made[i]?.book ?? null
 						}
 					];
 					added.push(...this.newPages(doc.id, doc.pages.map((_, i) => i)));
@@ -208,7 +213,7 @@ export class CombineState extends GridSelection {
 		}
 	}
 
-	private newPages(source: number, pages: number[]): CombinePage[] {
+	protected newPages(source: number, pages: number[]): CombinePage[] {
 		return pages.map((page) => ({ key: this.nextKey++, source, page, rotation: 0 }));
 	}
 

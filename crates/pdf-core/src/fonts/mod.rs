@@ -14,8 +14,10 @@
 pub mod fallback;
 pub mod index;
 pub mod scan;
+mod scripts;
 pub mod sfnt;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, Once, OnceLock};
@@ -158,6 +160,30 @@ fn font_data(face: &FontFace) -> Option<&'static [u8]> {
     Some(data)
 }
 
+thread_local! {
+    /// How many [`OnlyEmbeddable`] this thread has.
+    static ONLY_EMBEDDABLE: Cell<u32> = const { Cell::new(0) };
+}
+
+/// While this is alive, documents this thread opens get only installed fonts whose license
+/// lets them be embedded, and one for each script MuPDF has no font for.
+pub struct OnlyEmbeddable(());
+
+/// Keeps to embeddable fonts, for all scripts: for a document whose fonts go into a new PDF
+/// (an e-book's), not only on the screen. For a thread with a MuPDF context of its own
+/// (`mupdf::init_thread_context`): contexts cloned from each other share the fonts they
+/// fall back on, and the other documents' are to stay as they are.
+pub fn only_embeddable() -> OnlyEmbeddable {
+    ONLY_EMBEDDABLE.with(|n| n.set(n.get() + 1));
+    OnlyEmbeddable(())
+}
+
+impl Drop for OnlyEmbeddable {
+    fn drop(&mut self) {
+        ONLY_EMBEDDABLE.with(|n| n.set(n.get() - 1));
+    }
+}
+
 /// Loads an installed face for MuPDF.
 fn load_face(face: &FontFace) -> Option<Font> {
     let data = font_data(face)?;
@@ -167,6 +193,11 @@ fn load_face(face: &FontFace) -> Option<Font> {
     } else {
         0
     };
+    if ONLY_EMBEDDABLE.with(Cell::get) > 0
+        && !sfnt::Sfnt::parse(data, face.index).is_some_and(|f| f.embeddable())
+    {
+        return None;
+    }
     Font::from_static_bytes_with_index(face.family_name(), index, data).ok()
 }
 
@@ -209,10 +240,16 @@ impl FontLoader for LectrixFonts {
     }
 
     fn load_fallback_font(&self, script: u32, language: u32, hints: FontHints) -> Option<Font> {
-        // Only CJK scripts come from installed fonts; MuPDF covers the others. Bold and
-        // italic hints are ignored because MuPDF caches fallback fonts per script and
-        // serif flag only.
-        self.cjk(cjk_ordering(script, language)?, hints.serif)
+        // Bold and italic hints are ignored because MuPDF caches fallback fonts per script
+        // and serif flag only.
+        if let Some(ordering) = cjk_ordering(script, language) {
+            return self.cjk(ordering, hints.serif);
+        }
+        // Other scripts are a document's own fonts' matter, but for an e-book's.
+        if ONLY_EMBEDDABLE.with(Cell::get) == 0 {
+            return None;
+        }
+        scripts::face(script, hints.serif).and_then(load_face)
     }
 }
 

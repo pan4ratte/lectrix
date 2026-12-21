@@ -4,17 +4,21 @@
 //! is Combine's.
 //!
 //! - [`picture`]: pictures, a page for each.
+//! - [`ebook`]: e-books, laid out on pages (ADR 0048).
 
+pub mod ebook;
 pub mod picture;
 
 use std::path::Path;
 
+pub use ebook::{Layout, write_ebook_pdf};
 pub use picture::PageSize;
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 
 use crate::compress::{self, CompressOptions, Preset, Removals};
 use crate::error::Result;
+use crate::objects::text_string;
 use crate::save::{SaveKind, save_atomic};
 
 /// The paper sizes a picture can be fitted on.
@@ -109,17 +113,28 @@ pub enum SourceKind {
     },
     /// A picture of a kind Lectrix can't read (WebP, HEIC…), named.
     UnreadablePicture(&'static str),
+    /// An e-book Lectrix reads.
+    Ebook,
+    /// An e-book that can be read only with its shop's key.
+    ProtectedEbook,
+    /// An e-book of a kind Lectrix can't read (AZW3…), named.
+    UnreadableEbook(&'static str),
     /// Anything else.
     Other,
 }
 
 /// What the file at `path` is, from its first bytes (and, for a picture, from MuPDF's
-/// reading of it).
+/// reading of it; for an e-book, from its lists of what is in it).
 pub fn source_kind(path: &Path) -> Result<SourceKind> {
     let data = std::fs::read(path)?;
-    Ok(kind_of(&data))
+    let kind = kind_of(&data);
+    Ok(match kind {
+        SourceKind::Other => ebook::kind(path, &data).unwrap_or(kind),
+        kind => kind,
+    })
 }
 
+/// What `data` is, an e-book aside.
 fn kind_of(data: &[u8]) -> SourceKind {
     // A PDF may have bytes before its header (readers look in the first kilobyte).
     if data.windows(5).take(1024).any(|w| w == b"%PDF-") {
@@ -154,6 +169,40 @@ pub fn stamp_new(doc: &mut PdfDocument, creator: &str) -> Result<()> {
     info.dict_put("Creator", PdfObject::new_string(creator)?)?;
     info.dict_put("CreationDate", PdfObject::new_string(&now)?)?;
     info.dict_put("ModDate", PdfObject::new_string(&now)?)?;
+    Ok(())
+}
+
+/// Gives `doc`, made of one e-book alone, what `book`, that book's own PDF, says about it:
+/// its title, its authors and its language.
+pub fn describe_as(doc: &mut PdfDocument, book: &PdfDocument) -> Result<()> {
+    let text = |dict: Option<PdfObject>, key: &str| -> Result<Option<String>> {
+        let value = match dict {
+            Some(dict) => dict.get_dict(key)?,
+            None => None,
+        };
+        Ok(match value {
+            Some(v) if v.is_string()? => Some(v.as_string_lossy()?),
+            _ => None,
+        })
+    };
+    let mut trailer = doc.trailer()?;
+    for key in ["Title", "Author"] {
+        if let Some(value) = text(book.trailer()?.get_dict("Info")?, key)? {
+            let mut info = match trailer.get_dict("Info")? {
+                Some(info) if info.is_dict()? => info,
+                _ => {
+                    let info = doc.add_object(&doc.new_dict()?)?;
+                    trailer.dict_put("Info", info.clone())?;
+                    info
+                }
+            };
+            info.dict_put(key, text_string(doc, &value)?)?;
+        }
+    }
+    if let Some(language) = text(Some(book.catalog()?), "Lang")? {
+        doc.catalog()?
+            .dict_put("Lang", text_string(doc, &language)?)?;
+    }
     Ok(())
 }
 

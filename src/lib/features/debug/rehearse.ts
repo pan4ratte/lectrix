@@ -169,10 +169,9 @@ export function rehearsePdfaRemoved() {
 	app.notifyPdfaRemoved(app.active?.name ?? 'report.pdf', { part: 1, conformance: 'B' });
 }
 
-/** The note for pictures dropped where only PDFs go (section 6.16), one picture or
- * several. Its button opens the Create view, without the pictures. */
-export function rehearsePicturesDropped(several: boolean) {
-	const names = several ? ['IMG_0412.jpg', 'IMG_0413.jpg', 'scan.tif'] : ['IMG_0412.jpg'];
+/** The note for pictures and e-books dropped where only PDFs go (section 6.16): a picture,
+ * an e-book, or several of both. Its button opens the Create view, without the files. */
+export function rehearsePicturesDropped(names: string[]) {
 	app.picturesDropped({ token: 0, names }, () => app.openCreate());
 }
 

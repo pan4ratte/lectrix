@@ -2,6 +2,7 @@
 // WebP picture is refused, named), their pages fitted on A4 and turned, a picture's page
 // removed, and the new document opens unsaved; saved, its pages are the pictures' and the
 // PDF's, their labels continuing the PDF's numbering. One PDF per file makes one of each.
+// E-books are laid out on pages, again for other options, and keep their contents.
 
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { OUT, ROOT, launch, statusText } from '../lib/app.mjs';
-import { cli, sample } from '../lib/pdfcli.mjs';
+import { cli, outlineLines, sample, sampleBook } from '../lib/pdfcli.mjs';
 
 const PICTURES = join(ROOT, 'crates', 'pdf-core', 'tests', 'fixtures', 'pictures');
 
@@ -66,7 +67,7 @@ test('make a PDF of pictures and a PDF, then save it', async () => {
 	try {
 		await (await browser.$('[data-tool="create"]')).click();
 		await (await browser.$('div[role=tab][data-tip="Create PDF"]')).waitForDisplayed();
-		assert.match(await bodyText(browser), /Make a PDF from pictures and PDFs/);
+		assert.match(await bodyText(browser), /Make a PDF from pictures, e-books and PDFs/);
 		await (await browser.$('button*=Add files')).click();
 		await waitForCells(
 			browser,
@@ -90,7 +91,7 @@ test('make a PDF of pictures and a PDF, then save it', async () => {
 		await (await browser.$('label*=Fit on paper')).click();
 		await choose(browser, 'Paper', 'A4 (210 × 297 mm)');
 		await choose(browser, 'Margins', 'None');
-		await browser.waitUntil(async () => !(await bodyText(browser)).includes('Changing the pictures’ pages'), {
+		await browser.waitUntil(async () => !(await bodyText(browser)).includes('Changing the pages'), {
 			timeoutMsg: 'the pictures were not made again'
 		});
 		// Turn the PNG's page, remove the TIFF's second.
@@ -173,11 +174,11 @@ test('pictures fitted on paper of a custom size', async () => {
 		await waitForCells(browser, ['create-quad.png'], 'picture added');
 		await (await browser.$('label*=Fit on paper')).click();
 		await choose(browser, 'Paper', 'Custom size');
-		const width = await browser.$('[data-create-width]');
-		const height = await browser.$('[data-create-height]');
+		const width = await browser.$('[data-size-field=create-width]');
+		const height = await browser.$('[data-size-field=create-height]');
 		await width.waitForDisplayed();
 		// Typed in the system's unit, which the pane names.
-		const inches = await browser.execute(() => document.querySelector('[data-create-height]')?.nextElementSibling?.textContent === 'in');
+		const inches = await browser.execute(() => document.querySelector('[data-size-field=create-height]')?.nextElementSibling?.textContent === 'in');
 		const [w, h] = inches ? ['4', '6'] : ['100', '150'];
 
 		// Too small: said, and not taken.
@@ -192,7 +193,7 @@ test('pictures fitted on paper of a custom size', async () => {
 		await height.setValue(h);
 		await browser.keys('Enter');
 		await browser.waitUntil(async () => !(await bodyText(browser)).includes('Between '), { timeoutMsg: 'the sizes were not taken' });
-		await browser.waitUntil(async () => !(await bodyText(browser)).includes('Changing the pictures’ pages'), {
+		await browser.waitUntil(async () => !(await bodyText(browser)).includes('Changing the pages'), {
 			timeoutMsg: 'the picture was not made again'
 		});
 		await (await browser.$('button=Create')).click();
@@ -315,4 +316,104 @@ test('files that take a while to read are counted, and Stop gives the insertion 
 		await stop();
 		rmSync(big, { force: true });
 	}
+});
+
+test('make a PDF of an e-book, laid out again with larger text', async () => {
+	const epub = sampleBook('create-book.epub', 'epub');
+	const shop = sampleBook('create-shop.epub', 'protected-epub');
+	const out = join(OUT, 'created-book.pdf');
+	rmSync(out, { force: true });
+	const { browser, stop } = await launch([], { dialogs: [[epub, shop], out] });
+	const count = async () => (await cells(browser)).length;
+	const again = () => browser.$('[data-create-pane]').$('button=Lay out again');
+	try {
+		await browser.keys(['Control', 'n']);
+		await (await browser.$('button*=Add files')).click();
+		await browser.waitUntil(async () => (await count()) > 3, { timeout: 15_000, timeoutMsg: 'the e-book was not added' });
+		const before = await count();
+		assert.equal((await cells(browser))[0], 'create-book.epub, page 1');
+		await browser.waitUntil(async () => (await bodyText(browser)).includes('This e-book is protected by its shop'), {
+			timeoutMsg: 'the protected e-book was not refused'
+		});
+		// Only an e-book's options are there, and those of its bookmarks.
+		let pane = await browser.execute(() => document.querySelector('[data-create-pane]').innerText);
+		assert.match(pane, /E-book pages/);
+		assert.doesNotMatch(pane, /Picture pages|Lay out again/);
+		assert.match(pane, /One bookmark per e-book/);
+		await browser.saveScreenshot(join(OUT, 'create-book.png'));
+
+		// Larger text, laid out when asked: more pages.
+		await choose(browser, 'E-book text size', '16 pt');
+		await (await again()).waitForDisplayed();
+		assert.equal(await count(), before);
+		await (await again()).click();
+		await browser.waitUntil(async () => (await count()) > before, { timeout: 15_000, timeoutMsg: 'the e-book was not laid out again' });
+		await (await again()).waitForExist({ reverse: true });
+		const larger = await count();
+
+		// A page removed, then other options: the pane says it would come back. Creating asks
+		// about it, and can keep the pages as they are.
+		await (await browser.$('[role=option][aria-posinset="2"]')).click();
+		await browser.keys('Delete');
+		await browser.waitUntil(async () => (await count()) === larger - 1, { timeoutMsg: 'the page was not removed' });
+		await choose(browser, 'E-book text size', '11 pt');
+		await browser.waitUntil(async () => (await bodyText(browser)).includes('pages you removed come back'), {
+			timeoutMsg: 'nothing says that the removed page would come back'
+		});
+		await browser.saveScreenshot(join(OUT, 'create-book-again.png'));
+		await (await browser.$('button=Create')).click();
+		const ask = await browser.$('[role=alertdialog]');
+		await ask.waitForDisplayed();
+		assert.match(await ask.getText(), /Lay out the e-books again\?/);
+		await (await ask.$('button=Lay out again')).click();
+		await browser.waitUntil(async () => (await activeTab(browser)).includes('create-book.pdf'), {
+			timeout: 15_000,
+			timeoutMsg: `the new document did not open: ${await activeTab(browser)}`
+		});
+		assert.match(await bodyText(browser), new RegExp(`Created a PDF of ${before} pages\\.`));
+		await browser.keys(['Control', 's']);
+		await browser.waitUntil(async () => /All changes saved$/.test(await statusText(browser)), { timeoutMsg: 'not saved' });
+	} finally {
+		await stop();
+	}
+	const report = cli('info', out);
+	assert.match(report, /^first page sizes \(pt\): 419\.53x595\.28/m);
+	// The book's contents, not under a bookmark that names the file.
+	assert.match(outlineLines(out)[0], /One: The Stairs -> page 2/);
+});
+
+test('an e-book inserted into a document', async () => {
+	const doc = sample('insert-book-into.pdf', 3);
+	const fb2 = sampleBook('insert-book.fb2', 'fb2');
+	const { browser, stop } = await launch([doc], { dialogs: [[fb2]] });
+	const count = async () => (await browser.$('[data-organize-count]')).getText();
+	try {
+		await (await browser.$('[data-page="0"]')).waitForExist({ timeout: 10_000 });
+		await (await browser.$('button=Document')).click();
+		await (await browser.$('div*=Insert pages from file')).click();
+		const dialog = await browser.$('[role=dialog]');
+		await dialog.waitForDisplayed({ timeout: 15_000 });
+		const asked = await dialog.getText();
+		assert.match(asked, /Insert pages from insert-book\.fb2/);
+		assert.match(asked, /The e-book is laid out on pages, with its links\./);
+		assert.match(asked, /E-book pages/);
+		assert.doesNotMatch(asked, /Picture pages/);
+		await (await dialog.$('button[aria-label="E-book page"]')).click();
+		await (await browser.$('[role="option"]=E-reader (90 × 122 mm)')).click();
+		// (An e-reader's small page has small margins.)
+		assert.match(await (await dialog.$('button[aria-label="E-book margins"]')).getText(), /^Small/);
+		await browser.saveScreenshot(join(OUT, 'insert-book.png'));
+		await (await dialog.$('button[type=submit]')).click();
+		await browser.waitUntil(async () => /^\d+ of \d+ pages selected$/.test(await count()), {
+			timeout: 15_000,
+			timeoutMsg: `the pages did not arrive: ${await count()}`
+		});
+		await browser.keys(['Control', 's']);
+		await browser.waitUntil(async () => /All changes saved$/.test(await statusText(browser)), { timeoutMsg: 'not saved' });
+	} finally {
+		await stop();
+	}
+	const report = cli('info', doc);
+	assert.match(report, /^first page sizes \(pt\): .*255\.12x345\.83/m);
+	assert.ok(outlineLines(doc).length > 1, 'the book’s contents are not among the bookmarks');
 });

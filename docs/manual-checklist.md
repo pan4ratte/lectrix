@@ -433,6 +433,20 @@ multi-page TIFF, a CMYK JPEG if you have one.
       which opens the view with them. Drop them on the Create view: they are added.
 - [ ] **One PDF per file**: a tab for each file, named after it; the Save dialog starts in
       its folder.
+- [ ] Add an EPUB, an FB2 and a MOBI book of your own, one of them in Russian: each opens on
+      its cover, the text is justified, words are divided where they should be, and italics,
+      tables and pictures are as in the book. No picture crosses the margins.
+- [ ] Create a PDF of one book and open it in Acrobat Reader, Edge, Firefox and Foxit: the
+      bookmarks are the book's contents and lead to their chapters; a note's number leads to
+      the note and back; a web address opens the browser; text can be searched and copied.
+      Document Properties shows the book's title and author.
+- [ ] Pick another **Text size**: nothing changes until **Lay out again**. Remove a page of
+      the book and pick another size: the pane says the page will come back. **Create** then
+      asks which pages to use.
+- [ ] A book bought from a shop with protection, and an `.azw3`, are refused with a message
+      that says why. An EPUB dropped on the window offers **Create PDF**.
+- [ ] **Insert pages from file** with an e-book: the dialog asks for its pages' size, and the
+      book's links still work inside the document. Undo takes it out in one step.
 
 ## Print
 

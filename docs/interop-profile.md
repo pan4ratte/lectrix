@@ -256,7 +256,7 @@ a font that is not embedded), which is why a save that may break the claim remov
 decided in `session.rs` (`Operation::may_break_pdfa`); tested in
 `crates/pdf-core/tests/pdfa.rs` and `tests/e2e/specs/pdfa.test.mjs`.
 
-## Pages Lectrix makes (ADR 0047)
+## Pages Lectrix makes (ADR 0047, 0048)
 
 Create PDF (section 6.16), and inserting pictures into a document (section 6.7), makes pages of pictures. Each is written conservatively, as
 Acrobat writes such pages, and checked by `crates/pdf-core/tests/create.rs`:
@@ -272,6 +272,18 @@ Acrobat writes such pages, and checked by `crates/pdf-core/tests/create.rs`:
 - The document's `/Info` has `/Creator` (Lectrix), `/CreationDate` and `/ModDate` with a
   time zone, and no `/Title`. Bookmarks and page labels follow Combine's rules (section
   6.4).
+
+E-books (section 6.16) become pages of text, checked by `crates/pdf-core/tests/ebooks.rs`:
+
+- Text stays text: Type 0 fonts, embedded as subsets, with a `/ToUnicode` map, so it can be
+  selected, searched and read aloud. Only fonts whose licence bits allow embedding are
+  used. There is no structure tree, so the file is not tagged.
+- Links are `/Link` annotations with `/Border [0 0 0]`, `/F 4` and `/P`: `/Dest [page /XYZ
+  null y null]` to a place in the book, an `/S /URI` action for a web or mail address. A
+  link to nowhere is left out. Links have no `/AP`, as everywhere.
+- The contents are the outline, with explicit destinations. `/Title` and `/Author` in
+  `/Info` and `/Lang` in the catalog are the book's, when it is alone in the file.
+- Pictures without a colour profile are in device colour spaces, as above.
 
 ## Engine notes (from the interop harness)
 

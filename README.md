@@ -88,9 +88,9 @@ Give the front matter roman numerals, start the body at 1, add a prefix to the a
 
 Add several PDFs, see all their pages together in one grid, then reorder, rotate or remove pages before combining them into a new file. Bookmarks and page numbering come along.
 
-### Make a PDF of pictures
+### Make a PDF of pictures and e-books
 
-Turn photos, scans and screenshots into a PDF, on their own or with PDFs among them. Each picture becomes a page of its own size or is fitted on the paper you choose, phone photos stand upright, and photos keep their quality unless you ask for a smaller file.
+Turn photos, scans, screenshots and EPUB, FB2 and MOBI books into a PDF, on their own or with PDFs among them. Each picture becomes a page of its own size or is fitted on the paper you choose, phone photos stand upright, and photos keep their quality unless you ask for a smaller file. An e-book is laid out on pages of the size you pick, with its contents as bookmarks and its links working.
 
 ### Compare two versions
 

@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultSettings, marginOptions, pagePaperLabel, parseSize, regionPaper, sizeLimitsText, sizeText, sizeUnit } from './options.ts';
+import {
+	bookMarginOptions,
+	defaultSettings,
+	marginForPage,
+	marginOptions,
+	pagePaperLabel,
+	parseSize,
+	regionPaper,
+	sizeLimitsText,
+	sizeText,
+	sizeUnit,
+	textSizeOptions
+} from './options.ts';
 
 describe('the paper of the system’s region', () => {
 	it('is Letter where Letter is used, A4 elsewhere', () => {
@@ -23,6 +35,11 @@ describe('the paper of the system’s region', () => {
 			customHeight: 841.89,
 			margin: 0,
 			quality: 'original',
+			bookPage: 'a5',
+			bookWidth: 419.53,
+			bookHeight: 595.28,
+			bookMargin: 42.52,
+			textSize: 11,
 			perFile: false
 		});
 	});
@@ -45,6 +62,33 @@ describe('margins', () => {
 		const { options, value } = marginOptions('en-US', 28.35);
 		expect(value).toBe(28.35);
 		expect(options.map((o) => o.label)).toEqual(['None', 'Small (¼ in)', '0.39 in', 'Medium (½ in)', 'Large (1 in)']);
+	});
+});
+
+describe('e-books’ pages', () => {
+	it('begin with the margins there are in the system’s units', () => {
+		expect(bookMarginOptions('de-DE', 42.519684).value).toBe(42.52);
+		expect(bookMarginOptions('de-DE', 42.519684).options).toHaveLength(5);
+		expect(bookMarginOptions('en-US', 42.519684).options.map((o) => o.label)).toEqual([
+			'None',
+			'Small (0.2 in)',
+			'Medium (0.6 in)',
+			'Large (1 in)'
+		]);
+	});
+
+	it('have small margins on an e-reader’s, unless others were picked', () => {
+		expect(marginForPage('a5', 'ereader', 42.519684)).toBe(14.17);
+		expect(marginForPage('ereader', 'a4', 14.17)).toBe(42.52);
+		expect(marginForPage('a5', 'ereader', 0)).toBe(0);
+		expect(marginForPage('a5', 'a4', 14.17)).toBe(14.17);
+	});
+
+	it('list a text size that is not among those offered', () => {
+		expect(textSizeOptions(11)).toMatchObject({ value: 11 });
+		const { options, value } = textSizeOptions(15);
+		expect(value).toBe(15);
+		expect(options.map((o) => o.value)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 24]);
 	});
 });
 

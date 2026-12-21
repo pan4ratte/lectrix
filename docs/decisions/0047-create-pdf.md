@@ -91,6 +91,16 @@ its inverted values; a multi-page TIFF makes a page of each; no `/Title` is set.
 - Point 6 above is amended: pictures also enter Lectrix through Insert pages from file and a
   drop on the grid of a document's pages.
 
+## Job 3: e-books (2026-12-21)
+
+- E-books are sources as pictures are, made into PDFs by `create::ebook` (ADR 0048), in the
+  Create view and in Insert pages from file. The mark on a source says what it is
+  (`CreateKind`), and an e-book keeps its bookmarks, as a PDF does.
+- Point 2 above holds for them, but for one thing: they are laid out again when the user
+  says so, not as an option changes.
+- Adding files to the Create view shows progress and can be stopped, since a book takes
+  seconds.
+
 ## Alternatives considered
 
 - **Pictures in the Combine view.** One view fewer, but the user wanted Combine to stay as

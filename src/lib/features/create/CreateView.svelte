@@ -1,8 +1,8 @@
 <script lang="ts">
 	// The Create view (section 6.16): the files on the left with the options, in a pane that
 	// resizes from its edge as the side panes do, every page of every file in one grid, and
-	// the Create button. Files are PDFs and pictures; pictures are made into pages as they
-	// are added. Pages can be reordered, turned and removed as in the Combine view; the
+	// the Create button. Files are PDFs, pictures and e-books; the last two are made into pages
+	// as they are added. Pages can be reordered, turned and removed as in the Combine view; the
 	// files are only read, and the new documents open unsaved.
 	import { FilePlus, ImagePlus, Redo2, RotateCcw, RotateCw, Trash, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
 
@@ -14,17 +14,20 @@
 	import CopyProgress from '#lib/features/merge/CopyProgress.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
 
+	import BookOptions from './BookOptions.svelte';
+	import { bookmarkedKinds } from './books.ts';
 	import type { CreateState } from './create.svelte.ts';
 	import { PAPERS } from './options.ts';
 	import PictureOptions from './PictureOptions.svelte';
 
 	let { create }: { create: CreateState } = $props();
 
-	const BOOKMARK_OPTIONS: { value: BookmarkMode; label: string }[] = [
-		{ value: 'nest', label: 'One bookmark per PDF, with its bookmarks inside' },
-		{ value: 'flat', label: 'Each PDF’s bookmarks as they are' },
+	const bookmarked = $derived(bookmarkedKinds(create.sources.map((s) => s.kind)));
+	const bookmarkOptions = $derived<{ value: BookmarkMode; label: string }[]>([
+		{ value: 'nest', label: `One bookmark per ${bookmarked}, with its bookmarks inside` },
+		{ value: 'flat', label: `Each ${bookmarked}’s bookmarks as they are` },
 		{ value: 'drop', label: 'No bookmarks' }
-	];
+	]);
 	const LABEL_OPTIONS: { value: LabelMode; label: string }[] = [
 		{ value: 'keep', label: 'Each page keeps its label' },
 		{ value: 'continuous', label: 'Number all pages 1, 2, 3…' },
@@ -63,19 +66,39 @@
 		</div>
 		<CombineFiles combine={create} />
 		<div class="flex max-h-[62%] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-t border-line p-3">
-			<fieldset class="flex flex-col gap-1.5 text-sm">
-				<legend class="mb-1 text-sm font-semibold">Picture pages</legend>
-				<PictureOptions
-					{settings}
-					paper={settings.paper}
-					papers={PAPERS}
-					onchange={(next) => create.setSettings(next)}
-					onpaper={(paper) => create.setSettings({ paper })}
-				/>
-			</fieldset>
+			<!-- (Before any file is there, the pictures' options can be picked for them.) -->
+			{#if create.hasPictures || !create.hasBooks}
+				<fieldset class="flex flex-col gap-1.5 text-sm">
+					<legend class="mb-1 text-sm font-semibold">Picture pages</legend>
+					<PictureOptions
+						{settings}
+						paper={settings.paper}
+						papers={PAPERS}
+						onchange={(next) => create.setSettings(next)}
+						onpaper={(paper) => create.setSettings({ paper })}
+					/>
+				</fieldset>
+			{/if}
+			{#if create.hasBooks}
+				<fieldset class="flex flex-col gap-1.5 text-sm" data-book-options>
+					<legend class="mb-1 text-sm font-semibold">E-book pages</legend>
+					<BookOptions {settings} onchange={(next) => create.setSettings(next)} />
+					{#if create.booksWaiting.length > 0}
+						<div class="mt-1 flex flex-col items-start gap-2" aria-live="polite">
+							{#if create.booksTouched}
+								<p class="text-xs text-fg-muted">
+									Laying out again undoes your changes to the e-books’ pages: pages you removed come back, and turned and moved ones are as
+									they were.
+								</p>
+							{/if}
+							<button type="button" class="button h-7" disabled={busy} onclick={() => void create.layOutBooks()}>Lay out again</button>
+						</div>
+					{/if}
+				</fieldset>
+			{/if}
 			<fieldset class="flex flex-col gap-1.5">
 				<legend class="mb-1 text-sm font-semibold">Bookmarks</legend>
-				{#each BOOKMARK_OPTIONS as option (option.value)}
+				{#each bookmarkOptions as option (option.value)}
 					<label class="flex items-start gap-2 text-sm">
 						<input class="mt-0.5" type="radio" bind:group={create.bookmarks} value={option.value} />
 						{option.label}
@@ -193,12 +216,12 @@
 			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas p-8 text-center">
 				<ImagePlus size={40} aria-hidden="true" class="text-fg-muted" />
 				<h2 class="text-lg font-semibold">
-					{create.sources.length ? 'Every page was removed' : 'Make a PDF from pictures and PDFs'}
+					{create.sources.length ? 'Every page was removed' : 'Make a PDF from pictures, e-books and PDFs'}
 				</h2>
 				<p class="max-w-md text-fg-muted">
 					{create.sources.length
 						? `Put pages back from the file list, ${app.hint('undo', 'undo')}, or add more files.`
-						: 'Add pictures (JPEG, PNG, TIFF, BMP, GIF, JPEG 2000) and PDFs, or drop them here. You can reorder, turn and remove pages before creating; the files themselves are not changed.'}
+						: 'Add pictures (JPEG, PNG, TIFF, BMP, GIF, JPEG 2000), e-books (EPUB, FB2, MOBI) and PDFs, or drop them here. You can reorder, turn and remove pages before creating; the files themselves are not changed.'}
 				</p>
 				<button type="button" class="button button-primary gap-2" onclick={() => void create.addFiles()}>
 					<FilePlus size={16} aria-hidden="true" />
@@ -210,8 +233,8 @@
 		{/if}
 
 		<div class="flex h-14 shrink-0 items-center justify-end gap-2 border-t border-line bg-chrome px-4">
-			{#if create.converting}
-				<span class="mr-auto truncate text-sm text-fg-muted" aria-live="polite">Changing the pictures’ pages…</span>
+			{#if create.converting && create.laying.progress === null}
+				<span class="mr-auto truncate text-sm text-fg-muted" aria-live="polite">Changing the pages…</span>
 			{:else if create.combinedAs}
 				<span class="mr-auto truncate text-sm text-fg-muted">Created {create.combinedAs}</span>
 			{/if}
@@ -235,4 +258,17 @@
 	progress={create.running ? create.progress : null}
 	stopping={create.stopping}
 	onstop={() => create.stop()}
+/>
+<CopyProgress
+	heading="Adding files"
+	progress={create.reading.progress}
+	stopping={create.reading.stopping}
+	onstop={() => create.reading.stop()}
+/>
+<CopyProgress
+	heading="Laying out e-books"
+	reading="Making the pages"
+	progress={create.laying.progress}
+	stopping={create.laying.stopping}
+	onstop={() => create.laying.stop()}
 />

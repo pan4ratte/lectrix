@@ -4,6 +4,8 @@
 //! cases (every rotation, an offset CropBox, UserUnit) deterministically, and give the
 //! performance checks a large file of known shape.
 
+pub mod books;
+
 use mupdf::pdf::{PdfDocument, PdfObject};
 use mupdf::{Buffer, Font, SimpleFontEncoding};
 

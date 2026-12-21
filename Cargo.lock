@@ -2492,7 +2492,7 @@ dependencies = [
 [[package]]
 name = "mupdf-sys"
 version = "0.8.0"
-source = "git+https://github.com/pan4ratte/mupdf-rs?rev=ee0ce8fa7c957a9640859c60e05ca06f8ebaab9d#ee0ce8fa7c957a9640859c60e05ca06f8ebaab9d"
+source = "git+https://github.com/pan4ratte/mupdf-rs?rev=cf91b865117c00b4d194318e9489e80d9a4b81f0#cf91b865117c00b4d194318e9489e80d9a4b81f0"
 dependencies = [
  "bindgen",
  "cc",

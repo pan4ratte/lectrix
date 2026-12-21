@@ -6,6 +6,11 @@ import type { MergeStage } from "./MergeStage";
  */
 export type MergeProgress = { stage: MergeStage, 
 /**
- * Pages copied so far, of `total`.
+ * Pages copied so far, or files done, of `total`.
  */
-done: number, total: number, };
+done: number, total: number, 
+/**
+ * How much is done of the files being read (an e-book takes seconds), in files: 0.5 for
+ * half of one.
+ */
+part: number, };

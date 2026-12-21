@@ -7,7 +7,8 @@
 	import Dropdown from '#lib/components/Dropdown.svelte';
 	import type { CreateQuality, CreateSettings } from '#lib/ipc/index.ts';
 
-	import { QUALITIES, marginOptions, parseSize, sizeLimitsText, sizeText, sizeUnit } from './options.ts';
+	import { QUALITIES, marginOptions } from './options.ts';
+	import SizeFields from './SizeFields.svelte';
 
 	interface Props {
 		settings: CreateSettings;
@@ -25,33 +26,6 @@
 	const locale = typeof navigator === 'undefined' ? 'en-US' : navigator.language;
 	const margins = $derived(marginOptions(locale, settings.margin));
 	const qualityDetail = $derived(QUALITIES.find((q) => q.value === settings.quality)?.detail ?? '');
-
-	/** A custom side that was typed but isn't a size Lectrix takes: which, and the text. */
-	let badSide = $state<{ side: 'customWidth' | 'customHeight'; text: string } | null>(null);
-
-	$effect(() => {
-		badSize = badSide !== null && settings.pageSize === 'paper' && paper === 'custom';
-	});
-
-	/** Takes a custom side typed in the field, or says what it may be. */
-	function setSide(side: 'customWidth' | 'customHeight', input: HTMLInputElement) {
-		const points = parseSize(input.value, locale);
-		if (points === null) {
-			badSide = { side, text: input.value };
-			return;
-		}
-		badSide = null;
-		input.value = sizeText(points, locale);
-		if (Math.abs(points - settings[side]) >= 0.01) onchange({ [side]: points });
-	}
-
-	function enterSends(event: KeyboardEvent) {
-		if (event.key !== 'Enter') return;
-		// (In a dialog, Enter takes the size; it doesn't send the dialog too. The event has to
-		// bubble: Svelte listens for it further up.)
-		event.preventDefault();
-		(event.currentTarget as HTMLInputElement).dispatchEvent(new Event('change', { bubbles: true }));
-	}
 </script>
 
 <label class="flex items-start gap-2">
@@ -82,46 +56,17 @@
 			value={paper}
 			label="Paper"
 			options={papers}
-			onchange={(picked: T) => {
-				badSide = null;
-				onpaper(picked);
-			}}
+			onchange={onpaper}
 		/>
 		{#if paper === 'custom'}
-			<span aria-hidden="true">Size</span>
-			<div class="flex min-w-0 items-center gap-1.5">
-				{#key settings.customWidth}
-					<input
-						class="field h-7 w-16 min-w-0 tabular-nums"
-						inputmode="decimal"
-						value={badSide?.side === 'customWidth' ? badSide.text : sizeText(settings.customWidth, locale)}
-						aria-label="Paper width, in {sizeUnit(locale) === 'in' ? 'inches' : 'millimetres'}"
-						aria-invalid={badSide?.side === 'customWidth'}
-						aria-describedby={badSide ? 'create-size-problem' : undefined}
-						data-create-width
-						onchange={(e) => setSide('customWidth', e.currentTarget)}
-						onkeydown={enterSends}
-					/>
-				{/key}
-				<span aria-hidden="true">×</span>
-				{#key settings.customHeight}
-					<input
-						class="field h-7 w-16 min-w-0 tabular-nums"
-						inputmode="decimal"
-						value={badSide?.side === 'customHeight' ? badSide.text : sizeText(settings.customHeight, locale)}
-						aria-label="Paper height, in {sizeUnit(locale) === 'in' ? 'inches' : 'millimetres'}"
-						aria-invalid={badSide?.side === 'customHeight'}
-						aria-describedby={badSide ? 'create-size-problem' : undefined}
-						data-create-height
-						onchange={(e) => setSide('customHeight', e.currentTarget)}
-						onkeydown={enterSends}
-					/>
-				{/key}
-				<span>{sizeUnit(locale)}</span>
-			</div>
-			{#if badSide}
-				<p id="create-size-problem" class="col-start-2 text-xs text-danger" role="alert">{sizeLimitsText(locale)}</p>
-			{/if}
+			<SizeFields
+				width={settings.customWidth}
+				height={settings.customHeight}
+				of="Paper"
+				field="create"
+				bind:bad={badSize}
+				onchange={(side, points) => onchange(side === 'width' ? { customWidth: points } : { customHeight: points })}
+			/>
 		{/if}
 		<span aria-hidden="true">Margins</span>
 		<Dropdown

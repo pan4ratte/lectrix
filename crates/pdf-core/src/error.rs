@@ -67,6 +67,12 @@ pub enum Error {
     /// indirect object): the pages are shown, but moving and deleting them is refused.
     #[error("the document's page tree is damaged and its pages cannot be rearranged")]
     DamagedPageTree,
+    /// An e-book that can be read only with its shop's key (DRM), given to Create PDF.
+    #[error("the e-book is protected")]
+    ProtectedBook,
+    /// An e-book that can't be made into pages: what is wrong, for the log.
+    #[error("the e-book is damaged: {0}")]
+    DamagedBook(String),
     /// The user stopped a long operation (combining files).
     #[error("cancelled")]
     Cancelled,

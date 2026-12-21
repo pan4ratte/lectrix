@@ -75,6 +75,9 @@ export type {
 export type { Bookmark } from './generated/Bookmark';
 export type { CreateOutcome, CreateRequest, CreateSettings, CreateSource, DropTarget, PicturesDropped };
 export type { CreatePageSize } from './generated/CreatePageSize';
+export type { BookLayout } from './generated/BookLayout';
+export type { BookPage } from './generated/BookPage';
+export type { CreateKind } from './generated/CreateKind';
 export type { CreatePaper } from './generated/CreatePaper';
 export type { CreateQuality } from './generated/CreateQuality';
 export type { FieldValueInput } from './generated/FieldValueInput';
@@ -626,20 +629,21 @@ export const enableEditing = (id: number) => invoke<void>('enable_editing', { id
 // Combining files and inserting pages (section 6.4). Sources are documents opened for
 // that purpose only: not tabs. Close them with closeDocument when they are no longer needed.
 export const openMergeSources = (recent: number | null = null) => invoke<OpenResult[]>('open_merge_sources', { recent });
-/** Files picked in the Open dialog, PDFs and pictures, to insert their pages; with progress
- * while they are read. `stopInsertReading` stops it, and it resolves to none. */
+/** Files picked in the Open dialog, PDFs, pictures and e-books, to insert their pages; with
+ * progress while they are read. `stopReading` stops it, and it resolves to none. */
 export function openInsertSources(onProgress: (p: MergeProgress) => void) {
 	const channel = new Channel<MergeProgress>();
 	channel.onmessage = onProgress;
 	return invoke<CreateSource[]>('open_insert_sources', { onProgress: channel });
 }
-/** Stops reading the files to insert, picked or dropped. */
-export const stopInsertReading = () => invoke<void>('stop_insert_reading');
+/** Stops reading files to insert or to add to the Create view, picked or dropped, and making
+ * that view's files into pages again. */
+export const stopReading = () => invoke<void>('stop_reading');
 /** The options used last for pictures inserted into a document; null the first time. */
 export const insertPictureSettings = () => invoke<CreateSettings | null>('insert_picture_settings');
-/** Makes the pages of the pictures among the sources `ids` as `settings` say, with progress;
- * on paper, on `pagePaper` (width and height in points) instead of the settings' paper, if
- * given. Resolves to the sources to insert, in order: new ids for the pictures made again
+/** Makes the pages of the pictures and e-books among the sources `ids` as `settings` say, with
+ * progress; pictures on paper, on `pagePaper` (width and height in points) instead of the settings' paper, if
+ * given. Resolves to the sources to insert, in order: new ids for the files made again
  * (close them once they are in, and the old ones). `cancelMerge` stops it. */
 export function prepareInsertPictures(
 	ids: number[],
@@ -676,12 +680,27 @@ export const cancelMerge = () => invoke<void>('cancel_merge');
 /** The Create view's options used last; null the first time. */
 export const createSettings = () => invoke<CreateSettings | null>('create_settings');
 export const setCreateSettings = (settings: CreateSettings) => invoke<void>('set_create_settings', { settings });
-/** Files picked in the Open dialog (or the recent file at `recent`) added to the Create view. */
-export const openCreateSources = (recent: number | null = null) => invoke<CreateSource[]>('open_create_sources', { recent });
-/** Pictures dropped where they couldn't go, added to the Create view. */
-export const openCreateDropped = (token: number) => invoke<CreateSource[]>('open_create_dropped', { token });
-/** The pictures of sources `ids` made again with the remembered options; new ids in their place. */
-export const convertCreateSources = (ids: number[]) => invoke<CreateSource[]>('convert_create_sources', { ids });
+/** Files picked in the Open dialog (or the recent file at `recent`) added to the Create view,
+ * with progress while they are read. `stopReading` stops it, and it resolves to none. */
+export function openCreateSources(recent: number | null, onProgress: (p: MergeProgress) => void) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<CreateSource[]>('open_create_sources', { recent, onProgress: channel });
+}
+/** Pictures and e-books dropped where they couldn't go, added to the Create view, as
+ * `openCreateSources` adds files. */
+export function openCreateDropped(token: number, onProgress: (p: MergeProgress) => void) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<CreateSource[]>('open_create_dropped', { token, onProgress: channel });
+}
+/** The pictures and e-books of sources `ids` made again with the remembered options; new ids
+ * in their place. `stopReading` stops it: it fails as cancelled, and all stay as they are. */
+export function convertCreateSources(ids: number[], onProgress: (p: MergeProgress) => void) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<CreateSource[]>('convert_create_sources', { ids, onProgress: channel });
+}
 /** Makes the new documents with progress and opens them, not saved yet. `cancelMerge` stops it. */
 export function executeCreate(request: CreateRequest, onProgress: (p: MergeProgress) => void) {
 	const channel = new Channel<MergeProgress>();
@@ -805,9 +824,12 @@ export const onSettingsChanged = (handler: (settings: Settings) => void): Promis
 export const onMergeSourcesAdded = (handler: (results: OpenResult[]) => void): Promise<UnlistenFn> =>
 	listen<OpenResult[]>('merge-sources-added', (e) => handler(e.payload));
 
-/** Files dropped on this window's Create view, added (pictures made into PDFs). */
+/** Files dropped on this window's Create view, added (pictures and e-books made into PDFs). */
 export const onCreateSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
 	listen<CreateSource[]>('create-sources-added', (e) => handler(e.payload));
+/** Those files are being read: how many so far. */
+export const onCreateSourcesReading = (handler: (progress: MergeProgress) => void): Promise<UnlistenFn> =>
+	listen<MergeProgress>('create-sources-reading', (e) => handler(e.payload));
 /** Files dropped on a document's grid of pages, opened to insert their pages. */
 export const onInsertSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
 	listen<CreateSource[]>('insert-sources-added', (e) => handler(e.payload));

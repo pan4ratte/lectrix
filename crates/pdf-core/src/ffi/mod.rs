@@ -8,6 +8,7 @@ pub mod compress;
 mod content;
 pub mod create;
 mod crypt;
+pub mod ebook;
 pub mod forms;
 pub mod images;
 mod journal;

@@ -8,23 +8,25 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## Unreleased
 
-Make a PDF of your photos, scans and screenshots with Create PDF.
+Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 
 ### Start screen
 
-- A **Create PDF** card makes a PDF of pictures and PDFs. Drag a file from **Recent files** onto it to start with that file.
+- A **Create PDF** card makes a PDF of pictures, e-books and PDFs. Drag a file from **Recent files** onto it to start with that file.
 
 ### Combining files
 
 - **Insert pages from file** takes pictures too: add a photo, a scan or a screenshot to a document, on its own or together with PDFs, or drop it between two pages in **Organize pages**. **Fit on paper** offers the size of the page before it first, so a scan added to a Letter document comes as a Letter page. **Undo** takes everything you inserted with a picture back in one step.
+- It takes e-books too (EPUB, FB2 and MOBI), laid out on pages of the size you pick, with their bookmarks and links.
 
 ### Creating PDFs
 
-- Make a PDF of pictures and PDFs with **File > Create PDF…** or **Ctrl+N**: add JPEG, PNG, TIFF, BMP, GIF and JPEG 2000 pictures and PDFs, put their pages in order, turn or remove them, and create. The new PDF opens in a tab, ready to save.
+- Make a PDF of pictures, e-books and PDFs with **File > Create PDF…** or **Ctrl+N**: add JPEG, PNG, TIFF, BMP, GIF and JPEG 2000 pictures, EPUB, FB2 and MOBI books and PDFs, put their pages in order, turn or remove them, and create. The new PDF opens in a tab, ready to save.
 - Each picture becomes a page its own size, or is fitted on A4, Letter, another paper size or a size you type, with the margins you choose. Phone photos stand upright, and every page of a multi-page TIFF is added.
 - Pictures keep their quality: photos are stored as they are, and screenshots and scans without loss. Pick **Balanced** or **Compact** under **Picture quality** for a smaller file.
+- An e-book becomes a PDF you can read anywhere: its cover first, its table of contents as bookmarks, and its links and footnotes working. Pick the page (A5, A4, Letter, an e-reader's or your own size), the margins and the size of the text; change them later and **Lay out again**.
 - **One PDF per file** makes a separate PDF of each file you add.
-- A picture dropped on the window or on **Combine files** offers to make a PDF of it. WebP and HEIC pictures can't be read yet, and Lectrix says so.
+- A picture or an e-book dropped on the window or on **Combine files** offers to make a PDF of it. WebP and HEIC pictures, Kindle's AZW3 books and books protected by their shop can't be read, and Lectrix says so.
 
 ## 1.6.0
 

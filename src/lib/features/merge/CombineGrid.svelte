@@ -31,7 +31,7 @@
 	function labelOf(page: CombinePage): string {
 		const source = combine.source(page.source);
 		// A picture's page is told by the picture's name (its pages are numbered 1 each).
-		if (source?.picture) return source.pages.length > 1 ? `${source.name} (${page.page + 1})` : source.name;
+		if (source?.kind === 'picture') return source.pages.length > 1 ? `${source.name} (${page.page + 1})` : source.name;
 		const label = source?.labels?.[page.page];
 		const number = String(page.page + 1);
 		return label && label !== number ? `${label} (${number})` : number;
@@ -51,7 +51,7 @@
 	function describe(page: CombinePage, index: number): string {
 		const source = combine.source(page.source);
 		const turned = page.rotation ? `, turned ${page.rotation}°` : '';
-		const what = source?.picture ? labelOf(page) : `${source?.name ?? ''}, page ${labelOf(page)}`;
+		const what = source?.kind === 'picture' ? labelOf(page) : `${source?.name ?? ''}, page ${labelOf(page)}`;
 		return `${index + 1} of ${combine.pages.length}: ${what}${turned}`;
 	}
 </script>

@@ -74,7 +74,9 @@ const CREATE_SOURCES_ADDED: &str = "create-sources-added";
 const INSERT_SOURCES_ADDED: &str = "insert-sources-added";
 /// Sent to that window while they are read: how many, of how many.
 const INSERT_SOURCES_READING: &str = "insert-sources-reading";
-/// Event carrying `PicturesDropped` for pictures dropped where they can't go (tabs, a grid
+/// The same for files dropped on the Create view.
+const CREATE_SOURCES_READING: &str = "create-sources-reading";
+/// Event carrying `PicturesDropped` for pictures and e-books dropped where they can't go (tabs, a grid
 /// of pages), which the user may make a PDF of.
 const PICTURES_DROPPED: &str = "pictures-dropped";
 /// Event carrying `Settings`, for the windows other than the one that changed them.
@@ -108,7 +110,7 @@ pub struct AppState {
     compress: compress::Compress,
     /// Pictures dropped where they couldn't go, for Create PDF (section 6.16).
     create_drops: create::Drops,
-    insert_readings: create::Readings,
+    readings: create::Readings,
     /// Comparisons, waiting for their annotated copies and reports (section 6.13).
     compare: compare::Compare,
     /// Printers' sheets, and jobs printing (section 6.12).
@@ -203,9 +205,9 @@ fn opened_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
 }
 
 /// Opens paths off the main thread and tells the window `label`, which gets them as
-/// `target` says: as tabs, as sources of the view it shows, or, pictures made into PDFs,
-/// added to its Create view or to insert into the document it organizes. Pictures dropped elsewhere are kept for the user to make
-/// a PDF of (`pictures-dropped`); other files that are not PDFs are left alone.
+/// `target` says: as tabs, as sources of the view it shows, or, pictures and e-books made
+/// into PDFs, added to its Create view or to insert into the document it organizes. Pictures
+/// and e-books dropped elsewhere are kept for the user to make a PDF of (`pictures-dropped`); other files that are not PDFs are left alone.
 fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, label: String) {
     let app = app.clone();
     if matches!(target, DropTarget::Create | DropTarget::Insert) {
@@ -214,38 +216,36 @@ fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, 
         }
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<AppState>();
-            let (event, added) = if target == DropTarget::Insert {
-                let progress = |done, total| {
-                    let progress = commands::files_read(done, total);
-                    let _ = app.emit_to(label.as_str(), INSERT_SOURCES_READING, progress);
-                };
-                let added = state.insert_readings.run(&label, |cancel| {
-                    create::add_to_insert(
-                        &state.documents,
-                        &paths,
-                        cancel,
-                        &progress,
-                        state.platform,
-                        &state.store,
-                    )
-                });
-                (INSERT_SOURCES_ADDED, added)
+            let stored = |of: fn(&Store) -> Option<ipc::CreateSettings>| {
+                state.store.lock().ok().and_then(|s| of(&s))
+            };
+            let (reading, event, settings) = if target == DropTarget::Insert {
+                let settings = create::insertion_settings(stored(Store::insert_picture_settings));
+                (INSERT_SOURCES_READING, INSERT_SOURCES_ADDED, settings)
             } else {
-                let stored = state.store.lock().ok().and_then(|s| s.create_settings());
-                let added = create::add(
+                let settings = stored(Store::create_settings).unwrap_or_default();
+                (CREATE_SOURCES_READING, CREATE_SOURCES_ADDED, settings)
+            };
+            let progress = |read| {
+                let read = commands::files_read(ipc::MergeStage::Reading, read);
+                let _ = app.emit_to(label.as_str(), reading, read);
+            };
+            let added = state.readings.run(&label, |cancel| {
+                create::add(
                     &state.documents,
                     &paths,
-                    &stored.unwrap_or_default(),
+                    &settings,
+                    cancel,
+                    &progress,
                     state.platform,
                     &state.store,
-                );
-                (CREATE_SOURCES_ADDED, added)
-            };
+                )
+            });
             let added: Vec<CreateSource> = added
                 .into_iter()
                 .map(|s| CreateSource {
                     result: windows::adopt(&app, &label, s.result),
-                    picture: s.picture,
+                    ..s
                 })
                 .collect();
             if let Err(e) = app.emit_to(label.as_str(), event, added) {
@@ -256,7 +256,7 @@ fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, 
     }
     let pictures: Vec<PathBuf> = paths
         .iter()
-        .filter(|p| !is_pdf(p) && create::is_picture_name(p))
+        .filter(|p| !is_pdf(p) && create::is_convertible_name(p))
         .cloned()
         .collect();
     if !pictures.is_empty() {
@@ -518,7 +518,7 @@ pub fn run() {
                 protect: protect::Protect::default(),
                 compress: compress::Compress::new(compress_folder),
                 create_drops: create::Drops::default(),
-                insert_readings: create::Readings::default(),
+                readings: create::Readings::default(),
                 compare: compare::Compare::default(),
                 print: print::Print::default(),
                 export: export::Export::default(),
@@ -707,7 +707,7 @@ pub fn run() {
             commands::apply_operation,
             commands::open_merge_sources,
             commands::open_insert_sources,
-            commands::stop_insert_reading,
+            commands::stop_reading,
             commands::insert_picture_settings,
             commands::prepare_insert_pictures,
             commands::set_drop_target,

@@ -19,7 +19,7 @@ import {
 	onCloseDeclined,
 	openInsertSources,
 	prepareInsertPictures,
-	stopInsertReading,
+	stopReading,
 	openRecent,
 	reopenClosedDocument,
 	openStartupDocuments,
@@ -37,6 +37,7 @@ import {
 	undo as undoCommand,
 	unlockDocument,
 	type AppError,
+	type BookLayout,
 	type BookmarkMode,
 	type DocumentChange,
 	type ExportArea,
@@ -44,6 +45,7 @@ import {
 	type InsertLabelMode,
 	type MergeReport,
 	type MoveTarget,
+	type CreateKind,
 	type CreateSettings,
 	type CreateSource,
 	type MergeProgress,
@@ -81,7 +83,8 @@ import {
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { CompareState } from '#lib/features/compare/compare.svelte.ts';
 import { CombineState } from '#lib/features/merge/combine.svelte.ts';
-import { InsertReading } from '#lib/features/merge/reading.svelte.ts';
+import { FilesReading } from '#lib/features/merge/reading.svelte.ts';
+import { droppedText } from '#lib/features/create/books.ts';
 import { CreateState } from '#lib/features/create/create.svelte.ts';
 import { reportDetail, signedWarning } from '#lib/features/merge/pages.ts';
 import { clampThumbWidth, DEFAULT_THUMB_WIDTH } from '#lib/features/viewer/thumbs.ts';
@@ -182,14 +185,16 @@ export interface ProtectRequest {
 
 /** A file whose pages are to be inserted, open as a source. */
 export interface InsertFile extends DocumentInfo {
-	/** A picture, made into pages. */
-	picture: boolean;
+	/** What it is; a picture or an e-book is made into pages. */
+	kind: CreateKind;
+	/** How an e-book's pages are laid out. */
+	book: BookLayout | null;
 }
 
-/** How the pages of an insertion's pictures are made. */
+/** How the pages of an insertion's pictures and e-books are made. */
 export interface InsertPictures {
 	settings: CreateSettings;
-	/** Fitted on paper: paper of this size (width, height, in points), that of the page
+	/** Pictures fitted on paper: paper of this size (width, height, in points), that of the page
 	 * they go after, instead of the settings' paper. */
 	pagePaper: [number, number] | null;
 }
@@ -396,7 +401,7 @@ class AppStore {
 	/** "Insert pages from file" waiting for its options. */
 	insertRequest = $state<InsertRequest | null>(null);
 	/** The files of an insertion are being read, picked or dropped. */
-	readonly insertReading = new InsertReading(() => void stopInsertReading().catch(() => {}));
+	readonly insertReading = new FilesReading(() => void stopReading().catch(() => {}));
 	/** The pages of the insertion's pictures are being made: how far (null otherwise). */
 	insertProgress = $state<MergeProgress | null>(null);
 	/** An insertion whose files are being chosen or opened: each file's place in their
@@ -1053,7 +1058,7 @@ class AppStore {
 		await this.create?.addFiles(index);
 	}
 
-	/** Adds pictures dropped where they couldn't go (kept in Rust under `token`) to the
+	/** Adds pictures and e-books dropped where they couldn't go (kept in Rust under `token`) to the
 	 * Create view, shown for them. */
 	async createFromDropped(token: number) {
 		this.openCreate();
@@ -1068,12 +1073,10 @@ class AppStore {
 	 * note that offers to make a PDF of them, which `create` does (the Debug menu's
 	 * rehearsal only opens the view). */
 	picturesDropped(event: PicturesDropped, create: () => void = () => void this.createFromDropped(event.token)) {
-		const [first] = event.names;
-		if (first === undefined) return;
+		if (event.names.length === 0) return;
 		this.notify({
 			kind: 'info',
-			message: event.names.length === 1 ? `${first} is a picture, not a PDF.` : `${event.names.length} files are pictures, not PDFs.`,
-			suggestion: 'Create PDF makes a PDF of pictures.',
+			...droppedText(event.names),
 			action: { label: 'Create PDF', run: create }
 		});
 	}
@@ -1082,7 +1085,7 @@ class AppStore {
 	async closeCreate() {
 		const create = this.create;
 		if (!create) return;
-		if (create.running) {
+		if (create.running || create.laying.progress !== null || create.reading.progress !== null) {
 			this.notify({ kind: 'info', message: 'Lectrix is making a PDF.', suggestion: 'Stop it first, or wait for it to finish.' });
 			return;
 		}
@@ -1316,11 +1319,11 @@ class AppStore {
 			this.discardSources(added.map((a) => a.result));
 			return;
 		}
-		for (const { result, picture } of added) this.insertSourceOpened(result, pending.slots.push(null) - 1, picture);
+		for (const source of added) this.insertSourceOpened(source, pending.slots.push(null) - 1);
 		this.insertSourcesReady();
 	}
 
-	private insertSourceOpened(result: OpenResult, slot: number, picture = false) {
+	private insertSourceOpened({ result, kind, book }: CreateSource, slot: number) {
 		const pending = this.pendingInsert;
 		if (!pending) {
 			this.discardSources([result]);
@@ -1337,7 +1340,7 @@ class AppStore {
 		} else if (result.kind === 'opened') {
 			const source = result.document;
 			if (source.flags.canCopy) {
-				pending.slots[slot] = { ...source, picture };
+				pending.slots[slot] = { ...source, kind, book };
 				return;
 			}
 			void closeDocument(source.id).catch(() => {});
@@ -1361,7 +1364,8 @@ class AppStore {
 			return;
 		}
 		pending.waiting.delete(token);
-		if (result) this.insertSourceOpened(result, slot);
+		// (Only PDFs ask for one.)
+		if (result) this.insertSourceOpened({ result, kind: 'pdf', book: null }, slot);
 		this.insertSourcesReady();
 	}
 
@@ -1384,8 +1388,8 @@ class AppStore {
 	/**
 	 * Inserts the files' pages before the place asked for, in the files' order: every page
 	 * of each, or `pages` (0-based; all if empty) of a file that came alone. Each PDF is one
-	 * step to undo; with pictures among the files, whose pages are made as `pictures` says
-	 * first, all of them together are.
+	 * step to undo; with pictures or e-books among the files, whose pages are made as
+	 * `pictures` says first, all of them together are.
 	 */
 	async insertPages(
 		pages: number[],
@@ -1451,7 +1455,7 @@ class AppStore {
 			report.droppedBookmarks += part.droppedBookmarks;
 			report.bookmarksSkipped ||= part.bookmarksSkipped;
 		}
-		// The pictures made for this insertion are done with, whether they went in or not.
+		// The files made for this insertion are done with, whether they went in or not.
 		for (const id of ids) if (!opened.includes(id)) void closeDocument(id).catch(() => {});
 		if (files === 0) return false;
 		this.insertRequest = null;

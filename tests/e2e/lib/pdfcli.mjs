@@ -29,6 +29,16 @@ export function sample(name, pages = 5, options = []) {
 	return path;
 }
 
+/** A fresh generated e-book in target/test-output/e2e/<name>: `epub`, `protected-epub`,
+ * `fb2` or `mobi`. */
+export function sampleBook(name, kind) {
+	mkdirSync(OUT, { recursive: true });
+	const path = join(OUT, name);
+	rmSync(path, { force: true });
+	cli('sample-book', kind, path);
+	return path;
+}
+
 /** The outline as `pdf-cli outline show` prints it, one line per bookmark, without ids. */
 export function outlineLines(path) {
 	return cli('outline', 'show', path)

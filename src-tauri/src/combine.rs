@@ -42,6 +42,8 @@ pub struct Job {
     /// The app that made the document, for a new one (Create PDF): its `/Info` says so,
     /// with the date (`create::stamp_new`). None for Combine, whose result is like its files.
     pub creator: Option<&'static str>,
+    /// The new document is one e-book's: it says what the book says about itself.
+    pub about_book: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +96,11 @@ fn run_here(job: &Job, cancel: &AtomicBool, progress: &dyn Fn(Progress)) -> Resu
     let mut doc = doc;
     if let Some(creator) = job.creator {
         pdf_core::create::stamp_new(&mut doc, creator)?;
+    }
+    if job.about_book
+        && let Some(book) = sources.first()
+    {
+        pdf_core::create::describe_as(&mut doc, &book.doc)?;
     }
     progress(Progress::Writing);
     // Copied streams keep their compression; nothing is left unreferenced, so a plain full
@@ -187,6 +194,7 @@ mod tests {
             options: MergeOptions::default(),
             target: dir.join("combined.pdf"),
             creator: None,
+            about_book: false,
         }
     }
 

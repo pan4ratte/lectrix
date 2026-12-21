@@ -2393,10 +2393,11 @@ pub fn open_merge_sources(
         .collect())
 }
 
-/// Shows the Open dialog for the files to insert pages from, PDFs and pictures, and opens
-/// them as sources. The pictures are made into pages of their own size, until the dialog's
-/// options are known (`prepare_insert_pictures`). How many files are read goes to
-/// `on_progress`; stopped with `stop_insert_reading`, it opens none.
+/// Shows the Open dialog for the files to insert pages from, PDFs, pictures and e-books, and
+/// opens them as sources. Pictures are made into pages of their own size, and e-books laid
+/// out as last time, until the dialog's options are known (`prepare_insert_pictures`). How
+/// far they are read goes to
+/// `on_progress`; stopped with `stop_reading`, it opens none.
 #[tauri::command(async)]
 pub fn open_insert_sources(
     app: AppHandle,
@@ -2404,45 +2405,44 @@ pub fn open_insert_sources(
     state: State<'_, AppState>,
     on_progress: Channel<MergeProgress>,
 ) -> Result<Vec<CreateSource>, AppError> {
-    let paths = pick_pdfs_and_pictures(&app, "Insert pages from")?;
+    let paths = pick_files_to_convert(&app, "Insert pages from")?;
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    let progress = |done, total| {
-        let _ = on_progress.send(files_read(done, total));
+    let last = (state.store.lock().ok()).and_then(|s| s.insert_picture_settings());
+    let settings = crate::create::insertion_settings(last);
+    let progress = |reading| {
+        let _ = on_progress.send(files_read(MergeStage::Reading, reading));
     };
-    let added = state.insert_readings.run(window.label(), |cancel| {
-        crate::create::add_to_insert(
+    let added = state.readings.run(window.label(), |cancel| {
+        crate::create::add(
             &state.documents,
             &paths,
+            &settings,
             cancel,
             &progress,
             state.platform,
             &state.store,
         )
     });
-    Ok(added
-        .into_iter()
-        .map(|s| CreateSource {
-            result: windows::adopt(&app, window.label(), s.result),
-            picture: s.picture,
-        })
-        .collect())
+    Ok(adopt_sources(&app, &window, added))
 }
 
-/// Stops reading the files the asking window is to insert pages from.
+/// Stops reading the files the asking window adds to its Create view, makes again there, or
+/// is to insert pages from.
 #[tauri::command]
-pub fn stop_insert_reading(window: WebviewWindow, state: State<'_, AppState>) {
-    state.insert_readings.stop(window.label());
+pub fn stop_reading(window: WebviewWindow, state: State<'_, AppState>) {
+    state.readings.stop(window.label());
 }
 
-/// How many files to insert are read, for the frontend.
-pub fn files_read(done: usize, total: usize) -> MergeProgress {
+/// How far files read or made again are, for the frontend.
+pub fn files_read(stage: MergeStage, reading: crate::create::Reading) -> MergeProgress {
     let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
     MergeProgress {
-        stage: MergeStage::Reading,
-        done: n(done),
-        total: n(total),
+        stage,
+        done: n(reading.done),
+        total: n(reading.total),
+        part: reading.part,
     }
 }
 
@@ -2456,10 +2456,11 @@ pub fn insert_picture_settings(state: State<'_, AppState>) -> Option<CreateSetti
         .and_then(|s| s.insert_picture_settings())
 }
 
-/// Makes the pages of the pictures among an insertion's sources `ids` as `settings` say, and
-/// remembers those; on paper, `page_paper` is a width and height in points used instead of
-/// the settings' paper (that of the page they go after), and not remembered. The sources to insert come back in the same order: new ones for the
-/// pictures made again (the caller closes them, and the ones it asked with), the same ones
+/// Makes the pages of the pictures and the e-books among an insertion's sources `ids` as
+/// `settings` say, and remembers those; for pictures on paper, `page_paper` is a width and
+/// height in points used instead of the settings' paper (that of the page they go after),
+/// and not remembered. The sources to insert come back in the same order: new ones for the
+/// files made again (the caller closes them, and the ones it asked with), the same ones
 /// otherwise. Progress goes to `on_progress`; stopped with `cancel_merge`, it fails with the
 /// `cancelled` code and leaves nothing behind.
 #[tauri::command(async)]
@@ -2485,7 +2486,9 @@ pub fn prepare_insert_pictures(
         &ids,
         &settings,
         &cancel,
-        &pictures_progress(on_progress),
+        &|reading| {
+            let _ = on_progress.send(files_read(MergeStage::Preparing, reading));
+        },
         state.platform,
         &state.store,
     );
@@ -2608,6 +2611,7 @@ pub fn execute_merge(
         },
         target: target.clone(),
         creator: None,
+        about_book: false,
     };
     let started = Instant::now();
     let result = combine::run(job, cancel, report_progress(on_progress));
@@ -2655,6 +2659,7 @@ fn pictures_progress(on_progress: Channel<MergeProgress>) -> impl Fn(usize, usiz
             stage: MergeStage::Preparing,
             done: n(done),
             total: n(total),
+            part: 0.0,
         });
     }
 }
@@ -2668,11 +2673,13 @@ fn report_progress(on_progress: Channel<MergeProgress>) -> impl Fn(Progress) + S
                 stage: MergeStage::Copying,
                 done: n(done),
                 total: n(total),
+                part: 0.0,
             },
             Progress::Writing => MergeProgress {
                 stage: MergeStage::Writing,
                 done: 0,
                 total: 0,
+                part: 0.0,
             },
         };
         // The webview may have gone away; the job finishes regardless.
@@ -2779,18 +2786,19 @@ fn create_settings_now(state: &AppState) -> CreateSettings {
         .unwrap_or_default()
 }
 
-/// Shows the Open dialog for PDFs and pictures.
-fn pick_pdfs_and_pictures(app: &AppHandle, title: &str) -> Result<Vec<PathBuf>, AppError> {
+/// Shows the Open dialog for PDFs, pictures and e-books.
+fn pick_files_to_convert(app: &AppHandle, title: &str) -> Result<Vec<PathBuf>, AppError> {
+    use crate::create::{EBOOK_EXTENSIONS, PICTURE_EXTENSIONS};
     if let Some(answer) = scripted_answer() {
         return Ok(answer.unwrap_or_default());
     }
-    let mut both: Vec<&str> = vec!["pdf"];
-    both.extend_from_slice(crate::create::PICTURE_EXTENSIONS);
+    let all = [&["pdf"], PICTURE_EXTENSIONS, EBOOK_EXTENSIONS].concat();
     app.dialog()
         .file()
         .set_title(title)
-        .add_filter("PDFs and pictures", &both)
-        .add_filter("Pictures", crate::create::PICTURE_EXTENSIONS)
+        .add_filter("PDFs, pictures and e-books", &all)
+        .add_filter("Pictures", PICTURE_EXTENSIONS)
+        .add_filter("E-books", EBOOK_EXTENSIONS)
         .add_filter("PDF documents", &["pdf"])
         .blocking_pick_files()
         .unwrap_or_default()
@@ -2799,39 +2807,54 @@ fn pick_pdfs_and_pictures(app: &AppHandle, title: &str) -> Result<Vec<PathBuf>, 
         .collect()
 }
 
-/// Adds files to the Create view, each opened as a source (a picture made into a PDF
-/// first, with the options remembered): those picked in the Open dialog, or the recent
-/// file at `recent`.
+/// Adds files to the Create view, each opened as a source (a picture or an e-book made into
+/// a PDF first, with the options remembered): those picked in the Open dialog, or the recent
+/// file at `recent`. How far they are read goes to `on_progress`; stopped with
+/// `stop_reading`, it adds none.
 #[tauri::command(async)]
 pub fn open_create_sources(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     recent: Option<u32>,
+    on_progress: Channel<MergeProgress>,
 ) -> Result<Vec<CreateSource>, AppError> {
     let paths = match recent {
         Some(index) => vec![recent_path(&state, index)?],
-        None => pick_pdfs_and_pictures(&app, "Add files")?,
+        None => pick_files_to_convert(&app, "Add files")?,
     };
-    Ok(add_create_sources(&app, &window, &state, &paths))
+    Ok(add_create_sources(
+        &app,
+        &window,
+        &state,
+        &paths,
+        &on_progress,
+    ))
 }
 
-/// Adds the pictures dropped where they couldn't go (`pictures-dropped`) to the Create
-/// view.
+/// Adds the pictures and e-books dropped where they couldn't go (`pictures-dropped`) to the
+/// Create view, as `open_create_sources` adds files.
 #[tauri::command(async)]
 pub fn open_create_dropped(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     token: u32,
+    on_progress: Channel<MergeProgress>,
 ) -> Result<Vec<CreateSource>, AppError> {
     let paths = state.create_drops.take(token).ok_or_else(|| {
         AppError::new(
-            "Those pictures are no longer at hand.",
+            "Those files are no longer at hand.",
             Some("Drop them on the Create PDF view, or add them with its Add files button."),
         )
     })?;
-    Ok(add_create_sources(&app, &window, &state, &paths))
+    Ok(add_create_sources(
+        &app,
+        &window,
+        &state,
+        &paths,
+        &on_progress,
+    ))
 }
 
 fn add_create_sources(
@@ -2839,47 +2862,72 @@ fn add_create_sources(
     window: &WebviewWindow,
     state: &AppState,
     paths: &[PathBuf],
+    on_progress: &Channel<MergeProgress>,
 ) -> Vec<CreateSource> {
+    if paths.is_empty() {
+        return Vec::new();
+    }
     let settings = create_settings_now(state);
-    crate::create::add(
-        &state.documents,
-        paths,
-        &settings,
-        state.platform,
-        &state.store,
-    )
-    .into_iter()
-    .map(|s| CreateSource {
-        result: windows::adopt(app, window.label(), s.result),
-        picture: s.picture,
-    })
-    .collect()
+    let progress = |reading| {
+        let _ = on_progress.send(files_read(MergeStage::Reading, reading));
+    };
+    let added = state.readings.run(window.label(), |cancel| {
+        crate::create::add(
+            &state.documents,
+            paths,
+            &settings,
+            cancel,
+            &progress,
+            state.platform,
+            &state.store,
+        )
+    });
+    adopt_sources(app, window, added)
 }
 
-/// Makes the pictures of sources `ids` into PDFs again with the options remembered (their
-/// pages change size). Each comes back as a new source in place of the old one, which is
-/// closed; one that can't be made again keeps its old source and says why.
+fn adopt_sources(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    sources: Vec<CreateSource>,
+) -> Vec<CreateSource> {
+    sources
+        .into_iter()
+        .map(|s| CreateSource {
+            result: windows::adopt(app, window.label(), s.result),
+            ..s
+        })
+        .collect()
+}
+
+/// Makes the pictures and the e-books of sources `ids` into PDFs again with the options
+/// remembered. Each comes back as a new source in place of the old one, which is closed; one
+/// that can't be made again keeps its old source and says why. How far they are goes to
+/// `on_progress`; stopped with `stop_reading`, it fails with the `cancelled` code and all
+/// keep their sources.
 #[tauri::command(async)]
 pub fn convert_create_sources(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
     ids: Vec<u32>,
+    on_progress: Channel<MergeProgress>,
 ) -> Result<Vec<CreateSource>, AppError> {
     let settings = create_settings_now(&state);
-    Ok(crate::create::convert_again(
-        &state.documents,
-        &ids,
-        &settings,
-        state.platform,
-        &state.store,
-    )
-    .into_iter()
-    .map(|s| CreateSource {
-        result: windows::adopt(&app, window.label(), s.result),
-        picture: s.picture,
-    })
-    .collect())
+    let progress = |reading| {
+        let _ = on_progress.send(files_read(MergeStage::Reading, reading));
+    };
+    let made = state.readings.run(window.label(), |cancel| {
+        crate::create::convert_again(
+            &state.documents,
+            &ids,
+            &settings,
+            cancel,
+            &progress,
+            state.platform,
+            &state.store,
+        )
+    })?;
+    Ok(adopt_sources(&app, &window, made))
 }
 
 /// Makes the new documents from the Create view's pages, reporting progress on
@@ -2906,7 +2954,7 @@ pub fn execute_create(
         sources.push(crate::create::JobSource {
             path,
             password,
-            picture: state.documents.converted_from(id)?,
+            from: state.documents.converted_from(id)?,
         });
     }
     let job = crate::create::Job {

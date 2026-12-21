@@ -171,6 +171,7 @@ jobs:
           python tests/interop/run.py pages
           python tests/interop/run.py phase5
           python tests/interop/run.py compress
+          python tests/interop/run.py create
 
       - name: Upload interop diffs on failure
         if: ${{ !cancelled() && steps.interop.outcome == 'failure' }}

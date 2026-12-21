@@ -74,8 +74,11 @@ export function debugMenu(): AppMenu {
 				item('pdfa-removed', 'PDF/A claim removed', rehearsePdfaRemoved),
 				item('full-screen', 'Full screen started', rehearseFullScreen),
 				item('pages-deleted', 'Pages deleted', rehearsePagesDeleted),
-				item('picture-dropped', 'Picture dropped where only PDFs go', () => rehearsePicturesDropped(false)),
-				item('pictures-dropped', 'Pictures dropped where only PDFs go', () => rehearsePicturesDropped(true)),
+				item('picture-dropped', 'Picture dropped where only PDFs go', () => rehearsePicturesDropped(['IMG_0412.jpg'])),
+				item('ebook-dropped', 'E-book dropped where only PDFs go', () => rehearsePicturesDropped(['War and Peace.epub'])),
+				item('files-dropped', 'Pictures and an e-book dropped where only PDFs go', () =>
+					rehearsePicturesDropped(['IMG_0412.jpg', 'scan.tif', 'War and Peace.epub'])
+				),
 				item('exported', 'Pages exported as images', () => rehearseExported(false)),
 				item('exported-tiff', 'Pages exported as one TIFF file', () => rehearseExported(true)),
 				item('copied', 'Page copied as an image', () => rehearseCopied(false)),

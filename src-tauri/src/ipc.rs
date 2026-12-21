@@ -1216,10 +1216,10 @@ pub struct MergeRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MergeStage {
-    /// Files read to insert their pages, pictures made into pages (`done` of `total` files).
+    /// Files read, pictures and e-books made into pages (`done` of `total` files).
     Reading,
-    /// Creating a PDF (section 6.16): the pictures' images stored at the quality asked
-    /// for, a file at a time (`done` of `total` files).
+    /// Pictures and e-books made into pages with new options, or the pictures' images
+    /// stored at the quality asked for (`done` of `total` files).
     Preparing,
     Copying,
     Writing,
@@ -1231,9 +1231,12 @@ pub enum MergeStage {
 #[ts(export)]
 pub struct MergeProgress {
     pub stage: MergeStage,
-    /// Pages copied so far, of `total`.
+    /// Pages copied so far, or files done, of `total`.
     pub done: u32,
     pub total: u32,
+    /// How much is done of the files being read (an e-book takes seconds), in files: 0.5 for
+    /// half of one.
+    pub part: f32,
 }
 
 /// A combined file, written and opened in a tab; or pages extracted into a new document,
@@ -1309,6 +1312,20 @@ impl CreatePaper {
     }
 }
 
+/// The page e-books are laid out on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum BookPage {
+    A4,
+    A5,
+    Letter,
+    /// The screen of a six-inch e-reader, 90 × 122 mm.
+    Ereader,
+    /// The size in `CreateSettings::book_width` and `book_height`.
+    Custom,
+}
+
 /// How pictures' images are stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1331,7 +1348,7 @@ impl From<CreateQuality> for pdf_core::create::Quality {
 }
 
 /// The Create view's options (section 6.16), as they are remembered for the next time and
-/// used for pictures added.
+/// used for pictures and e-books added.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -1345,12 +1362,22 @@ pub struct CreateSettings {
     /// The margin round a picture on paper, in points.
     pub margin: f32,
     pub quality: CreateQuality,
+    /// The page e-books are laid out on.
+    pub book_page: BookPage,
+    /// The custom page's size, in points.
+    pub book_width: f32,
+    pub book_height: f32,
+    /// The margin on every side of e-books' pages, in points.
+    pub book_margin: f32,
+    /// The size of e-books' normal text, in points.
+    pub text_size: f32,
     /// A PDF for each file, rather than one for them all.
     pub per_file: bool,
 }
 
 impl Default for CreateSettings {
     fn default() -> Self {
+        let book = pdf_core::create::Layout::default();
         CreateSettings {
             page_size: CreatePageSize::Picture,
             paper: CreatePaper::A4,
@@ -1358,12 +1385,36 @@ impl Default for CreateSettings {
             custom_height: 841.89,
             margin: 0.0,
             quality: CreateQuality::Original,
+            book_page: BookPage::A5,
+            book_width: book.width,
+            book_height: book.height,
+            book_margin: book.margin,
+            text_size: book.text_size,
             per_file: false,
         }
     }
 }
 
 impl CreateSettings {
+    /// How e-books are laid out.
+    pub fn book_layout(&self) -> pdf_core::create::Layout {
+        use pdf_core::create::Paper;
+        let mm = |v: f32| v * 72.0 / 25.4;
+        let (width, height) = match self.book_page {
+            BookPage::A4 => Paper::A4.size(),
+            BookPage::A5 => Paper::A5.size(),
+            BookPage::Letter => Paper::Letter.size(),
+            BookPage::Ereader => (mm(90.0), mm(122.0)),
+            BookPage::Custom => (self.book_width, self.book_height),
+        };
+        pdf_core::create::Layout {
+            width,
+            height,
+            margin: self.book_margin,
+            text_size: self.text_size,
+        }
+    }
+
     /// What size the pictures' pages are.
     pub fn page_size(&self) -> pdf_core::create::PageSize {
         match self.page_size {
@@ -1383,15 +1434,49 @@ impl CreateSettings {
     }
 }
 
-/// A file added to the Create view, or to insert its pages: opened as a source, and
-/// whether it is a picture made into a PDF (its pages are made again when the pictures'
-/// options change).
+/// How an e-book's pages are laid out, in points.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BookLayout {
+    pub width: f32,
+    pub height: f32,
+    pub margin: f32,
+    pub text_size: f32,
+}
+
+impl From<pdf_core::create::Layout> for BookLayout {
+    fn from(l: pdf_core::create::Layout) -> BookLayout {
+        BookLayout {
+            width: l.width,
+            height: l.height,
+            margin: l.margin,
+            text_size: l.text_size,
+        }
+    }
+}
+
+/// What a file added to the Create view is: pages of pictures and of e-books are made again
+/// when their options change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CreateKind {
+    Pdf,
+    Picture,
+    Ebook,
+}
+
+/// A file added to the Create view, or to insert its pages: opened as a source, and what it
+/// was (a PDF, if it could not be opened).
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CreateSource {
     pub result: OpenResult,
-    pub picture: bool,
+    pub kind: CreateKind,
+    /// How an e-book's pages are laid out.
+    pub book: Option<BookLayout>,
 }
 
 /// "Create": the sources (ids of documents opened with `open_create_sources`), the pages
@@ -1876,7 +1961,8 @@ impl OperationInput {
                             path,
                             password,
                             pages: pages.clone(),
-                            picture: documents.converted_from(id)?.is_some(),
+                            picture: (documents.converted_from(id)?)
+                                .is_some_and(|from| from.kind() == CreateKind::Picture),
                         })
                     })
                     .collect::<Result<_, AppError>>()?;
@@ -2856,6 +2942,14 @@ impl From<pdf_core::Error> for AppError {
             E::NotPdf => AppError::new(
                 "This file isn't a PDF, or it is too damaged to open.",
                 Some("Check that you picked the right file."),
+            ),
+            E::ProtectedBook => AppError::new(
+                "This e-book is protected by its shop, so only that shop’s app can open it.",
+                Some("Add a copy without protection, if the shop or the publisher offers one."),
+            ),
+            E::DamagedBook(_) => AppError::new(
+                "Lectrix couldn’t read this e-book.",
+                Some("It may be damaged. If another app opens it, save it there as EPUB, then add that file."),
             ),
             E::Io(_) => AppError::new(
                 "The file couldn't be read or written.",

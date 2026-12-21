@@ -1,8 +1,8 @@
-// The options of pictures' pages (section 6.16), in words: paper sizes, margins in the
-// system's units, and picture quality; for the Create view and for pictures inserted into a
-// document.
+// The options of pictures' and e-books' pages (section 6.16), in words: paper sizes, margins
+// in the system's units, picture quality and text sizes; for the Create view and for files
+// inserted into a document.
 
-import type { CreatePaper, CreateQuality, CreateSettings } from '#lib/ipc/index.ts';
+import type { BookPage, CreatePaper, CreateQuality, CreateSettings } from '#lib/ipc/index.ts';
 import { usesInches } from '#lib/features/properties/properties.ts';
 
 /** Regions whose paper is Letter. */
@@ -20,11 +20,25 @@ export function regionPaper(locale: string): 'a4' | 'letter' {
 }
 
 /** The options the first time: each picture at its own size, the region's paper (and as
- * the custom size), no margins, pictures as they are, one PDF. */
+ * the custom size), no margins, pictures as they are, e-books on A5, one PDF. */
 export function defaultSettings(locale: string): CreateSettings {
 	const paper = regionPaper(locale);
 	const [customWidth, customHeight] = PAPER_SIZES[paper];
-	return { pageSize: 'picture', paper, customWidth, customHeight, margin: 0, quality: 'original', perFile: false };
+	const [bookWidth, bookHeight] = BOOK_SIZES.a5;
+	return {
+		pageSize: 'picture',
+		paper,
+		customWidth,
+		customHeight,
+		margin: 0,
+		quality: 'original',
+		bookPage: 'a5',
+		bookWidth,
+		bookHeight,
+		bookMargin: BOOK_MARGIN,
+		textSize: 11,
+		perFile: false
+	};
 }
 
 export const PAPERS: readonly { value: CreatePaper; label: string }[] = [
@@ -46,6 +60,36 @@ const PAPER_SIZES: Record<Exclude<CreatePaper, 'custom'>, [number, number]> = {
 	a3: [round(297 * MM), round(420 * MM)],
 	a5: [round(148 * MM), round(210 * MM)]
 };
+
+export const BOOK_PAGES: readonly { value: BookPage; label: string }[] = [
+	{ value: 'a5', label: 'A5 (148 × 210 mm)' },
+	{ value: 'a4', label: 'A4 (210 × 297 mm)' },
+	{ value: 'letter', label: 'Letter (8.5 × 11 in)' },
+	{ value: 'ereader', label: 'E-reader (90 × 122 mm)' },
+	{ value: 'custom', label: 'Custom size' }
+];
+
+/** Each e-book page's size, in points (Rust's `CreateSettings::book_layout`). */
+export const BOOK_SIZES: Record<Exclude<BookPage, 'custom'>, [number, number]> = {
+	a4: PAPER_SIZES.a4,
+	a5: PAPER_SIZES.a5,
+	letter: PAPER_SIZES.letter,
+	ereader: [round(90 * MM), round(122 * MM)]
+};
+
+/** An e-book's margins to begin with (pdf-core's `Layout::default`), and on the small page
+ * of an e-reader. */
+export const BOOK_MARGIN = round(15 * MM);
+const READER_MARGIN = round(5 * MM);
+
+/** The margins once e-books' page goes from `from` to `to`: an e-reader's are small, unless
+ * the user picked others. */
+export function marginForPage(from: BookPage, to: BookPage, margin: number): number {
+	const is = (points: number) => Math.abs(margin - points) < 0.05;
+	if (to === 'ereader' && is(BOOK_MARGIN)) return READER_MARGIN;
+	if (from === 'ereader' && to !== 'ereader' && is(READER_MARGIN)) return BOOK_MARGIN;
+	return margin;
+}
 
 /** A custom paper's sides, in points: an inch to the 200 inches a PDF page may have
  * (pdf-core's `PageSize::custom`). */
@@ -105,6 +149,30 @@ export function marginOptions(locale: string, current: number): { options: { val
 				{ value: round(10 * MM), label: 'Medium (10 mm)' },
 				{ value: round(20 * MM), label: 'Large (20 mm)' }
 			];
+	return withCurrent(options, locale, current);
+}
+
+/** The margins offered for e-books' pages, as `marginOptions`. */
+export function bookMarginOptions(locale: string, current: number): { options: { value: number; label: string }[]; value: number } {
+	const options = usesInches(locale)
+		? [
+				{ value: 0, label: 'None' },
+				{ value: READER_MARGIN, label: 'Small (0.2 in)' },
+				{ value: BOOK_MARGIN, label: 'Medium (0.6 in)' },
+				{ value: 72, label: 'Large (1 in)' }
+			]
+		: [
+				{ value: 0, label: 'None' },
+				{ value: READER_MARGIN, label: 'Small (5 mm)' },
+				{ value: round(10 * MM), label: 'Narrow (10 mm)' },
+				{ value: BOOK_MARGIN, label: 'Medium (15 mm)' },
+				{ value: round(20 * MM), label: 'Large (20 mm)' }
+			];
+	return withCurrent(options, locale, current);
+}
+
+/** `options` with the one that is `current`, which is added if it isn't there. */
+function withCurrent(options: { value: number; label: string }[], locale: string, current: number) {
 	const near = options.find((o) => Math.abs(o.value - current) < 0.05);
 	if (near) return { options, value: near.value };
 	const shown = usesInches(locale)
@@ -117,6 +185,18 @@ export function marginOptions(locale: string, current: number): { options: { val
 
 function round(points: number): number {
 	return Math.round(points * 100) / 100;
+}
+
+/** The text sizes offered for e-books, in points, and which of them is `current`; one kept
+ * from elsewhere is offered too. */
+export function textSizeOptions(current: number): { options: { value: number; label: string }[]; value: number } {
+	const sizes = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24];
+	const near = sizes.find((size) => Math.abs(size - current) < 0.05);
+	if (near === undefined) sizes.push(current);
+	return {
+		options: sizes.sort((a, b) => a - b).map((value) => ({ value, label: `${value.toLocaleString()} pt` })),
+		value: near ?? current
+	};
 }
 
 export const QUALITIES: readonly { value: CreateQuality; label: string; detail: string }[] = [

@@ -1,0 +1,40 @@
+--- a/source/fitz/hyphen.c
++++ b/source/fitz/hyphen.c
+@@ -234,7 +234,7 @@
+ 	patval = fz_pool_alloc(ctx, hyph->pool, patlen + 1);
+ 
+ 	/* extract interleaved values and chars */
+-	for (k = i = 0; i < n;) {
++	for (k = i = 0; s[i];) { /* i counts bytes, n characters */
+ 		i += fz_chartorune(&r, s+i);
+ 		if (ISDIGIT(r)) {
+ 			patval[k] *= 10;
+@@ -369,7 +369,7 @@
+ 		/* follow trie finding matching pattern */
+ 		node = hyph->trie;
+ 		j = 0;
+-		while (node && i + j < n)
++		while (node)
+ 		{
+ 			/* copy pattern values we have so far */
+ 			if (node->patval) {
+@@ -378,6 +378,10 @@
+ 				}
+ 			}
+ 
++			/* a pattern may end where the word does. */
++			if (i + j >= n)
++				break;
++
+ 			/* find next trie node for current char */
+ 			m = node->child;
+ 			node = NULL;
+@@ -399,7 +403,7 @@
+ 		// hyphen + char + zero-terminator
+ 		if (k + 7 > output_size)
+ 			fz_throw(ctx, FZ_ERROR_ARGUMENT, "hyphenated word is too large for output buffer");
+-		if ((vals[i] & 1) && (i > 2) && (i < n - 2))
++		if ((vals[i] & 1) && (i > 2) && (i < n - 3))
+ 			k += fz_runetochar(output + k, 0xad);
+ 		k += fz_runetochar(output + k, orig[i]);
+ 	}

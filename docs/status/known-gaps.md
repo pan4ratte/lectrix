@@ -357,8 +357,25 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 - **A GIF's** first frame alone becomes a page.
 - **Pictures are made into pages as they are added,** on up to four threads: hundreds of
   large PNG or TIFF pictures take a while to add to the Create view (JPEGs are not decoded),
-  which shows no progress meanwhile (reading files to insert does). Not yet measured
-  on a batch of 200 phone photos, nor memory while making them.
+  with progress and Stop. Not yet measured on a batch of 200 phone photos, nor memory while
+  making them.
+- **E-books (ADR 0048):**
+  - Kindle's AZW3 (KF8) and KFX are refused by name; a file that holds MOBI and KF8 is read
+    by its MOBI half.
+  - Pictures in SVG and WebP are left out (a cover in SVG around a picture is found), and
+    so are sound, video and scripts.
+  - MuPDF's HTML engine has no floats, columns or positioned boxes: a picture set beside
+    text stands above it, a drop cap is a large first letter in its line. Fixed-layout
+    EPUBs (comics, picture books) come out as running text and pictures.
+  - A page may end with a heading, or with one line of a paragraph; MuPDF does not hold
+    lines together.
+  - A letter the font of the text lacks comes from another font, so a transliterated word
+    may show two. On Linux without fonts for a script, its letters are left out.
+  - No hyphenation in Indian languages and Thai (MuPDF would break joined letters).
+  - A book without a table of contents gets no bookmarks; its headings are not searched.
+  - The PDF is not tagged (no structure tree).
+  - Laying out a very large book takes 10 to 20 s (3,478 pages, 18.6 s) and up to 450 MB of
+    memory while it lasts, over the 200 MB target.
 - **Not yet checked by a person** in Acrobat Reader, Edge, Firefox and Foxit
   (`docs/manual-checklist.md`, "Create PDF"); the pages were compared with Acrobat's on
   the spike's pictures only.

@@ -1,6 +1,6 @@
 # 0005: An index of installed fonts replaces font-kit
 
-- Status: accepted (Phase 2; binding choice confirmed by the user on 2026-10-03); point 4 amended by ADR 0046
+- Status: accepted (Phase 2; binding choice confirmed by the user on 2026-10-03); point 4 amended by ADR 0046, point 3 by ADR 0048 (other scripts, while an e-book is laid out)
 - Date: 2026-10-03
 
 ## Context

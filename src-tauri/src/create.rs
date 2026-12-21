@@ -4,20 +4,23 @@
 //! A PDF is opened as a source, as Combine opens one. A picture is made into a PDF of its
 //! own first, a working copy in Lectrix's folder for documents without a file (ADR 0019),
 //! and that is opened as a source under the picture's name; when the pictures' options
-//! change, it is made again. Creating combines the pages as Combine does (`combine.rs`),
+//! change, it is made again. An e-book is laid out on pages the same way (ADR 0048), which
+//! takes seconds, so it tells how far it is and can be stopped. Creating combines the pages as Combine does (`combine.rs`),
 //! into working copies that open as documents not saved yet.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use pdf_core::create::{self as core, Quality, SourceKind};
-use pdf_core::merge::{MergeOptions, PagePick};
+use pdf_core::merge::{BookmarkMode, MergeOptions, PagePick};
 
 use crate::combine::{self, Progress};
-use crate::documents::Documents;
+use crate::documents::{Converted, Documents};
 use crate::ipc::{
-    AppError, CreatePageSize, CreateSettings, CreateSource, ErrorCode, MergeReport, OpenResult,
+    AppError, CreateKind, CreatePageSize, CreateSettings, CreateSource, ErrorCode, MergeReport,
+    OpenResult,
 };
 use crate::platform::Platform;
 use crate::store::Store;
@@ -33,13 +36,29 @@ pub const PICTURE_EXTENSIONS: &[&str] = &[
 /// is answered rather than ignored.
 const UNREADABLE_EXTENSIONS: &[&str] = &["webp", "heic", "heif", "avif", "jxr", "wdp"];
 
-/// Whether `path` names a picture (one Lectrix reads, or one it says it can't).
-pub fn is_picture_name(path: &Path) -> bool {
+/// The file extensions of the e-books Create PDF reads.
+pub const EBOOK_EXTENSIONS: &[&str] = &["epub", "fb2", "fb2.zip", "mobi"];
+
+/// E-books Lectrix can't read, or only some of, by extension.
+const OTHER_EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "azw4", "kf8", "kfx", "prc", "tpz"];
+
+/// Whether `path` names a picture or an e-book (one Lectrix reads, or one it says it can't).
+pub fn is_convertible_name(path: &Path) -> bool {
+    if file_name(path).to_ascii_lowercase().ends_with(".fb2.zip") {
+        return true;
+    }
     path.extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .is_some_and(|e| {
-            PICTURE_EXTENSIONS.contains(&e.as_str()) || UNREADABLE_EXTENSIONS.contains(&e.as_str())
+            [
+                PICTURE_EXTENSIONS,
+                UNREADABLE_EXTENSIONS,
+                EBOOK_EXTENSIONS,
+                OTHER_EBOOK_EXTENSIONS,
+            ]
+            .iter()
+            .any(|known| known.contains(&e.as_str()))
         })
 }
 
@@ -49,8 +68,8 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Pictures dropped where they couldn't go, kept by token until the user makes a PDF of
-/// them from the notification (`open_create_dropped`) or drops more.
+/// Pictures and e-books dropped where they couldn't go, kept by token until the user makes a
+/// PDF of them from the notification (`open_create_dropped`) or drops more.
 #[derive(Default)]
 pub struct Drops {
     next: AtomicUsize,
@@ -58,7 +77,7 @@ pub struct Drops {
 }
 
 impl Drops {
-    /// How many sets of pictures are kept at most (older ones are forgotten).
+    /// How many sets of files are kept at most (older ones are forgotten).
     const KEPT: usize = 8;
 
     pub fn keep(&self, paths: Vec<PathBuf>) -> u32 {
@@ -82,60 +101,208 @@ impl Drops {
 /// What became of one file, before it is opened.
 enum Prepared {
     Pdf,
-    /// A picture made into the PDF at this working copy.
-    Picture(PathBuf),
-    Failed(AppError),
+    /// A picture or an e-book made into the PDF at this working copy.
+    Converted(PathBuf, Converted),
+    /// The kind is what the file is, or seems to be.
+    Failed(AppError, CreateKind),
 }
 
-/// Makes the picture at `path` into a PDF at a new working copy.
-fn convert(documents: &Documents, path: &Path, settings: &CreateSettings) -> Prepared {
+/// How far the reading of some files is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reading {
+    pub done: usize,
+    pub total: usize,
+    /// How much of the files not done yet is, in files.
+    pub part: f32,
+}
+
+/// Adds up how far files read at once are. An e-book takes seconds, so it tells of its
+/// parts; a picture is there or not.
+struct Tally<'a> {
+    report: &'a (dyn Fn(Reading) + Sync),
+    state: Mutex<TallyState>,
+}
+
+struct TallyState {
+    /// How much of each file is done, 0 to 1; 1 once it is.
+    parts: Vec<f32>,
+    told: Instant,
+}
+
+/// Progress within a file is told at most this often.
+const PART_INTERVAL: Duration = Duration::from_millis(80);
+
+impl<'a> Tally<'a> {
+    fn new(total: usize, report: &'a (dyn Fn(Reading) + Sync)) -> Tally<'a> {
+        report(Reading {
+            done: 0,
+            total,
+            part: 0.0,
+        });
+        Tally {
+            report,
+            state: Mutex::new(TallyState {
+                parts: vec![0.0; total],
+                told: Instant::now(),
+            }),
+        }
+    }
+
+    /// File `i` is `part` done.
+    fn part(&self, i: usize, part: f32) {
+        self.set(i, part.clamp(0.0, 0.99), false);
+    }
+
+    fn done(&self, i: usize) {
+        self.set(i, 1.0, true);
+    }
+
+    fn set(&self, i: usize, part: f32, always: bool) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if let Some(slot) = state.parts.get_mut(i) {
+            *slot = part;
+        }
+        if !always && state.told.elapsed() < PART_INTERVAL {
+            return;
+        }
+        state.told = Instant::now();
+        let done = state.parts.iter().filter(|p| **p >= 1.0).count();
+        // (Told while the state is held, so that the counts arrive in order.)
+        (self.report)(Reading {
+            done,
+            total: state.parts.len(),
+            part: state.parts.iter().filter(|p| **p < 1.0).sum(),
+        });
+    }
+}
+
+/// Makes the picture or the e-book at `path` into a PDF at a new working copy. `progress`
+/// is told how much is done, 0 to 1; `cancel` stops an e-book on its way.
+fn convert(
+    documents: &Documents,
+    path: &Path,
+    settings: &CreateSettings,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(f32) + Sync),
+) -> Prepared {
+    let failed = |message: &str, suggestion, kind| {
+        Prepared::Failed(AppError::new(message, Some(suggestion)), kind)
+    };
     let kind = match core::source_kind(path) {
         Ok(kind) => kind,
         Err(e) => {
             crate::applog::warn(format!("could not read {}: {e:?}", path.display()));
-            return Prepared::Failed(AppError::new(
+            return failed(
                 "Lectrix couldn’t read this file.",
-                Some("Check that it is still there and that you may open it."),
-            ));
+                "Check that it is still there and that you may open it.",
+                CreateKind::Pdf,
+            );
         }
     };
     match kind {
         SourceKind::Pdf => Prepared::Pdf,
-        SourceKind::UnreadablePicture(kind) => Prepared::Failed(AppError::new(
-            format!("Lectrix can’t read {kind} pictures."),
-            Some("Save it as JPEG or PNG in another app, then add that file."),
-        )),
-        SourceKind::Other => Prepared::Failed(AppError::new(
-            "This file is neither a PDF nor a picture Lectrix can read.",
-            Some("Add PDFs, or pictures in JPEG, PNG, TIFF, BMP, GIF or JPEG 2000."),
-        )),
+        SourceKind::UnreadablePicture(kind) => failed(
+            &format!("Lectrix can’t read {kind} pictures."),
+            "Save it as JPEG or PNG in another app, then add that file.",
+            CreateKind::Picture,
+        ),
+        SourceKind::ProtectedEbook => {
+            Prepared::Failed(pdf_core::Error::ProtectedBook.into(), CreateKind::Ebook)
+        }
+        SourceKind::UnreadableEbook(kind) => failed(
+            &format!("Lectrix can’t read {kind} e-books."),
+            "Add the book as EPUB, FB2 or MOBI instead.",
+            CreateKind::Ebook,
+        ),
+        SourceKind::Other => failed(
+            "This file is neither a PDF nor a picture or an e-book Lectrix can read.",
+            "Add PDFs, pictures in JPEG, PNG, TIFF, BMP, GIF or JPEG 2000, or e-books in EPUB, FB2 or MOBI.",
+            CreateKind::Pdf,
+        ),
         SourceKind::Picture { .. } => {
-            let stem = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "Picture".into());
-            let work = match documents.new_working_copy(&stem) {
-                Ok(work) => work,
-                Err(e) => return Prepared::Failed(e),
-            };
-            match core::write_picture_pdf(path, settings.page_size(), &work) {
-                Ok(_) => Prepared::Picture(work),
-                Err(e) => {
-                    crate::applog::warn(format!(
-                        "could not make {} into a PDF: {e:?}",
-                        path.display()
-                    ));
-                    documents.remove_working_copy(&work);
-                    Prepared::Failed(AppError::new(
-                        "Lectrix couldn’t read this picture.",
-                        Some(
-                            "It may be damaged. Open it in another app, save it again, then add that file.",
-                        ),
-                    ))
-                }
+            let page = settings.page_size();
+            let made = write_copy(documents, path, "Picture", |work| {
+                core::write_picture_pdf(path, page, work)
+            });
+            match made {
+                Ok(work) => Prepared::Converted(work, Converted::picture(path)),
+                Err(e) => Prepared::Failed(
+                    e.unwrap_or_else(|| {
+                        AppError::new(
+                            "Lectrix couldn’t read this picture.",
+                            Some(
+                                "It may be damaged. Open it in another app, save it again, then add that file.",
+                            ),
+                        )
+                    }),
+                    CreateKind::Picture,
+                ),
+            }
+        }
+        SourceKind::Ebook => {
+            let layout = settings.book_layout();
+            let made = write_copy(documents, path, "E-book", |work| {
+                core::write_ebook_pdf(path, layout, work, &mut |part| {
+                    progress(part);
+                    !cancel.load(Ordering::Relaxed)
+                })
+            });
+            match made {
+                Ok(work) => Prepared::Converted(work, Converted::book(path, layout)),
+                Err(e) => Prepared::Failed(
+                    e.unwrap_or_else(|| {
+                        pdf_core::Error::DamagedBook("see the line before".into()).into()
+                    }),
+                    CreateKind::Ebook,
+                ),
             }
         }
     }
+}
+
+/// A working copy named after the file at `path` (`instead` if it has no name), written by
+/// `write`; it is gone again if that fails. The error is `None` for a file that could not be
+/// read, for the caller to word.
+fn write_copy(
+    documents: &Documents,
+    path: &Path,
+    instead: &str,
+    write: impl FnOnce(&Path) -> pdf_core::Result<usize>,
+) -> Result<PathBuf, Option<AppError>> {
+    let stem = stem_of(path).unwrap_or_else(|| instead.to_owned());
+    let work = documents.new_working_copy(&stem).map_err(Some)?;
+    match write(&work) {
+        Ok(_) => Ok(work),
+        Err(e) => {
+            documents.remove_working_copy(&work);
+            if matches!(e, pdf_core::Error::Cancelled) {
+                return Err(Some(insertion_stopped()));
+            }
+            crate::applog::warn(format!(
+                "could not make {} into a PDF: {e:?}",
+                path.display()
+            ));
+            Err(None)
+        }
+    }
+}
+
+/// A file's name without its extension (both of them, for `.fb2.zip`).
+fn stem_of(path: &Path) -> Option<String> {
+    let stem = path.file_stem()?.to_string_lossy().into_owned();
+    let inner = Path::new(&stem);
+    let twice = inner
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("fb2"))
+        && path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+    Some(match inner.file_stem() {
+        Some(name) if twice => name.to_string_lossy().into_owned(),
+        _ => stem,
+    })
 }
 
 /// Runs `work` for 0 to `count` on a few threads at once; its results, in order (none for
@@ -169,44 +336,28 @@ fn on_threads<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<Op
 }
 
 /// Prepares `paths` on a few threads at once (a picture takes a moment to read and
-/// write), keeping their order.
+/// write, an e-book seconds), keeping their order.
 fn prepare_all(
     documents: &Documents,
     paths: &[PathBuf],
     settings: &CreateSettings,
     cancel: &AtomicBool,
-    progress: &(dyn Fn(usize, usize) + Sync),
+    progress: &(dyn Fn(Reading) + Sync),
 ) -> Vec<Prepared> {
-    let done = AtomicUsize::new(0);
-    progress(0, paths.len());
+    let tally = Tally::new(paths.len(), progress);
     on_threads(paths.len(), |i| {
         if cancel.load(Ordering::Relaxed) {
-            return Prepared::Failed(insertion_stopped());
+            return Prepared::Failed(insertion_stopped(), CreateKind::Pdf);
         }
-        let prepared = convert(documents, &paths[i], settings);
-        progress(done.fetch_add(1, Ordering::Relaxed) + 1, paths.len());
+        let prepared = convert(documents, &paths[i], settings, cancel, &|part| {
+            tally.part(i, part);
+        });
+        tally.done(i);
         prepared
     })
     .into_iter()
-    .map(|p| p.unwrap_or_else(|| Prepared::Failed(AppError::bad_state())))
+    .map(|p| p.unwrap_or_else(|| Prepared::Failed(AppError::bad_state(), CreateKind::Pdf)))
     .collect()
-}
-
-/// Adds files to the Create view: PDFs opened as sources, pictures made into PDFs and
-/// opened as sources, in the order given.
-pub fn add(
-    documents: &Documents,
-    paths: &[PathBuf],
-    settings: &CreateSettings,
-    platform: &dyn Platform,
-    store: &Mutex<Store>,
-) -> Vec<CreateSource> {
-    let go = AtomicBool::new(false);
-    prepare_all(documents, paths, settings, &go, &|_, _| {})
-        .into_iter()
-        .zip(paths)
-        .map(|(prepared, path)| open_prepared(documents, prepared, path, platform, store))
-        .collect()
 }
 
 fn open_prepared(
@@ -219,40 +370,44 @@ fn open_prepared(
     match prepared {
         Prepared::Pdf => CreateSource {
             result: documents.open_source(path, None, platform, store),
-            picture: false,
+            kind: CreateKind::Pdf,
+            book: None,
         },
-        Prepared::Picture(work) => CreateSource {
-            result: documents.open_converted(&work, path, platform, store),
-            picture: true,
+        Prepared::Converted(work, from) => CreateSource {
+            kind: from.kind(),
+            book: from.book.map(Into::into),
+            result: documents.open_converted(&work, from, platform, store),
         },
-        Prepared::Failed(error) => CreateSource {
+        Prepared::Failed(error, kind) => CreateSource {
             result: OpenResult::Failed {
                 name: file_name(path),
                 error,
             },
-            picture: true,
+            kind,
+            book: None,
         },
     }
 }
 
-/// Opens files to insert their pages, as [`add`] does, the pictures at their own size (the
-/// dialog's options come later, [`for_insertion`]). `progress` is told of the files read, of
-/// how many. Stopped by `cancel`, it opens none and leaves nothing behind.
-pub fn add_to_insert(
+/// Adds files to the Create view, or to insert their pages: PDFs opened as sources, pictures
+/// and e-books made into PDFs as `settings` say and opened as sources, in the order given.
+/// `progress` is told of the files read, of how many. Stopped by `cancel`, it opens none and
+/// leaves nothing behind.
+pub fn add(
     documents: &Documents,
     paths: &[PathBuf],
+    settings: &CreateSettings,
     cancel: &AtomicBool,
-    progress: &(dyn Fn(usize, usize) + Sync),
+    progress: &(dyn Fn(Reading) + Sync),
     platform: &dyn Platform,
     store: &Mutex<Store>,
 ) -> Vec<CreateSource> {
-    let settings = CreateSettings::default();
     let mut added = Vec::with_capacity(paths.len());
-    let prepared = prepare_all(documents, paths, &settings, cancel, progress);
+    let prepared = prepare_all(documents, paths, settings, cancel, progress);
     for (prepared, path) in prepared.into_iter().zip(paths) {
         if !cancel.load(Ordering::Relaxed) {
             added.push(open_prepared(documents, prepared, path, platform, store));
-        } else if let Prepared::Picture(work) = prepared {
+        } else if let Prepared::Converted(work, _) = prepared {
             documents.remove_working_copy(&work);
         }
     }
@@ -270,7 +425,18 @@ pub fn add_to_insert(
     added
 }
 
-/// Files being read to insert their pages, by the window that asked, so that its Stop
+/// The options files to insert are read with, before the dialog's are known: pictures at
+/// their own size, as they are, which costs least; e-books as `last` time, so that they
+/// need not be laid out twice.
+pub fn insertion_settings(last: Option<CreateSettings>) -> CreateSettings {
+    CreateSettings {
+        page_size: CreatePageSize::Picture,
+        quality: crate::ipc::CreateQuality::Original,
+        ..last.unwrap_or_default()
+    }
+}
+
+/// Files being read into the Create view or to insert their pages, by the window that asked, so that its Stop
 /// reaches them.
 #[derive(Default)]
 pub struct Readings(Mutex<Vec<(String, Arc<AtomicBool>)>>);
@@ -298,110 +464,153 @@ impl Readings {
     }
 }
 
-/// Makes the pictures of sources `ids` into PDFs again with `settings` (their pages
-/// change size), each opened as a new source in place of the old one, which is closed.
-/// A picture that can't be made again keeps its old source, and its result says why.
+/// Makes the pictures and the e-books of sources `ids` into PDFs again with `settings`,
+/// each opened as a new source in place of the old one, which is closed. One that can't be
+/// made again keeps its old source, and its result says why. Stopped by `cancel`, all keep
+/// theirs, and the error has the `Cancelled` code.
 pub fn convert_again(
     documents: &Documents,
     ids: &[u32],
     settings: &CreateSettings,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(Reading) + Sync),
     platform: &dyn Platform,
     store: &Mutex<Store>,
-) -> Vec<CreateSource> {
-    let pictures: Vec<(u32, Option<PathBuf>)> = ids
+) -> Result<Vec<CreateSource>, AppError> {
+    let from: Vec<Option<Converted>> = ids
         .iter()
-        .map(|&id| (id, documents.converted_from(id).ok().flatten()))
+        .map(|&id| documents.converted_from(id).ok().flatten())
         .collect();
-    let paths: Vec<PathBuf> = pictures
+    let paths: Vec<PathBuf> = from
         .iter()
-        .map(|(_, p)| p.clone().unwrap_or_default())
+        .map(|f| f.as_ref().map(|f| f.file.clone()).unwrap_or_default())
         .collect();
-    let go = AtomicBool::new(false);
-    prepare_all(documents, &paths, settings, &go, &|_, _| {})
+    let prepared = prepare_all(documents, &paths, settings, cancel, progress);
+    if cancel.load(Ordering::Relaxed) {
+        for p in prepared {
+            if let Prepared::Converted(work, _) = p {
+                documents.remove_working_copy(&work);
+            }
+        }
+        return Err(
+            AppError::new("That was stopped. The pages are as before.", None)
+                .with_code(ErrorCode::Cancelled),
+        );
+    }
+    Ok(prepared
         .into_iter()
-        .zip(&pictures)
-        .map(|(prepared, (id, picture))| {
-            let name = picture.as_deref().map(file_name).unwrap_or_default();
-            let result = match (prepared, picture) {
-                (Prepared::Picture(work), Some(picture)) => {
-                    let result = documents.open_converted(&work, picture, platform, store);
-                    if matches!(result, OpenResult::Opened { .. }) {
+        .zip(from.iter().zip(ids))
+        .map(|(prepared, (from, id))| {
+            let path = from.as_ref().map_or(Path::new(""), |f| f.file.as_path());
+            let name = file_name(path);
+            let failed = |error| CreateSource {
+                result: OpenResult::Failed {
+                    name: name.clone(),
+                    error,
+                },
+                kind: from.as_ref().map_or(CreateKind::Pdf, Converted::kind),
+                book: None,
+            };
+            match prepared {
+                Prepared::Converted(..) if from.is_some() => {
+                    let source = open_prepared(documents, prepared, path, platform, store);
+                    if matches!(source.result, OpenResult::Opened { .. }) {
                         documents.close(*id);
                     }
-                    result
+                    source
                 }
-                (Prepared::Failed(error), Some(picture)) if !picture.is_file() => {
-                    crate::applog::info(format!("{}: {}", picture.display(), error.message));
-                    OpenResult::Failed {
-                        name: name.clone(),
-                        error: AppError::new(
-                            format!("{name} was moved or deleted."),
-                            Some("Its pages stay as they were. Add it again from its new place to change them."),
-                        ),
-                    }
+                Prepared::Failed(error, _) if from.is_some() && !path.is_file() => {
+                    crate::applog::info(format!("{}: {}", path.display(), error.message));
+                    failed(AppError::new(
+                        format!("{name} was moved or deleted."),
+                        Some("Its pages stay as they were. Add it again from its new place to change them."),
+                    ))
                 }
-                (Prepared::Failed(error), _) => OpenResult::Failed { name, error },
-                _ => OpenResult::Failed {
-                    name,
-                    error: AppError::new("That file is not a picture.", None),
-                },
-            };
-            CreateSource {
-                result,
-                picture: true,
+                Prepared::Failed(error, _) => failed(error),
+                _ => failed(AppError::new(
+                    "That file is neither a picture nor an e-book.",
+                    None,
+                )),
             }
         })
-        .collect()
+        .collect())
 }
 
-/// Sources of an insertion with its pictures' pages made as `settings` say, to insert
-/// instead of `ids`: a source for each, in their order. A PDF keeps its own; so does a
-/// picture that is to be at its own size and quality, as it was made when it was opened.
-/// The others are new sources, for the caller to close. `progress` is told of the pictures
-/// done, of how many. A picture that fails, or `cancel`, leaves nothing behind.
+/// A source of an insertion whose pages are to be made again.
+struct Again {
+    /// Its place among the insertion's sources.
+    at: usize,
+    from: Converted,
+    /// Made into pages again; if not, only its images change.
+    pages: bool,
+    /// Its images are stored at the quality asked for.
+    reduce: bool,
+}
+
+/// Sources of an insertion with the pages of its pictures and e-books made as `settings`
+/// say, to insert instead of `ids`: a source for each, in their order. A PDF keeps its own;
+/// so does a picture that is to be at its own size and quality, and an e-book laid out so
+/// already. The others are new sources, for the caller to close. `progress` is told of
+/// the files done, of how many. A file that fails, or `cancel`, leaves nothing behind.
 pub fn for_insertion(
     documents: &Documents,
     ids: &[u32],
     settings: &CreateSettings,
     cancel: &AtomicBool,
-    progress: &(dyn Fn(usize, usize) + Sync),
+    progress: &(dyn Fn(Reading) + Sync),
     platform: &dyn Platform,
     store: &Mutex<Store>,
 ) -> Result<Vec<u32>, AppError> {
-    let as_opened = settings.page_size == CreatePageSize::Picture;
     let quality = Quality::from(settings.quality);
-    if as_opened && quality == Quality::Original {
-        return Ok(ids.to_vec());
-    }
-    let mut pictures: Vec<(usize, PathBuf)> = Vec::new();
-    for (i, &id) in ids.iter().enumerate() {
-        if let Some(picture) = documents.converted_from(id)? {
-            pictures.push((i, picture));
+    let layout = settings.book_layout();
+    let mut again: Vec<Again> = Vec::new();
+    for (at, &id) in ids.iter().enumerate() {
+        let Some(from) = documents.converted_from(id)? else {
+            continue;
+        };
+        let pages = match from.book {
+            Some(laid_out) => laid_out != layout,
+            None => settings.page_size != CreatePageSize::Picture,
+        };
+        let reduce = from.kind() == CreateKind::Picture && quality != Quality::Original;
+        if pages || reduce {
+            again.push(Again {
+                at,
+                from,
+                pages,
+                reduce,
+            });
         }
     }
-    let total = pictures.len();
-    if total == 0 {
+    if again.is_empty() {
         return Ok(ids.to_vec());
     }
-    progress(0, total);
+    let tally = Tally::new(again.len(), progress);
 
-    // Each picture's PDF: the one it was opened as, or a working copy made now.
-    let done = AtomicUsize::new(0);
-    let mut made: Vec<Result<(PathBuf, bool), AppError>> = on_threads(total, |n| {
+    // Each one's PDF: the one it was opened as, or a working copy made now.
+    let mut made: Vec<Result<(PathBuf, bool), AppError>> = on_threads(again.len(), |n| {
         if cancel.load(Ordering::Relaxed) {
             return Err(insertion_stopped());
         }
-        let (i, picture) = &pictures[n];
-        let result = if as_opened {
-            documents.source(ids[*i]).map(|(path, _)| (path, false))
-        } else {
-            match convert(documents, picture, settings) {
-                Prepared::Picture(work) => Ok((work, true)),
-                prepared => Err(insertion_failed(picture, prepared)),
+        let one = &again[n];
+        let result = if one.pages {
+            let part = |part| tally.part(n, part);
+            match convert(documents, &one.from.file, settings, cancel, &part) {
+                Prepared::Converted(work, from) if from.kind() == one.from.kind() => {
+                    Ok((work, true))
+                }
+                prepared => {
+                    if let Prepared::Converted(work, _) = &prepared {
+                        documents.remove_working_copy(work);
+                    }
+                    Err(insertion_failed(&one.from.file, prepared))
+                }
             }
+        } else {
+            documents.source(ids[one.at]).map(|(path, _)| (path, false))
         };
-        if quality == Quality::Original {
-            progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+        if !one.reduce {
+            tally.done(n);
         }
         result
     })
@@ -414,11 +623,11 @@ pub fn for_insertion(
         }
     };
 
-    // Their images at the quality asked for, one picture at a time: several large ones
+    // Pictures' images at the quality asked for, one picture at a time: several large ones
     // decoded at once would take a lot of memory.
-    if quality != Quality::Original && made.iter().all(Result::is_ok) {
-        for n in 0..total {
-            let reduced = reduce(documents, &made[n], &pictures[n].1, quality, cancel);
+    if made.iter().all(Result::is_ok) {
+        for (n, one) in again.iter().enumerate().filter(|(_, one)| one.reduce) {
+            let reduced = reduce(documents, &made[n], &one.from.file, quality, cancel);
             if let (Ok((work, true)), true) = (&made[n], reduced.is_ok()) {
                 documents.remove_working_copy(work);
             }
@@ -429,7 +638,7 @@ pub fn for_insertion(
                     return Err(e);
                 }
             }
-            progress(n + 1, total);
+            tally.done(n);
         }
     }
     if cancel.load(Ordering::Relaxed) {
@@ -444,11 +653,15 @@ pub fn for_insertion(
     let mut sources = ids.to_vec();
     let mut opened: Vec<u32> = Vec::new();
     let mut works = made.into_iter().flatten().map(|(work, _)| work);
-    for (i, picture) in &pictures {
+    for one in again {
         let Some(work) = works.next() else { break };
-        match documents.open_converted(&work, picture, platform, store) {
+        let from = Converted {
+            book: one.from.book.map(|_| layout),
+            ..one.from
+        };
+        match documents.open_converted(&work, from, platform, store) {
             OpenResult::Opened { document } => {
-                sources[*i] = document.id;
+                sources[one.at] = document.id;
                 opened.push(document.id);
             }
             result => {
@@ -496,20 +709,24 @@ fn insertion_stopped() -> AppError {
         .with_code(ErrorCode::Cancelled)
 }
 
-/// Why the picture's pages could not be made, by its name.
-fn insertion_failed(picture: &Path, prepared: Prepared) -> AppError {
-    let name = file_name(picture);
-    if !picture.is_file() {
+/// Why the pages of the picture or the e-book could not be made, by its name.
+fn insertion_failed(file: &Path, prepared: Prepared) -> AppError {
+    let name = file_name(file);
+    if !file.is_file() {
         return AppError::new(
             format!("{name} was moved or deleted."),
             Some("Cancel, then insert it again from its new place."),
         );
     }
     match prepared {
-        Prepared::Failed(e) => {
+        Prepared::Failed(e, _) if matches!(e.code, ErrorCode::Cancelled) => e,
+        Prepared::Failed(e, _) => {
             AppError::new(format!("{name}: {}", e.message), e.suggestion.as_deref())
         }
-        _ => AppError::new(format!("{name} is not a picture any more."), None),
+        _ => AppError::new(
+            format!("{name} has changed."),
+            Some("Cancel, then insert it again."),
+        ),
     }
 }
 
@@ -517,8 +734,8 @@ fn insertion_failed(picture: &Path, prepared: Prepared) -> AppError {
 pub struct JobSource {
     pub path: PathBuf,
     pub password: Option<String>,
-    /// The picture it was made from, if it was.
-    pub picture: Option<PathBuf>,
+    /// The picture or the e-book it was made from, if it was.
+    pub from: Option<Converted>,
 }
 
 /// The name of a document made of several files (one of one file has its name).
@@ -527,21 +744,21 @@ const NEW_NAME: &str = "New PDF";
 impl JobSource {
     /// The name the user knows it by, without the extension.
     fn stem(&self) -> String {
-        self.picture
-            .as_deref()
-            .unwrap_or(&self.path)
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| NEW_NAME.into())
+        stem_of(self.file()).unwrap_or_else(|| NEW_NAME.into())
+    }
+
+    /// The file the user knows it by.
+    fn file(&self) -> &Path {
+        self.from.as_ref().map_or(&self.path, |f| &f.file)
+    }
+
+    fn is(&self, kind: CreateKind) -> bool {
+        self.from.as_ref().is_some_and(|f| f.kind() == kind)
     }
 
     /// The folder its file is in, where the new document's Save dialog starts.
     fn folder(&self) -> Option<PathBuf> {
-        self.picture
-            .as_deref()
-            .unwrap_or(&self.path)
-            .parent()
-            .map(Path::to_path_buf)
+        self.file().parent().map(Path::to_path_buf)
     }
 }
 
@@ -615,7 +832,7 @@ fn run_steps(
         let pictures: Vec<usize> = used
             .iter()
             .copied()
-            .filter(|&s| job.sources[s].picture.is_some())
+            .filter(|&s| job.sources[s].is(CreateKind::Picture))
             .collect();
         for (done, &s) in pictures.iter().enumerate() {
             preparing(done, pictures.len());
@@ -673,6 +890,13 @@ fn run_steps(
             folder: first.folder(),
         });
         let count = picks.len();
+        // A document of one e-book is that book: its title and author, and its contents as
+        // the bookmarks, not under one that names the file.
+        let book = group.len() == 1 && first.is(CreateKind::Ebook);
+        let mut options = job.options;
+        if book && options.bookmarks == BookmarkMode::NestUnderSource {
+            options.bookmarks = BookmarkMode::Flat;
+        }
         let sink = progress.clone();
         let base = offset;
         let one = combine::run(
@@ -683,12 +907,13 @@ fn run_steps(
                     .collect(),
                 pictures: group
                     .iter()
-                    .map(|&s| job.sources[s].picture.is_some())
+                    .map(|&s| job.sources[s].is(CreateKind::Picture))
                     .collect(),
                 picks,
-                options: job.options,
+                options,
                 target,
                 creator: Some(crate::APP_NAME),
+                about_book: book,
             },
             cancel.clone(),
             move |p| {
@@ -715,15 +940,18 @@ fn run_steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ipc::BookPage;
     use crate::ipc::{CreatePaper, CreateQuality};
     use crate::recovery::Recovery;
+    use pdf_core::testgen::books;
 
     /// How many working copies there are.
     fn working_copies(dir: &Path) -> usize {
         std::fs::read_dir(dir.join("unsaved")).map_or(0, Iterator::count)
     }
 
-    /// Copies of the test pictures in a folder of the test's own, opened to insert them.
+    /// Copies of the test pictures (and sample books, for names of e-books) in a folder of
+    /// the test's own, opened to insert them.
     fn opened(test: &str, names: &[&str]) -> (PathBuf, Documents, Mutex<Store>, Vec<u32>) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let dir = root.join("target/test-output/insert-pictures").join(test);
@@ -734,7 +962,11 @@ mod tests {
             .iter()
             .map(|name| {
                 let path = dir.join(name);
-                std::fs::copy(pictures.join(name), &path).unwrap();
+                if name.ends_with(".epub") {
+                    std::fs::write(&path, books::epub().unwrap()).unwrap();
+                } else {
+                    std::fs::copy(pictures.join(name), &path).unwrap();
+                }
                 path
             })
             .collect();
@@ -743,7 +975,9 @@ mod tests {
         let store = Mutex::new(Store::load(None));
         let platform = crate::platform::current();
         let settings = CreateSettings::default();
-        let ids = add(&documents, &paths, &settings, platform, &store)
+        let go = AtomicBool::new(false);
+        let quiet = |_: Reading| {};
+        let ids = add(&documents, &paths, &settings, &go, &quiet, platform, &store)
             .into_iter()
             .map(|s| match s.result {
                 OpenResult::Opened { document } => document.id,
@@ -771,7 +1005,7 @@ mod tests {
         let (dir, documents, store, ids) = opened("options", &["quad.png", "pages.tif"]);
         let platform = crate::platform::current();
         let told = Mutex::new(Vec::new());
-        let progress = |done: usize, total: usize| told.lock().unwrap().push((done, total));
+        let progress = |r: Reading| told.lock().unwrap().push((r.done, r.total));
         let go = AtomicBool::new(false);
         let prepare = |settings: &CreateSettings| {
             for_insertion(&documents, &ids, settings, &go, &progress, platform, &store).unwrap()
@@ -811,10 +1045,13 @@ mod tests {
         let paths = [dir.join("quad.png"), dir.join("pages.tif")];
         let platform = crate::platform::current();
         let readings = Readings::default();
+        let settings = insertion_settings(Some(on_letter()));
         let told = Mutex::new(Vec::new());
         let added = readings.run("main", |cancel| {
-            let progress = |done, total| told.lock().unwrap().push((done, total));
-            add_to_insert(&documents, &paths, cancel, &progress, platform, &store)
+            let progress = |r: Reading| told.lock().unwrap().push((r.done, r.total));
+            add(
+                &documents, &paths, &settings, cancel, &progress, platform, &store,
+            )
         });
         assert_eq!(added.len(), 2);
         let mut told = told.into_inner().unwrap();
@@ -831,17 +1068,201 @@ mod tests {
         // window's Stop does nothing.
         let read = |window: &str| {
             readings.run("main", |cancel| {
-                let progress = |done: usize, _| {
-                    if done > 0 {
+                let progress = |r: Reading| {
+                    if r.done > 0 {
                         readings.stop(window);
                     }
                 };
-                add_to_insert(&documents, &paths, cancel, &progress, platform, &store)
+                add(
+                    &documents, &paths, &settings, cancel, &progress, platform, &store,
+                )
             })
         };
         assert!(read("main").is_empty());
         assert_eq!(working_copies(&dir), 0);
         assert_eq!(read("window-2").len(), 2);
+    }
+
+    /// Names Rust says it takes, or answers when they are dropped.
+    #[test]
+    fn pictures_and_ebooks_are_told_by_their_names() {
+        for name in [
+            "a.JPG",
+            "a.webp",
+            "a.epub",
+            "a.FB2",
+            "a.fb2.zip",
+            "a.mobi",
+            "a.azw3",
+        ] {
+            assert!(is_convertible_name(Path::new(name)), "{name}");
+        }
+        for name in ["a.zip", "a.docx", "a.pdf", "fb2.zip", "epub"] {
+            assert!(!is_convertible_name(Path::new(name)), "{name}");
+        }
+        assert_eq!(stem_of(Path::new("d/War.fb2.zip")).as_deref(), Some("War"));
+        assert_eq!(
+            stem_of(Path::new("d/Vol. 1.epub")).as_deref(),
+            Some("Vol. 1")
+        );
+        assert_eq!(stem_of(Path::new("d/a.fb2")).as_deref(), Some("a"));
+    }
+
+    fn on_reader(settings: CreateSettings) -> CreateSettings {
+        CreateSettings {
+            book_page: BookPage::Ereader,
+            book_margin: 18.0,
+            ..settings
+        }
+    }
+
+    #[test]
+    fn ebooks_to_insert_are_laid_out_again_only_for_another_layout() {
+        let (dir, documents, store, ids) = opened("books", &["quad.png", "book.epub"]);
+        let platform = crate::platform::current();
+        let go = AtomicBool::new(false);
+        let prepare = |settings: &CreateSettings| {
+            for_insertion(&documents, &ids, settings, &go, &|_| {}, platform, &store).unwrap()
+        };
+        assert_eq!(
+            documents.converted_from(ids[1]).unwrap().unwrap().kind(),
+            CreateKind::Ebook
+        );
+        let (width, height) = page_size(&documents, ids[1]);
+        assert!((width - 419.53).abs() < 0.1 && (height - 595.28).abs() < 0.1);
+
+        // The same layout: as they were opened. The pictures' options are not the book's.
+        assert_eq!(prepare(&CreateSettings::default()), ids);
+        let letter = prepare(&on_letter());
+        assert_ne!(letter[0], ids[0]);
+        assert_eq!(letter[1], ids[1]);
+        // Another layout: the picture as it was opened, the book again.
+        let reader = prepare(&on_reader(CreateSettings::default()));
+        assert_eq!(reader[0], ids[0]);
+        assert_ne!(reader[1], ids[1]);
+        assert!((page_size(&documents, reader[1]).0 - 255.12).abs() < 0.1);
+        // At another quality, only the picture's images change.
+        let compact = prepare(&CreateSettings {
+            quality: CreateQuality::Compact,
+            ..CreateSettings::default()
+        });
+        assert_ne!(compact[0], ids[0]);
+        assert_eq!(compact[1], ids[1]);
+
+        for id in ids.iter().chain(&letter).chain(&reader).chain(&compact) {
+            documents.close(*id);
+        }
+        assert_eq!(working_copies(&dir), 0);
+    }
+
+    #[test]
+    fn an_ebook_tells_how_far_it_is_and_stops_with_its_pages_as_they_were() {
+        let (dir, documents, store, ids) = opened("again", &["book.epub"]);
+        let platform = crate::platform::current();
+        let settings = on_reader(CreateSettings::default());
+        let parts = Mutex::new(Vec::new());
+        let go = AtomicBool::new(false);
+        let again = |cancel: &AtomicBool, progress: &(dyn Fn(Reading) + Sync)| {
+            convert_again(
+                &documents, &ids, &settings, cancel, progress, platform, &store,
+            )
+        };
+        let stopped = again(&AtomicBool::new(true), &|_| {}).unwrap_err();
+        assert_eq!(stopped.code, ErrorCode::Cancelled);
+        assert_eq!(working_copies(&dir), 1);
+        assert!(page_size(&documents, ids[0]).0 > 400.0);
+
+        let made = again(&go, &|r| parts.lock().unwrap().push(r)).unwrap();
+        let OpenResult::Opened { document } = &made[0].result else {
+            panic!("expected Opened");
+        };
+        assert_eq!(made[0].kind, CreateKind::Ebook);
+        assert_eq!(made[0].book.map(|b| b.margin), Some(18.0));
+        assert!((page_size(&documents, document.id).0 - 255.12).abs() < 0.1);
+        // The old source is closed, with its copy.
+        assert!(documents.source(ids[0]).is_err());
+        assert_eq!(working_copies(&dir), 1);
+        let parts = parts.into_inner().unwrap();
+        assert_eq!((parts[0].done, parts[0].total), (0, 1));
+        assert_eq!(parts.last().map(|r| (r.done, r.part)), Some((1, 0.0)));
+        documents.close(document.id);
+    }
+
+    /// Creates a document of all the pages of `ids`' files, and opens it.
+    fn created(documents: &Documents, ids: &[u32], per_file: bool) -> Vec<mupdf_info::Info> {
+        let sources: Vec<JobSource> = ids
+            .iter()
+            .map(|&id| {
+                let (path, password) = documents.source(id).unwrap();
+                JobSource {
+                    path,
+                    password,
+                    from: documents.converted_from(id).unwrap(),
+                }
+            })
+            .collect();
+        let picks = ids
+            .iter()
+            .enumerate()
+            .flat_map(|(source, &id)| {
+                let pages = documents.session(id).unwrap().info().unwrap().pages.len();
+                (0..pages).map(move |page| PagePick {
+                    source,
+                    page,
+                    rotate: 0,
+                })
+            })
+            .collect();
+        let job = Job {
+            sources,
+            picks,
+            options: MergeOptions::default(),
+            quality: Quality::Original,
+            per_file,
+        };
+        let go = Arc::new(AtomicBool::new(false));
+        let (made, _) = run(documents, job, go, Arc::new(|_| {}), &|_, _| {}).unwrap();
+        made.iter().map(|m| mupdf_info::read(&m.path)).collect()
+    }
+
+    #[test]
+    fn a_document_of_one_ebook_is_that_book() {
+        let (_, documents, _, ids) = opened("one-book", &["quad.png", "book.epub"]);
+        // By itself: its title, and its contents as the bookmarks.
+        let made = created(&documents, &ids, true);
+        assert_eq!(made[1].title.as_deref(), Some(books::TITLE));
+        assert_eq!(made[1].bookmarks[0], "One: The Stairs");
+        // With another file: a new document, with a bookmark for the book, by its title.
+        let made = created(&documents, &ids, false);
+        assert_eq!(made[0].title, None);
+        assert_eq!(made[0].bookmarks, [books::TITLE]);
+        for id in ids {
+            documents.close(id);
+        }
+    }
+
+    /// What a new document says about itself.
+    mod mupdf_info {
+        use std::path::Path;
+
+        pub struct Info {
+            pub title: Option<String>,
+            /// The titles of the bookmarks at the top level.
+            pub bookmarks: Vec<String>,
+        }
+
+        pub fn read(path: &Path) -> Info {
+            let opened = pdf_core::merge::MergeSource::open(path, None).unwrap();
+            let outline = pdf_core::outline::read_bookmarks(&opened.doc).unwrap();
+            let title = pdf_core::properties::read(&opened.doc)
+                .unwrap()
+                .description
+                .title;
+            Info {
+                title: Some(title).filter(|t| !t.is_empty()),
+                bookmarks: outline.items.into_iter().map(|b| b.title).collect(),
+            }
+        }
     }
 
     #[test]
@@ -854,7 +1275,7 @@ mod tests {
                 &ids,
                 &on_letter(),
                 &AtomicBool::new(stop),
-                &|_, _| {},
+                &|_| {},
                 platform,
                 &store,
             )

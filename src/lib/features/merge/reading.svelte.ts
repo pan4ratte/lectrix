@@ -1,13 +1,14 @@
-// The files of an insertion being read (section 6.7): pictures are made into pages before
-// the dialog can ask about them, which takes a while for many or large ones. How far shows
-// only once it has taken a moment, so that a file or two opens the dialog at once.
+// Files being read to insert their pages (section 6.7) or to create a PDF of them (section
+// 6.16): pictures and e-books are made into pages first, which takes a while for many
+// pictures or a long book. How far shows only once it has taken a moment, so that a file or
+// two are there at once.
 
 import type { MergeProgress } from '#lib/ipc/index.ts';
 
 /** How long files are read before it shows, ms. */
 export const SHOWN_AFTER = 300;
 
-export class InsertReading {
+export class FilesReading {
 	/** What to show; null while nothing is read, or not for long yet. */
 	progress = $state<MergeProgress | null>(null);
 	stopping = $state(false);
@@ -20,7 +21,7 @@ export class InsertReading {
 
 	report(progress: MergeProgress) {
 		// (The threads that read may report out of order.)
-		if (this.latest && progress.done < this.latest.done) return;
+		if (this.latest && progress.done + progress.part < this.latest.done + this.latest.part) return;
 		this.latest = progress;
 		if (this.progress) this.progress = progress;
 		else this.timer ??= setTimeout(() => (this.progress = this.latest), SHOWN_AFTER);

@@ -1,0 +1,24 @@
+--- a/source/html/html-layout.c
++++ b/source/html/html-layout.c
+@@ -894,10 +894,10 @@
+ 			float max_w, max_h;
+ 			float xs = 1, ys = 1, s;
+ 			float aspect = 1;
+-			float page_h = ld->bounds[B] - ld->bounds[T];
++			float page_h = ld->page[B] - ld->page[T]; /* not what is left of it */
+ 
+ 			max_w = ld->bounds[R] - ld->bounds[L];
+-			max_h = page_h;
++			max_h = page_h > 1 ? page_h - 0.1f : page_h; /* rounding must not push it on */
+ 
+ 			/* NOTE: We ignore the image DPI here, since most images in EPUB files have bogus values. */
+ 			node->w = node->content.image->w * 72.0f / 96.0f;
+@@ -3318,7 +3318,7 @@
+ 
+ 			if (node->type == FLOW_IMAGE)
+ 			{
+-				if (node->y >= page_bot || node->y + node->h <= page_top)
++				if (node->y + 0.05f >= page_bot || node->y + node->h - 0.05f <= page_top)
+ 					continue;
+ 			}
+ 			else

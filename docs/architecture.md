@@ -63,7 +63,7 @@ lectrix/
 │  │  │  ├─ outline/         # bookmarks
 │  │  │  ├─ labels.rs        # page labels
 │  │  │  ├─ merge/           # stitching, and extracting pages into a new file
-│  │  │  ├─ create/          # Create PDF: pictures made into PDFs, then combined (ADR 0047)
+│  │  │  ├─ create/          # Create PDF: pictures and e-books made into PDFs, then combined (ADR 0047, 0048)
 │  │  │  ├─ pages.rs         # moving and deleting pages (ADR 0018)
 │  │  │  ├─ compress/        # Compress: images, fonts, removals, duplicates (ADR 0027)
 │  │  │  ├─ compare/         # Compare: words, the diff, pages as images, the annotated copy, the report (ADR 0031)

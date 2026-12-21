@@ -1,7 +1,9 @@
 // The Create view's state (section 6.16): the Combine view's (files, pages in order,
-// undo), with pictures and PDFs as files, the pictures' options, and creating new
-// documents that open unsaved instead of a file written through Save As. Pictures are made
-// into PDFs in Rust as they are added, and again when the options of their pages change.
+// undo), with pictures, e-books and PDFs as files, the pictures' and the e-books' options, and
+// creating new documents that open unsaved instead of a file written through Save As.
+// Pictures and e-books are made into PDFs in Rust as they are added. Pictures are made again
+// at once when the options of their pages change; e-books, which take seconds and whose
+// pages are others then, once the user says so (or creates).
 
 import {
 	closeDocument,
@@ -12,15 +14,19 @@ import {
 	openCreateSources,
 	planMerge,
 	setCreateSettings,
+	stopReading,
 	toAppError,
 	type CreateRequest,
 	type CreateSettings,
-	type CreateSource
+	type CreateSource,
+	type MergeProgress
 } from '#lib/ipc/index.ts';
 import { CombineState, type CombineHost, type CombineSource, type Snapshot } from '#lib/features/merge/combine.svelte.ts';
 import { reportDetail, signedWarning, type CombinePage } from '#lib/features/merge/pages.ts';
+import { FilesReading } from '#lib/features/merge/reading.svelte.ts';
 import type { OpenResult } from '#lib/ipc/index.ts';
 
+import { layoutOf, pagesTouched, replacePages, sameLayout } from './books.ts';
 import { defaultSettings } from './options.ts';
 
 /** What the Create view needs besides what the Combine view does. */
@@ -31,8 +37,12 @@ export interface CreateHost extends CombineHost {
 
 export class CreateState extends CombineState {
 	settings = $state<CreateSettings>(defaultSettings(typeof navigator === 'undefined' ? 'en-US' : navigator.language));
-	/** Pictures are being made again with new options. */
+	/** Pictures or e-books are being made again with new options. */
 	converting = $state(false);
+	/** Files being read as they are added: how far, once it takes a moment. */
+	readonly reading = new FilesReading(() => void stopReading().catch(() => {}));
+	/** E-books being laid out again, likewise. */
+	readonly laying = new FilesReading(() => void stopReading().catch(() => {}));
 
 	private convertAgain = false;
 	private disposed = false;
@@ -43,47 +53,70 @@ export class CreateState extends CombineState {
 		void createSettings()
 			.then((stored) => {
 				if (stored) this.settings = stored;
+				// (Rust lays out files dropped on the view as it was last told.)
+				else void setCreateSettings(this.settings).catch(() => {});
 			})
 			.catch(() => {});
 	}
 
 	/** Whether any file listed is a picture (the pictures' options matter). */
 	get hasPictures(): boolean {
-		return this.sources.some((s) => s.picture);
+		return this.sources.some((s) => s.kind === 'picture');
 	}
+
+	/** Whether any file listed is an e-book. */
+	get hasBooks(): boolean {
+		return this.sources.some((s) => s.kind === 'ebook');
+	}
+
+	/** The e-books with pages in the list that are laid out otherwise than the options say
+	 * now. */
+	readonly booksWaiting = $derived.by(() => {
+		const layout = layoutOf(this.settings);
+		return this.usedSources.filter((s) => s.book && !sameLayout(s.book, layout));
+	});
+
+	/** Laying them out again would undo changes made to their pages. */
+	readonly booksTouched = $derived(this.booksWaiting.some((s) => pagesTouched(this.pages, s.id, s.pages.length)));
 
 	// ----- adding files -----
 
-	/** Adds files the Open dialog asks for (PDFs and pictures), or the recent file at
-	 * index `recent`. */
+	/** Adds files the Open dialog asks for (PDFs, pictures and e-books), or the recent file
+	 * at index `recent`. */
 	override async addFiles(recent: number | null = null) {
 		if (this.refuseBusy()) return;
-		try {
-			this.addCreated(await openCreateSources(recent));
-		} catch (e) {
-			this.host.showError(toAppError(e));
-		}
+		await this.read((onProgress) => openCreateSources(recent, onProgress));
 	}
 
-	/** Adds the pictures dropped where they couldn't go (kept in Rust under `token`). */
+	/** Adds the files dropped where they couldn't go (kept in Rust under `token`). */
 	async addDropped(token: number) {
 		if (this.refuseBusy()) return;
+		await this.read((onProgress) => openCreateDropped(token, onProgress));
+	}
+
+	private async read(open: (onProgress: (p: MergeProgress) => void) => Promise<CreateSource[]>) {
+		let reading = true;
 		try {
-			this.addCreated(await openCreateDropped(token));
+			const added = await open((p) => {
+				if (reading) this.reading.report(p);
+			}).finally(() => (reading = false));
+			this.addCreated(added);
 		} catch (e) {
+			this.reading.end();
 			this.host.showError(toAppError(e));
 		}
 	}
 
-	/** Adds files Rust opened for the Create view (from the dialog or a drop). */
+	/** Adds files Rust opened for the Create view (from the dialog or a drop), unless the
+	 * user stopped it. */
 	addCreated(added: CreateSource[]) {
-		if (this.disposed) {
+		if (this.reading.end() || this.disposed) {
 			for (const a of added) if (a.result.kind === 'opened') void closeDocument(a.result.document.id).catch(() => {});
 			return;
 		}
 		this.addOpened(
 			added.map((a) => a.result),
-			added.map((a) => a.picture)
+			added
 		);
 	}
 
@@ -116,11 +149,11 @@ export class CreateState extends CombineState {
 		try {
 			do {
 				this.convertAgain = false;
-				const ids = this.sources.filter((s) => s.picture).map((s) => s.id);
+				const ids = this.sources.filter((s) => s.kind === 'picture').map((s) => s.id);
 				if (ids.length === 0) break;
 				// (Rust makes them with the options it was last sent.)
 				await setCreateSettings(this.settings);
-				const made = await convertCreateSources(ids);
+				const made = await convertCreateSources(ids, () => {});
 				if (this.disposed) {
 					for (const m of made) if (m.result.kind === 'opened') void closeDocument(m.result.document.id).catch(() => {});
 					return;
@@ -134,10 +167,44 @@ export class CreateState extends CombineState {
 		}
 	}
 
-	/** Puts the pictures made again in place of the old ones: their pages keep their
-	 * places, turns and selection, also in the undo history. */
+	/** Lays the e-books that wait for it out again with the options now. False if that was
+	 * stopped or failed. */
+	async layOutBooks(): Promise<boolean> {
+		if (this.running || this.converting) return false;
+		const ids = this.booksWaiting.map((s) => s.id);
+		if (ids.length === 0) return true;
+		this.converting = true;
+		let going = true;
+		try {
+			// (Rust lays them out with the options it was last sent.)
+			await setCreateSettings(this.settings);
+			const made = await convertCreateSources(ids, (p) => {
+				if (going) this.laying.report(p);
+			}).finally(() => (going = false));
+			if (this.disposed) {
+				for (const m of made) if (m.result.kind === 'opened') void closeDocument(m.result.document.id).catch(() => {});
+				return false;
+			}
+			this.replaceConverted(ids, made);
+			return made.every((m) => m.result.kind === 'opened');
+		} catch (e) {
+			const error = toAppError(e);
+			if (error.code === 'cancelled') this.host.notify({ kind: 'info', message: error.message });
+			else this.host.showError(error);
+			return false;
+		} finally {
+			this.laying.end();
+			this.converting = false;
+		}
+	}
+
+	/** Puts the files made again in place of the old ones, also in the undo history: the
+	 * pages of pictures keep their places, turns and selection; those of an e-book are
+	 * others, and come together where its first page was. */
 	private replaceConverted(ids: number[], made: CreateSource[]) {
 		const renamed = new Map<number, CombineSource>();
+		/** The e-books' new pages, the same ones wherever they go. */
+		const books = new Map<number, CombinePage[]>();
 		const failed: string[] = [];
 		let suggestion: string | null = null;
 		ids.forEach((id, i) => {
@@ -155,8 +222,18 @@ export class CreateState extends CombineState {
 					id: doc.id,
 					pages: doc.pages,
 					labels: doc.labels,
-					revision: doc.state.revision
+					revision: doc.state.revision,
+					book: made[i]?.book ?? null
 				});
+				if (source.kind === 'ebook') {
+					books.set(
+						id,
+						this.newPages(
+							doc.id,
+							doc.pages.map((_, page) => page)
+						)
+					);
+				}
 			} else if (result.kind === 'failed') {
 				failed.push(result.name);
 				suggestion = result.error.suggestion ?? null;
@@ -164,7 +241,8 @@ export class CreateState extends CombineState {
 		});
 		if (renamed.size) {
 			const mapPages = (pages: CombinePage[]) =>
-				pages
+				[...books]
+					.reduce((all, [id, fresh]) => replacePages(all, id, fresh), pages)
 					.map((p) => {
 						const to = renamed.get(p.source);
 						return to ? { ...p, source: to.id } : p;
@@ -178,6 +256,11 @@ export class CreateState extends CombineState {
 			this.sources = this.sources.map((s) => renamed.get(s.id) ?? s);
 			this.pages = mapPages(this.pages);
 			this.history.map((s: Snapshot) => ({ ...s, pages: mapPages(s.pages), order: mapOrder(s.order) }));
+			if (books.size) {
+				const keys = new Set(this.pages.map((p) => p.key));
+				this.selected = this.selected.filter((key) => keys.has(key));
+				this.combinedAs = null;
+			}
 			this.version++;
 		}
 		if (failed.length) {
@@ -194,9 +277,28 @@ export class CreateState extends CombineState {
 
 	// ----- creating -----
 
-	/** Makes the new documents and opens them, unsaved. */
+	/** Makes the new documents and opens them, unsaved. What the options say is what is
+	 * made: e-books that wait to be laid out again are, first, but the user is asked where
+	 * that would undo changes made to their pages. */
 	async create() {
 		if (this.running || this.converting || this.pages.length === 0) return;
+		if (this.booksWaiting.length > 0) {
+			const choice = this.booksTouched
+				? await this.host.ask({
+						title: 'Lay out the e-books again?',
+						message: 'You changed how the e-books are laid out, and their pages are still as before.',
+						detail: 'Laying them out again undoes your changes to their pages: pages you removed come back, and turned and moved ones are as they were.',
+						buttons: [
+							{ id: 'layout', label: 'Lay out again', primary: true },
+							{ id: 'keep', label: 'Keep the pages' },
+							{ id: 'cancel', label: 'Cancel' }
+						],
+						cancel: 'cancel'
+					})
+				: 'layout';
+			if (choice === 'cancel') return;
+			if (choice === 'layout' && !(await this.layOutBooks())) return;
+		}
 		const used = this.usedSources.map((s) => s.id);
 		const index = new Map(used.map((id, i) => [id, i]));
 		const signed = this.usedSources.filter((s) => s.signed).map((s) => s.name);

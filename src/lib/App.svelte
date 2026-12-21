@@ -84,6 +84,7 @@
 		onFormRefused,
 		onMergeSourcesAdded,
 		onCreateSourcesAdded,
+		onCreateSourcesReading,
 		onInsertSourcesAdded,
 		onInsertSourcesReading,
 		onPicturesDropped,
@@ -405,11 +406,12 @@
 				else app.discardSources(added.map((a) => a.result));
 			}),
 			// Files dropped on the Create view, added (section 6.16).
+			onCreateSourcesReading((progress) => app.create?.reading.report(progress)),
 			onCreateSourcesAdded((added) => {
 				if (app.create) app.create.addCreated(added);
 				else app.discardSources(added.map((a) => a.result));
 			}),
-			// Pictures dropped where only PDFs go: offered to the Create view.
+			// Pictures and e-books dropped where only PDFs go: offered to the Create view.
 			onPicturesDropped((event) => app.picturesDropped(event)),
 			onFileChanged((event) => app.fileChanged(event.id, event.exists)),
 			// Other windows (section 8): tabs moved into this one, a file opened elsewhere that
@@ -710,7 +712,7 @@
 		{app.combineActive
 			? 'Drop PDFs to add them'
 			: app.createActive
-				? 'Drop pictures and PDFs to add them'
+				? 'Drop pictures, e-books and PDFs to add them'
 				: app.compareActive
 					? 'Drop one PDF on a side, or two to compare them'
 					: 'Drop PDFs to open them'}

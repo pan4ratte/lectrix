@@ -73,7 +73,7 @@
 	/** The tools, as cards in a grid of three columns; more will come. */
 	const TOOLS: readonly Tool[] = [
 		{ id: 'open', label: 'Open', description: 'Browse for a PDF', icon: FolderOpen, command: 'open', run: (recent) => recent === undefined ? void app.open() : void app.openRecent(recent) },
-		{ id: 'create', label: 'Create PDF', description: 'From pictures and PDFs', icon: ImagePlus, command: 'createPdf', run: (recent) => recent === undefined ? app.openCreate() : void app.createRecent(recent) },
+		{ id: 'create', label: 'Create PDF', description: 'From pictures, e-books, PDFs', icon: ImagePlus, command: 'createPdf', run: (recent) => recent === undefined ? app.openCreate() : void app.createRecent(recent) },
 		{ id: 'combine', label: 'Combine files', description: 'Merge PDFs into one', icon: Layers, run: (recent) => recent === undefined ? app.openCombine() : void app.combineRecent(recent) },
 		{ id: 'organize', label: 'Organize pages', description: 'Reorder, rotate or delete', icon: LayoutGrid, run: (recent) => void organizeFile(recent) },
 		{ id: 'unlock', label: 'Unlock', description: 'Remove a password', icon: LockOpen, command: 'unlockFile', run: (recent) => void unlockFile(recent) },

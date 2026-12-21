@@ -1,16 +1,18 @@
 <script lang="ts">
 	// "Insert pages from file" (section 6.4): which pages of the chosen file (of several
-	// files, all their pages, in the files' order), how pictures among them are made into
-	// pages (section 6.16's options, with the paper of the page they go after first), and
-	// what happens to the PDFs' bookmarks and page labels. Where they go is decided before it
+	// files, all their pages, in the files' order), how pictures and e-books among them are made
+	// into pages (section 6.16's options, for pictures with the paper of the page they go after
+	// first), and what happens to the PDFs' and e-books' bookmarks and page labels. Where they go is decided before it
 	// opens, in the grid of pages (section 6.7), and it says where. One undoable step for
-	// each PDF, or for everything with pictures among the files.
+	// each PDF, or for everything with pictures or e-books among the files.
 	import { Dialog } from 'bits-ui';
 	import { untrack } from 'svelte';
 
 	import Dropdown from '#lib/components/Dropdown.svelte';
 	import { held } from '#lib/components/held.svelte.ts';
 	import ProgressBar from '#lib/components/ProgressBar.svelte';
+	import BookOptions from '#lib/features/create/BookOptions.svelte';
+	import { bookmarkedKinds, layoutOf, sameLayout } from '#lib/features/create/books.ts';
 	import PictureOptions from '#lib/features/create/PictureOptions.svelte';
 	import { PAPERS, defaultSettings, pagePaperLabel } from '#lib/features/create/options.ts';
 	import { insertPlace } from '#lib/features/organize/pages.ts';
@@ -24,7 +26,7 @@
 		type CreateSettings,
 		type InsertLabelMode
 	} from '#lib/ipc/index.ts';
-	import { app } from '#lib/stores/app.svelte.ts';
+	import { app, type InsertFile } from '#lib/stores/app.svelte.ts';
 
 	/** The insertion asked about: the last one, which the dialog goes on showing while it
 	 * closes. `app.insertRequest` is the one that can still be answered. */
@@ -33,17 +35,24 @@
 	const tab = $derived(request ? (app.tabs.find((t) => t.id === request.tabId) ?? null) : null);
 	/** The file, when one came alone: its pages can be picked. */
 	const alone = $derived(request?.sources.length === 1 ? request.sources[0]! : null);
-	const hasPictures = $derived(request?.sources.some((s) => s.picture) ?? false);
-	/** How many PDFs there are: bookmarks and page labels are theirs. */
-	const pdfs = $derived(request?.sources.filter((s) => !s.picture).length ?? 0);
+	const hasPictures = $derived(request?.sources.some((s) => s.kind === 'picture') ?? false);
+	const hasBooks = $derived(request?.sources.some((s) => s.kind === 'ebook') ?? false);
+	/** Some files are made into pages as the options say. */
+	const converted = $derived(hasPictures || hasBooks);
+	/** How many PDFs and e-books there are: bookmarks and page labels are theirs. */
+	const bookmarked = $derived(request?.sources.filter((s) => s.kind !== 'picture').length ?? 0);
+	const pdfs = $derived(request?.sources.filter((s) => s.kind === 'pdf').length ?? 0);
+	/** What they are called; "file" when there is nothing else. */
+	const what = $derived(hasPictures ? bookmarkedKinds(request?.sources.map((s) => s.kind) ?? []) : 'file');
 
 	const locale = typeof navigator === 'undefined' ? 'en-US' : navigator.language;
-	/** How the pictures' pages are made: as the last time. */
+	/** How the pictures' and e-books' pages are made: as the last time. */
 	let settings = $state<CreateSettings>(defaultSettings(locale));
-	/** The paper they are fitted on: `page` is that of the page they go after (the first
+	/** The paper pictures are fitted on: `page` is that of the page they go after (the first
 	 * page, before it), which every insertion starts with. */
 	let paper = $state<CreatePaper | 'page'>('page');
 	let badSize = $state(false);
+	let badBookSize = $state(false);
 	const besidePage = $derived(request ? Math.max(0, request.at - 1) : 0);
 	const besideSize = $derived(tab?.pages[besidePage] ?? null);
 	const papers = $derived<{ value: CreatePaper | 'page'; label: string }[]>([
@@ -76,7 +85,7 @@
 			busy = false;
 			stopping = false;
 			paper = 'page';
-			if (!hasPictures) return;
+			if (!converted) return;
 			void insertPictureSettings()
 				.then((stored) => {
 					if (stored && request === current) settings = stored;
@@ -85,7 +94,7 @@
 		});
 	});
 
-	/** The pictures' pages are being made: how far. */
+	/** The pictures' and e-books' pages are being made: how far. */
 	const progress = $derived(busy ? app.insertProgress : null);
 	let stopping = $state(false);
 
@@ -94,9 +103,15 @@
 		void cancelMerge().catch(() => {});
 	}
 
+	/** How many pages `source` has: an e-book that is to be laid out anew has others. */
+	function countText(source: InsertFile): string {
+		if (source.book && !sameLayout(source.book, layoutOf(settings))) return 'E-book';
+		return source.pages.length === 1 ? '1 page' : `${source.pages.length.toLocaleString()} pages`;
+	}
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!app.insertRequest || !request || !tab || busy || (hasPictures && badSize)) return;
+		if (!app.insertRequest || !request || !tab || busy || (hasPictures && badSize) || (hasBooks && badBookSize)) return;
 		let pages: number[] = [];
 		if (alone && which === 'range') {
 			const count = alone.pages.length;
@@ -111,7 +126,7 @@
 		busy = true;
 		stopping = false;
 		const pagePaper: [number, number] | null = paper === 'page' && besideSize ? [besideSize.width, besideSize.height] : null;
-		await app.insertPages(pages, bookmarks, labels, hasPictures ? { settings: $state.snapshot(settings), pagePaper } : null);
+		await app.insertPages(pages, bookmarks, labels, converted ? { settings: $state.snapshot(settings), pagePaper } : null);
 		busy = false;
 	}
 </script>
@@ -132,7 +147,8 @@
 				<Dialog.Description class="mt-1 text-sm text-fg-muted">
 					Into {tab.name}, {insertPlace(request.at, tab.pageCount, tab.displayLabels)}.
 					{#if hasPictures}Each picture becomes a page.{/if}
-					{#if pdfs > 0}{hasPictures ? 'Pages of PDFs' : 'Inserted pages'} keep their annotations, links and form fields.{/if}
+					{#if hasBooks}{alone ? 'The e-book is' : 'E-books are'} laid out on pages, with {alone ? 'its' : 'their'} links.{/if}
+					{#if pdfs > 0}{converted ? 'Pages of PDFs' : 'Inserted pages'} keep their annotations, links and form fields.{/if}
 				</Dialog.Description>
 				<form class="mt-4 flex flex-col gap-4" onsubmit={submit}>
 					{#if !alone}
@@ -142,20 +158,19 @@
 								{#each request.sources as source (source.id)}
 									<li class="flex items-baseline justify-between gap-3">
 										<span class="truncate">{source.name}</span>
-										<span class="shrink-0 text-fg-muted tabular-nums">
-											{source.pages.length === 1 ? '1 page' : `${source.pages.length.toLocaleString()} pages`}
-										</span>
+										<span class="shrink-0 text-fg-muted tabular-nums">{countText(source)}</span>
 									</li>
 								{/each}
 							</ol>
 							<p class="text-sm text-fg-muted">
-								Every page of each file, in this order. {hasPictures
+								Every page of each file, in this order. {converted
 									? 'Undo takes them all back at once.'
 									: 'Undo takes them back a file at a time.'}
 							</p>
 						</fieldset>
-					{:else if !alone.picture || alone.pages.length > 1}
-						<!-- (A picture is one page, but for a TIFF of several.) -->
+					{:else if alone.kind === 'pdf' || (alone.kind === 'picture' && alone.pages.length > 1)}
+						<!-- (A picture is one page, but for a TIFF of several. Which pages an e-book has
+						     depends on the options below.) -->
 						<fieldset class="flex flex-col gap-2">
 							<legend class="mb-1 text-sm font-medium">Pages</legend>
 							<label class="flex items-center gap-2">
@@ -192,24 +207,30 @@
 							/>
 						</fieldset>
 					{/if}
-					{#if pdfs > 0}
+					{#if hasBooks}
+						<fieldset class="flex flex-col gap-2" disabled={busy} data-book-options>
+							<legend class="mb-1 text-sm font-medium">E-book pages</legend>
+							<BookOptions {settings} bind:badSize={badBookSize} onchange={(next) => (settings = { ...settings, ...next })} />
+						</fieldset>
+					{/if}
+					{#if bookmarked > 0}
 						<fieldset class="flex flex-col gap-2">
 							<legend class="mb-1 text-sm font-medium">Bookmarks</legend>
 							<Dropdown
 								class="h-7 w-full"
 								bind:value={bookmarks}
-								label={pdfs === 1 ? 'Bookmarks of the inserted file' : 'Bookmarks of the inserted files'}
+								label={bookmarked === 1 ? 'Bookmarks of the inserted file' : 'Bookmarks of the inserted files'}
 								options={[
 									{
 										value: 'nest',
 										label:
-											pdfs === 1
-												? `One bookmark for the ${hasPictures ? 'PDF' : 'file'}, with its bookmarks inside`
-												: `One bookmark for each ${hasPictures ? 'PDF' : 'file'}, with its bookmarks inside`
+											bookmarked === 1
+												? `One bookmark for the ${what}, with its bookmarks inside`
+												: `One bookmark for each ${what}, with its bookmarks inside`
 									},
 									{
 										value: 'flat',
-										label: `The ${hasPictures ? 'PDF' : 'file'}${pdfs === 1 ? '’s' : 's’'} bookmarks as they are`
+										label: bookmarked === 1 ? `The ${what}’s bookmarks as they are` : `Each ${what}’s bookmarks as they are`
 									},
 									{ value: 'drop', label: 'No bookmarks' }
 								]}
@@ -235,9 +256,11 @@
 							<p class="text-sm text-fg-muted" aria-live="polite">
 								{stopping
 									? 'Stopping…'
-									: `Making the pictures’ pages: ${Math.min(progress.done + 1, progress.total).toLocaleString()} of ${progress.total.toLocaleString()}`}
+									: progress.total === 1
+										? 'Making the pages…'
+										: `Making the pages: ${Math.min(progress.done + 1, progress.total).toLocaleString()} of ${progress.total.toLocaleString()}`}
 							</p>
-							<ProgressBar label="Making the pictures’ pages: progress" value={progress.done} max={progress.total} />
+							<ProgressBar label="Making the pages: progress" value={progress.done + progress.part} max={progress.total} />
 						</div>
 					{/if}
 					<div class="flex justify-end gap-2">

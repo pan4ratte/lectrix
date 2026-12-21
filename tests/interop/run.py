@@ -10,6 +10,7 @@
     python tests/interop/run.py phase5-local  # repair on the local corpus files that need it
     python tests/interop/run.py compress    # images, fonts and structure compressed as the app does it
     python tests/interop/run.py forms       # every field type filled in and cleared as the app does it, a form's scripts, and fields Lectrix makes
+    python tests/interop/run.py create      # PDFs made of pictures and e-books as the app makes them
 
     python tests/interop/run.py check FILE  # render/visibility checks for one existing file
 
@@ -32,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1634,6 +1636,111 @@ def compress(report: Report) -> None:
                     save_diff(work / f"diff-{case}-p{page}-{name}.png", a, after)
 
 
+def blocks(image: np.ndarray, size: int = 16) -> np.ndarray:
+    """The mean colour of each `size` x `size` square: what is on a page, without how each
+    engine smooths the edges of letters."""
+    h, w = image.shape[0] // size * size, image.shape[1] // size * size
+    return image[:h, :w].reshape(h // size, size, w // size, size, 3).mean(axis=(1, 3))
+
+
+# How far the mean colour of a square may be from another engine's, of 255. A picture turned
+# or inverted is off by 200 and more; CMYK without a profile, which each engine turns into
+# RGB its own way, by up to 27. Text is off by what the weight of letters differs by.
+# Pictures may differ in one square of twenty: pdf.js does not smooth the seams between
+# colours in an enlarged JPEG, as the others do.
+PICTURE_DISTANCE = 40
+TEXT_DISTANCE = 48
+PICTURE_SHARE = 95
+
+
+def drawn_alike(pdf: Path, report: Report, work: Path, pages: range, limit: float, share: float = 100) -> None:
+    """Every engine draws `pages` (1-based) of `pdf` alike, and draws something: `share`
+    percent of the squares of a page are within `limit` of each other."""
+    with ThreadPoolExecutor(max_workers=4) as pool:  # (Each render is a process of its own.)
+        drawn = {
+            (name, page): pool.submit(fn, pdf, page, True, work / f"{pdf.stem}-p{page}-{name}.png")
+            for page in pages
+            for name, fn in ENGINES.items()
+        }
+    for page in pages:
+        renders = {name: load(drawn[(name, page)].result()) for name in ENGINES}
+        base = renders["mupdf"]
+        report.check(int(base.min()) < 200, f"{pdf.name}: page {page} is not blank")
+        for name in ("pdfium", "pdfjs"):
+            other = renders[name]
+            # (A page's fraction of a pixel is rounded up by one engine and down by another.)
+            if max(abs(base.shape[i] - other.shape[i]) for i in (0, 1)) > 1:
+                report.check(False, f"{pdf.name}: {name} draws page {page} at another size ({other.shape} and {base.shape})")
+                continue
+            h, w = min(base.shape[0], other.shape[0]), min(base.shape[1], other.shape[1])
+            a, b = base[:h, :w], other[:h, :w]
+            distance = float(np.percentile(np.abs(blocks(a) - blocks(b)).max(axis=2), share))
+            if not report.check(distance <= limit, f"{pdf.name}: {name} draws page {page} as MuPDF does (off by {distance:.0f}, at most {limit})"):
+                save_diff(work / f"diff-{pdf.stem}-p{page}-{name}.png", a, b)
+
+
+def names_of(outline) -> list[str]:
+    return [name for title, _, children in outline for name in (title, *names_of(children))]
+
+
+def places_of(outline) -> list:
+    return [place for _, page, children in outline for place in (page, *places_of(children))]
+
+
+# The sample books (pdf-core's testgen::books): their contents, nested ones after the one
+# they are under, and the page the first chapter starts on, which has the note's number.
+BOOKS = {
+    "epub": (["One: The Stairs", "The Wick", "Two: The Harbour", "Notes"], 2),
+    "fb2": (["Часть первая", "Лестница", "Гавань", "Часть вторая", "Примечания"], 3),
+    "mobi": (["One: The Stairs", "Two: The Harbour", "Notes"], 2),
+}
+
+
+def create(report: Report) -> None:
+    """PDFs made of pictures and e-books, as Create PDF makes them (pdf-cli create): every
+    kind of picture, each engine drawing it upright and in the same colours, and a book of
+    each format, whose bookmarks and links PDFium and pdf.js read alike."""
+    work = OUT / "create"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    cli = pdf_cli()
+
+    pictures = sorted((ROOT / "crates/pdf-core/tests/fixtures/pictures").iterdir())
+    for name, args in (("pictures", []), ("pictures-a5", ["--paper", "a5", "--margin", "20"])):
+        made = work / f"{name}.pdf"
+        run([cli, "create", str(made), *map(str, pictures), *args])
+        print(made.name)
+        qpdf_check(made, report)
+        count = info_pdfjs(made)["pages"]
+        report.check(count >= len(pictures), f"{made.name}: {count} pages of {len(pictures)} pictures")
+        drawn_alike(made, report, work, range(1, count + 1), PICTURE_DISTANCE, PICTURE_SHARE)
+
+    for kind, (titles, first) in BOOKS.items():
+        book = work / f"book.{kind}"
+        run([cli, "sample-book", kind, str(book)])
+        made = work / f"{kind}.pdf"
+        run([cli, "create", str(made), str(book)])
+        print(made.name)
+        qpdf_check(made, report)
+        read = {"PDFium": info_pdfium(made), "pdf.js": info_pdfjs(made)}
+        count = read["pdf.js"]["pages"]
+        for engine, data in read.items():
+            outline = strip_outline(data["outline"])
+            report.check(names_of(outline) == titles, f"{made.name}: {engine} reads the contents" + ("" if names_of(outline) == titles else f" (got {names_of(outline)})"))
+            places = places_of(outline)
+            report.check(None not in places and places == sorted(places) and places[0] == first - 1, f"{made.name}: {engine} finds the chapters in order, after the cover ({places})")
+        links = {e: sorted(((l["page"], l["uri"] or l["target"]) for l in d["links"]), key=str) for e, d in read.items()}
+        report.check(links["PDFium"] == links["pdf.js"], f"{made.name}: PDFium and pdf.js find the same links ({links['PDFium']})")
+        # The note's number leads to the notes, at the end, and in the EPUB and the MOBI
+        # back from there.
+        inside = [(page, to) for page, to in links["pdf.js"] if isinstance(to, int)]
+        report.check((first, count - 1) in inside, f"{made.name}: the note's number leads to the note")
+        if kind != "fb2":
+            report.check((count, first - 1) in inside, f"{made.name}: the note leads back")
+            report.check((first, "https://example.com/lamps") in links["pdf.js"], f"{made.name}: the web address is a link")
+        drawn_alike(made, report, work, range(1, count + 1), TEXT_DISTANCE)
+
+
 def main(argv: list[str]) -> int:
     # Titles in the checks are Unicode; Windows consoles (CI) default to a code page.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1658,6 +1765,8 @@ def main(argv: list[str]) -> int:
         compress(report)
     elif argv[:1] == ["forms"]:
         forms(report)
+    elif argv[:1] == ["create"]:
+        create(report)
     elif argv[:1] == ["check"] and len(argv) == 2:
         pdf = Path(argv[1]).resolve()
         work = OUT / "check" / pdf.stem

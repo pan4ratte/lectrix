@@ -42,6 +42,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Generate a sample e-book (`testgen::books`), for Create PDF.
+    SampleBook {
+        #[arg(value_enum)]
+        kind: BookArg,
+        out: PathBuf,
+    },
     /// Generate a sample PDF (text pages; optional rotation, CropBox, UserUnit, PDF/A claim).
     Gen {
         out: PathBuf,
@@ -311,25 +317,27 @@ enum Command {
         #[arg(long)]
         pages: Option<String>,
     },
-    /// Make a PDF from pictures and PDFs, as Create PDF does (section 6.16): each picture
-    /// made into pages, then everything combined in the order given.
+    /// Make a PDF from pictures, e-books and PDFs, as Create PDF does (section 6.16): each
+    /// picture and e-book made into pages, then everything combined in the order given.
     Create {
         out: PathBuf,
         #[arg(required = true, num_args = 1..)]
         inputs: Vec<PathBuf>,
         #[command(flatten)]
         pictures: PictureArgs,
+        #[command(flatten)]
+        books: EbookArgs,
         #[arg(long, value_enum, default_value_t = BookmarksArg::Nest)]
         bookmarks: BookmarksArg,
         #[arg(long, value_enum, default_value_t = LabelsArg::Keep)]
         labels: LabelsArg,
     },
     /// Insert pages from other files, as the app does (one journal step through a
-    /// session, then an incremental save); pictures are made into pages first.
+    /// session, then an incremental save); pictures and e-books are made into pages first.
     Insert {
         input: PathBuf,
         out: PathBuf,
-        /// The files to take pages from, in order: PDFs and pictures.
+        /// The files to take pages from, in order: PDFs, pictures and e-books.
         #[arg(long, required = true, num_args = 1..)]
         from: Vec<PathBuf>,
         /// Insert before this page (1-based); the page count + 1 appends. Default: append.
@@ -341,6 +349,8 @@ enum Command {
         pages: Option<String>,
         #[command(flatten)]
         pictures: PictureArgs,
+        #[command(flatten)]
+        books: EbookArgs,
         #[arg(long, value_enum, default_value_t = BookmarksArg::Nest)]
         bookmarks: BookmarksArg,
         #[arg(long, value_enum, default_value_t = InsertLabelsArg::Keep)]
@@ -967,6 +977,15 @@ impl From<PaperArg> for create::Paper {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
+enum BookArg {
+    Epub,
+    /// An EPUB whose list of encrypted files names a chapter.
+    ProtectedEpub,
+    Fb2,
+    Mobi,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
 enum QualityArg {
     Original,
     Balanced,
@@ -989,17 +1008,46 @@ struct PictureArgs {
     quality: QualityArg,
 }
 
-/// A file as a PDF: itself, or the PDF its picture was made into.
+/// How e-books are laid out.
+#[derive(clap::Args)]
+struct EbookArgs {
+    /// The size of e-books' pages, in points: `WIDTHxHEIGHT` (default: A5).
+    #[arg(long, value_parser = parse_paper_size)]
+    book_size: Option<(f32, f32)>,
+    /// The margin on every side of e-books' pages, in points.
+    #[arg(long)]
+    book_margin: Option<f32>,
+    /// The size of e-books' normal text, in points.
+    #[arg(long)]
+    text_size: Option<f32>,
+}
+
+impl EbookArgs {
+    fn layout(&self) -> create::Layout {
+        let usual = create::Layout::default();
+        let (width, height) = self.book_size.unwrap_or((usual.width, usual.height));
+        create::Layout {
+            width,
+            height,
+            margin: self.book_margin.unwrap_or(usual.margin),
+            text_size: self.text_size.unwrap_or(usual.text_size),
+        }
+    }
+}
+
+/// A file as a PDF: itself, or the PDF its picture or e-book was made into.
 struct AsPdf {
     path: PathBuf,
     picture: bool,
+    ebook: bool,
 }
 
-/// Runs `work` on `inputs` with the pictures among them made into PDFs, which are deleted
-/// afterwards.
-fn with_pictures_as_pdfs(
+/// Runs `work` on `inputs` with the pictures and e-books among them made into PDFs, which
+/// are deleted afterwards.
+fn as_pdfs(
     inputs: &[PathBuf],
     args: &PictureArgs,
+    books: &EbookArgs,
     work: impl FnOnce(Vec<AsPdf>) -> Result<()>,
 ) -> Result<()> {
     let size = match (args.paper, args.paper_size) {
@@ -1021,6 +1069,7 @@ fn with_pictures_as_pdfs(
                 create::SourceKind::Pdf => AsPdf {
                     path: input.clone(),
                     picture: false,
+                    ebook: false,
                 },
                 create::SourceKind::Picture { .. } => {
                     let converted = dir.join(format!("{i}.pdf"));
@@ -1031,7 +1080,24 @@ fn with_pictures_as_pdfs(
                     AsPdf {
                         path: if applied { reduced } else { converted },
                         picture: true,
+                        ebook: false,
                     }
+                }
+                create::SourceKind::Ebook => {
+                    let converted = dir.join(format!("{i}.pdf"));
+                    create::write_ebook_pdf(input, books.layout(), &converted, &mut |_| true)?;
+                    AsPdf {
+                        path: converted,
+                        picture: false,
+                        ebook: true,
+                    }
+                }
+                create::SourceKind::ProtectedEbook => return Err(Error::ProtectedBook),
+                create::SourceKind::UnreadableEbook(kind) => {
+                    return Err(Error::InvalidArgument(format!(
+                        "{}: {kind} e-books can't be read",
+                        input.display()
+                    )));
                 }
                 create::SourceKind::UnreadablePicture(kind) => {
                     return Err(Error::InvalidArgument(format!(
@@ -1041,7 +1107,7 @@ fn with_pictures_as_pdfs(
                 }
                 create::SourceKind::Other => {
                     return Err(Error::InvalidArgument(format!(
-                        "{}: not a PDF or a picture",
+                        "{}: not a PDF, a picture or an e-book",
                         input.display()
                     )));
                 }
@@ -1959,6 +2025,7 @@ fn run(command: Command) -> Result<()> {
             out,
             inputs,
             pictures,
+            books,
             bookmarks,
             labels,
         } => {
@@ -1967,7 +2034,8 @@ fn run(command: Command) -> Result<()> {
                     "write to a new file; pdf-cli never modifies its input".into(),
                 ));
             }
-            with_pictures_as_pdfs(&inputs, &pictures, |files| {
+            as_pdfs(&inputs, &pictures, &books, |files| {
+                let one_book = files.len() == 1 && files[0].ebook;
                 let mut sources = Vec::new();
                 for file in files {
                     let mut source = MergeSource::open(&file.path, None)?;
@@ -1975,7 +2043,12 @@ fn run(command: Command) -> Result<()> {
                     sources.push(source);
                 }
                 let options = MergeOptions {
-                    bookmarks: bookmarks.into(),
+                    // (As in the app: a book's contents are not under a bookmark that names
+                    // its file, when it is all there is.)
+                    bookmarks: match bookmarks {
+                        BookmarksArg::Nest if one_book => BookmarkMode::Flat,
+                        other => other.into(),
+                    },
                     labels: match labels {
                         LabelsArg::Keep => LabelMode::KeepSources,
                         LabelsArg::Continuous => LabelMode::Continuous,
@@ -1984,6 +2057,9 @@ fn run(command: Command) -> Result<()> {
                 };
                 let (mut made, report) = merge::merge_all(&sources, options)?;
                 create::stamp_new(&mut made, "Lectrix")?;
+                if one_book {
+                    create::describe_as(&mut made, &sources[0].doc)?;
+                }
                 save::save_atomic(&made, SaveKind::Full, None, &out)?;
                 println!("wrote {} ({} pages)", out.display(), made.page_count()?);
                 print_report(&report);
@@ -1997,6 +2073,7 @@ fn run(command: Command) -> Result<()> {
             at,
             pages,
             pictures,
+            books,
             bookmarks,
             labels,
         } => {
@@ -2015,7 +2092,7 @@ fn run(command: Command) -> Result<()> {
                     "--pages picks pages of one file; there are several".into(),
                 ));
             }
-            with_pictures_as_pdfs(&from, &pictures, |files| {
+            as_pdfs(&from, &pictures, &books, |files| {
                 let sources = files
                     .into_iter()
                     .map(|file| {
@@ -2188,6 +2265,16 @@ fn run(command: Command) -> Result<()> {
             scale,
             samples,
         } => bench(&input, scale, samples)?,
+        Command::SampleBook { kind, out } => {
+            let book = match kind {
+                BookArg::Epub => testgen::books::epub()?,
+                BookArg::ProtectedEpub => testgen::books::protected_epub()?,
+                BookArg::Fb2 => testgen::books::fb2()?,
+                BookArg::Mobi => testgen::books::mobi()?,
+            };
+            std::fs::write(&out, book)?;
+            println!("wrote {}", out.display());
+        }
         Command::Recovery { input, out } => recovery(&input, &out)?,
     }
     Ok(())

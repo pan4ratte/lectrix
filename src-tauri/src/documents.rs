@@ -26,7 +26,9 @@ use std::time::{Duration, SystemTime};
 use pdf_core::save::SaveKind;
 use pdf_core::session::{DocumentInfo as CoreInfo, OpenOptions, ProtectionChange, Session};
 
-use crate::ipc::{AppError, DocumentInfo, FileChangedEvent, OpenResult, SaveResult, ViewState};
+use crate::ipc::{
+    AppError, CreateKind, DocumentInfo, FileChangedEvent, OpenResult, SaveResult, ViewState,
+};
 use crate::platform::Platform;
 use crate::recovery::{Recovery, RestoreSource};
 use crate::store::Store;
@@ -64,9 +66,41 @@ struct OpenDoc {
     /// Not saved under a name yet: `path` is a working copy in Lectrix's folder for such
     /// documents.
     unsaved: Option<Unsaved>,
-    /// A source made from a picture (Create PDF, section 6.16): `path` is a working copy,
-    /// made from the picture at this path.
-    converted: Option<PathBuf>,
+    /// A source made from a picture or an e-book (Create PDF, section 6.16): `path` is a
+    /// working copy, made from this.
+    converted: Option<Converted>,
+}
+
+/// The file a source was made from, and how.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Converted {
+    pub file: PathBuf,
+    /// How its pages were laid out, if it is an e-book; a picture has none.
+    pub book: Option<pdf_core::create::Layout>,
+}
+
+impl Converted {
+    pub fn picture(file: &Path) -> Converted {
+        Converted {
+            file: file.to_path_buf(),
+            book: None,
+        }
+    }
+
+    pub fn book(file: &Path, layout: pdf_core::create::Layout) -> Converted {
+        Converted {
+            file: file.to_path_buf(),
+            book: Some(layout),
+        }
+    }
+
+    pub fn kind(&self) -> CreateKind {
+        if self.book.is_some() {
+            CreateKind::Ebook
+        } else {
+            CreateKind::Picture
+        }
+    }
 }
 
 /// What is kept for a document that has no file of its own yet.
@@ -750,29 +784,29 @@ impl Documents {
     }
 
     /// Opens the PDF at `work` (a working copy, from [`Documents::new_working_copy`]) made
-    /// from the picture at `picture` as a source for the Create view (section 6.16). It
-    /// shows the picture's name and path, and its working copy goes when it is closed (or
+    /// from the picture or the e-book `from` as a source for the Create view (section 6.16).
+    /// It shows that file's name and path, and its working copy goes when it is closed (or
     /// at once, if it fails to open).
     pub fn open_converted(
         &self,
         work: &Path,
-        picture: &Path,
+        from: Converted,
         platform: &dyn Platform,
         store: &Mutex<Store>,
     ) -> OpenResult {
         let mut result = self.open_as(work, None, true, platform, store);
         match &mut result {
             OpenResult::Opened { document } => {
+                document.name = file_name(&from.file);
+                document.path = from.file.display().to_string();
                 if let Ok(mut docs) = self.docs.lock()
                     && let Some(doc) = docs.get_mut(&document.id)
                 {
-                    doc.converted = Some(picture.to_path_buf());
+                    doc.converted = Some(from);
                 }
-                document.name = file_name(picture);
-                document.path = picture.display().to_string();
             }
             OpenResult::Failed { name, .. } => {
-                *name = file_name(picture);
+                *name = file_name(&from.file);
                 self.remove_working_copy(work);
             }
             _ => self.remove_working_copy(work),
@@ -780,8 +814,8 @@ impl Documents {
         result
     }
 
-    /// The picture a source was made from (Create PDF), if it was made from one.
-    pub fn converted_from(&self, id: u32) -> Result<Option<PathBuf>, AppError> {
+    /// The picture or the e-book a source was made from (Create PDF), if it was.
+    pub fn converted_from(&self, id: u32) -> Result<Option<Converted>, AppError> {
         lock(&self.docs)?
             .get(&id)
             .map(|d| d.converted.clone())

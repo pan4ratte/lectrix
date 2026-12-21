@@ -18,8 +18,9 @@ mupdf = { path = "third_party/mupdf-rs", default-features = false, features = ["
 # `libjpeg-turbo` is the fork's feature (below): JPEG decoded by libjpeg-turbo, not MuPDF's
 # bundled libjpeg (ADR 0024). `html` builds MuPDF's story engine, which lays out Compare's
 # report (ADR 0031): Windows' build has it always, Linux's and macOS's only with it. `js`
-# builds MuPDF's JavaScript (mujs, ISC) for scripts in forms (ADR 0039; +120 KB).
-mupdf-sys = { git = "https://github.com/messense/mupdf-rs", rev = "537d50556ee8e4abf2435f81357dfef3c145d883", default-features = false, features = ["libjpeg-turbo", "html", "js"] }
+# builds MuPDF's JavaScript (mujs, ISC) for scripts in forms (ADR 0039; +120 KB). `epub`
+# opens the EPUB each e-book is made into for Create PDF (ADR 0048).
+mupdf-sys = { git = "https://github.com/messense/mupdf-rs", rev = "537d50556ee8e4abf2435f81357dfef3c145d883", default-features = false, features = ["libjpeg-turbo", "html", "epub", "js"] }
 thiserror = "=2.0.21"
 
 [profile.dev.package."*"]
@@ -33,8 +34,10 @@ opt-level = 2
 # ToUnicode map off their own cmap (ADR 0029), symbolic Type 1 fonts named by their
 # codes read as the standard encoding (ADR 0032), and JBIG2 images decoded against
 # globals of their own, which threads shared unsafely (ADR 0036), and form scripts that
-# find fields by name and leave a field's colour alone when it is unchanged (ADR 0039).
+# find fields by name and leave a field's colour alone when it is unchanged (ADR 0039),
+# and e-books laid out with words divided right, pictures whole, and one HarfBuzz lock for
+# every context (ADR 0048).
 # The fork changes mupdf-sys's build scripts and manifest and adds
 # mupdf-sys/folio_patches.rs; MuPDF itself is not forked.
 [patch."https://github.com/messense/mupdf-rs"]
-mupdf-sys = { git = "https://github.com/pan4ratte/mupdf-rs", rev = "ee0ce8fa7c957a9640859c60e05ca06f8ebaab9d" }
+mupdf-sys = { git = "https://github.com/pan4ratte/mupdf-rs", rev = "cf91b865117c00b4d194318e9489e80d9a4b81f0" }
