@@ -16,9 +16,12 @@ use common::{assemble, open, out_dir, qpdf_check, writing};
 use mupdf::pdf::{PdfDocument, PdfObject};
 use mupdf::{Colorspace, Document, Pixmap};
 use pdf_core::create::{self, PageSize, Paper, Quality, SourceKind};
-use pdf_core::merge::{self, MergeOptions, MergeSource};
+use pdf_core::merge::{self, InsertLabels, InsertOptions, MergeOptions, MergeSource};
+use pdf_core::ops::{InsertSource, Operation};
 use pdf_core::outline::read_bookmarks;
 use pdf_core::render::{RgbaImage, display_list, render_rgba};
+use pdf_core::save::SaveKind;
+use pdf_core::session::Session;
 
 const RED: usize = 0;
 const GREEN: usize = 1;
@@ -431,10 +434,8 @@ fn pictures_lectrix_cannot_read_are_named() {
     assert_eq!(create::source_kind(&path).unwrap(), SourceKind::Other);
 }
 
-#[test]
-fn combined_with_pdfs_a_pictures_pages_continue_the_numbering_and_get_no_bookmark() {
-    let dir = out_dir("create-mixed");
-    // Two pages labelled i and ii, with one bookmark.
+/// A PDF at `dir/front.pdf` of two 300 × 400 pt pages labelled i and ii, with one bookmark.
+fn front_matter(dir: &Path) -> PathBuf {
     let pdf = dir.join("front.pdf");
     let content = |text: &str| {
         let body = format!("BT /F1 24 Tf 20 350 Td ({text}) Tj ET");
@@ -456,6 +457,13 @@ fn combined_with_pdfs_a_pictures_pages_continue_the_numbering_and_get_no_bookmar
         ]),
     )
     .unwrap();
+    pdf
+}
+
+#[test]
+fn combined_with_pdfs_a_pictures_pages_continue_the_numbering_and_get_no_bookmark() {
+    let dir = out_dir("create-mixed");
+    let pdf = front_matter(&dir);
     let picture = dir.join("quad.pdf");
     writing(|| create::write_picture_pdf(&fixture("pages.tif"), PageSize::Picture, &picture))
         .unwrap();
@@ -469,8 +477,7 @@ fn combined_with_pdfs_a_pictures_pages_continue_the_numbering_and_get_no_bookmar
     assert_eq!(report.pages, 5);
     create::stamp_new(&mut merged, "Lectrix").unwrap();
     let out = dir.join("mixed.pdf");
-    writing(|| pdf_core::save::save_atomic(&merged, pdf_core::save::SaveKind::Full, None, &out))
-        .unwrap();
+    writing(|| pdf_core::save::save_atomic(&merged, SaveKind::Full, None, &out)).unwrap();
     qpdf_check(&out);
     let doc = open(&out);
     let labels: Vec<String> = (0..5).map(|p| doc.page_label(p).unwrap()).collect();
@@ -487,4 +494,94 @@ fn combined_with_pdfs_a_pictures_pages_continue_the_numbering_and_get_no_bookmar
     assert!(text("CreationDate").unwrap().starts_with("D:20"));
     assert_eq!(text("CreationDate"), text("ModDate"));
     assert_eq!(text("Title"), None);
+}
+
+#[test]
+fn pictures_inserted_with_a_pdf_are_one_undo_step_numbered_with_the_pages_before_them() {
+    let dir = out_dir("create-insert");
+    let document = front_matter(&dir);
+    let more = dir.join("more.pdf");
+    std::fs::copy(&document, &more).unwrap();
+    // On paper the size of the document's pages, turned to each picture.
+    let size = PageSize::custom(300.0, 400.0, 0.0);
+    let made = |name: &str| {
+        let out = dir.join(name).with_extension("made.pdf");
+        writing(|| create::write_picture_pdf(&fixture(name), size, &out)).unwrap();
+        InsertSource {
+            path: out,
+            password: None,
+            pages: Vec::new(),
+            picture: true,
+        }
+    };
+    let pdf = InsertSource {
+        path: more,
+        password: None,
+        pages: vec![1],
+        picture: false,
+    };
+
+    let (session, _) = Session::open(&document, None).unwrap();
+    let change = session
+        .apply(Operation::InsertPages {
+            sources: vec![made("quad.png"), made("pages.tif"), pdf],
+            at: 1,
+            options: InsertOptions {
+                labels: InsertLabels::FollowDocument,
+                ..InsertOptions::default()
+            },
+        })
+        .unwrap();
+    assert_eq!(change.page_count, 7);
+    assert_eq!(change.merge_report.unwrap().pages, 5);
+    assert_eq!(change.state.undo_name.as_deref(), Some("Insert pages"));
+    // The landscape picture on the paper turned its way, the portrait ones upright.
+    let sizes: Vec<(f32, f32)> = session
+        .info()
+        .unwrap()
+        .pages
+        .iter()
+        .map(|p| (p.width, p.height))
+        .collect();
+    assert_eq!(sizes[1], (400.0, 300.0));
+    assert!(sizes[2..].iter().all(|s| *s == (300.0, 400.0)), "{sizes:?}");
+
+    let saved = dir.join("inserted.pdf");
+    session
+        .save(SaveKind::Incremental, Some(saved.clone()))
+        .unwrap();
+    session.close();
+    qpdf_check(&saved);
+    let doc = open(&saved);
+    let labels: Vec<String> = (0..7).map(|p| doc.page_label(p).unwrap()).collect();
+    assert_eq!(labels, ["i", "ii", "iii", "iv", "v", "vi", "vii"]);
+    // The PDF inserted has its bookmark; the pictures have none.
+    assert_eq!(read_bookmarks(&doc).unwrap().items.len(), 2);
+    let picture = render(&doc, 1, 1.0);
+    assert_eq!(quadrants(&picture), [RED, GREEN, BLUE, YELLOW]);
+
+    // One step takes all of it back.
+    let (session, _) = Session::open(&document, None).unwrap();
+    session
+        .apply(Operation::InsertPages {
+            sources: vec![made("quad.png"), made("pages.tif")],
+            at: 2,
+            options: InsertOptions::default(),
+        })
+        .unwrap();
+    let undone = session.undo().unwrap();
+    assert_eq!(undone.page_count, 2);
+    assert_eq!(undone.state.undo_name, None);
+    assert_eq!(session.redo().unwrap().page_count, 6);
+    // Without a file there is nothing to insert.
+    assert!(
+        session
+            .apply(Operation::InsertPages {
+                sources: Vec::new(),
+                at: 0,
+                options: InsertOptions::default(),
+            })
+            .is_err()
+    );
+    session.close();
 }

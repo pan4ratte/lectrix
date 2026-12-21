@@ -181,7 +181,8 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
     there keep their names ("Rotate current page clockwise"), which do not say that the
     file stays as it is; the changelog and the tab's missing dot do.
   - Inserting pages shows no progress and cannot be stopped (one operation on the
-    document, as before); the dialog says "Inserting…" meanwhile.
+    document, as before); the dialog says "Inserting…" meanwhile. Making the pages of
+    pictures before that shows progress and can be stopped.
   - The size of the grid's pictures is not remembered. At the largest size (one page
     filling the view) each picture is a whole page rendered at that size, as the pages
     are while reading below the zoom at which they are drawn in tiles; scrolling the grid
@@ -355,7 +356,8 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
   is refused by name.
 - **A GIF's** first frame alone becomes a page.
 - **Pictures are made into pages as they are added,** on up to four threads: hundreds of
-  large PNG or TIFF pictures take a while to add (JPEGs are not decoded). Not yet measured
+  large PNG or TIFF pictures take a while to add to the Create view (JPEGs are not decoded),
+  which shows no progress meanwhile (reading files to insert does). Not yet measured
   on a batch of 200 phone photos, nor memory while making them.
 - **Not yet checked by a person** in Acrobat Reader, Edge, Firefox and Foxit
   (`docs/manual-checklist.md`, "Create PDF"); the pages were compared with Acrobat's on

@@ -207,3 +207,112 @@ test('pictures fitted on paper of a custom size', async () => {
 	// The landscape picture on the paper turned landscape: 6 × 4 in, or 150 × 100 mm.
 	assert.match(cli('info', out), /^first page sizes \(pt\): (432x288|425\.2x283\.46)$/m);
 });
+
+test('pictures inserted into a document, on paper the size of its pages, in one undo step', async () => {
+	const doc = sample('insert-pictures-into.pdf', 3);
+	const from = sample('insert-pictures-from.pdf', 2);
+	const { png, tif, webp } = pictures();
+	const { browser, stop } = await launch([doc], { dialogs: [[png, webp], [png, tif, from]] });
+	const count = async () => (await browser.$('[data-organize-count]')).getText();
+	const dialogText = () => browser.execute(() => document.querySelector('[role=dialog]')?.innerText ?? '');
+	const insert = async () => {
+		await (await browser.$('button=Document')).click();
+		await (await browser.$('div*=Insert pages from file')).click();
+		await (await browser.$('[role=dialog]')).waitForDisplayed();
+	};
+	try {
+		await (await browser.$('[data-page="0"]')).waitForExist({ timeout: 10_000 });
+
+		// One picture (the WebP one is refused, named): no pages, bookmarks or labels to ask
+		// about. At its own size, as the first time.
+		await insert();
+		let asked = await dialogText();
+		assert.match(asked, /Insert pages from create-quad\.png/);
+		assert.match(asked, /after page 1\. Each picture becomes a page\./);
+		assert.doesNotMatch(asked, /Bookmarks|Page labels|annotations/);
+		assert.equal(await (await browser.$('input[aria-label="Pages to insert"]')).isExisting(), false);
+		assert.match(await bodyText(browser), /Lectrix can’t read WebP pictures/);
+		await (await browser.$('[role=dialog] button[type=submit]')).click();
+		await browser.waitUntil(async () => (await count()) === '1 of 4 pages selected', {
+			timeoutMsg: `the picture did not arrive: ${await count()}`
+		});
+
+		// Two pictures and a PDF, on paper: that of the page they go after is offered first.
+		await browser.keys(['Control', 'z']);
+		await browser.waitUntil(async () => (await count()).includes('3 pages'), { timeoutMsg: 'undo did not take the picture back' });
+		await insert();
+		asked = await dialogText();
+		assert.match(asked, /Insert pages from 3 files/);
+		assert.match(asked, /Undo takes them all back at once/);
+		assert.match(asked, /One bookmark for the PDF/);
+		await (await (await browser.$('[role=dialog]')).$('label*=Fit on paper')).click();
+		const paper = await browser.$('[role=dialog] button[aria-label="Paper"]');
+		await paper.waitForDisplayed();
+		await browser.saveScreenshot(join(OUT, 'insert-pictures.png'));
+		assert.match(await paper.getText(), /^Same as page \d+ \((8[.,]5 × 11 in|215[.,]9 × 279[.,]4 mm)\)$/);
+		// The whole dialog is on screen.
+		const fits = await browser.execute(() => {
+			const r = document.querySelector('[role=dialog]').getBoundingClientRect();
+			return r.top >= 0 && r.bottom <= window.innerHeight;
+		});
+		assert.ok(fits, 'the dialog is taller than the window');
+		await (await browser.$('[role=dialog] button[type=submit]')).click();
+		await browser.waitUntil(async () => (await count()) === '6 of 9 pages selected', {
+			timeoutMsg: `the pages did not arrive: ${await count()}`
+		});
+		assert.match(await bodyText(browser), /Inserted 6 pages from 3 files\./);
+		await browser.saveScreenshot(join(OUT, 'insert-pictures-grid.png'));
+
+		await browser.keys(['Control', 'z']);
+		await browser.waitUntil(async () => (await count()).includes('3 pages'), { timeoutMsg: 'undo did not take all of it back' });
+		await browser.keys(['Control', 'y']);
+		await browser.waitUntil(async () => (await count()).includes('9 pages'), { timeoutMsg: 'redo did not bring it again' });
+		await browser.keys(['Control', 's']);
+		await browser.waitUntil(async () => /All changes saved$/.test(await statusText(browser)), { timeoutMsg: 'not saved' });
+	} finally {
+		await stop();
+	}
+	const report = cli('info', doc);
+	assert.match(report, /^pages: 9$/m);
+	// (After page 1 or another: Letter all through, the landscape picture on its side.)
+	assert.match(report, /^first page sizes \(pt\): (612x792 )*792x612( 612x792)*/m);
+});
+
+test('files that take a while to read are counted, and Stop gives the insertion up', async () => {
+	const doc = sample('insert-slow-into.pdf', 2);
+	// Noise, which compresses slowly: 24 pictures of 12 million pixels.
+	const [w, h] = [4000, 3000];
+	const big = join(OUT, 'insert-slow.ppm');
+	const noise = Buffer.alloc(w * h * 3);
+	for (let i = 0, x = 1; i < noise.length; i += 4) {
+		x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+		noise.writeUInt32LE(x, i);
+	}
+	writeFileSync(big, Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`, 'latin1'), noise]));
+	const { browser, stop } = await launch([doc], { dialogs: [Array(24).fill(big), [big]] });
+	try {
+		await (await browser.$('[data-page="0"]')).waitForExist({ timeout: 10_000 });
+		await (await browser.$('button=Document')).click();
+		await (await browser.$('div*=Insert pages from file')).click();
+		const progress = await browser.$('[role=alertdialog]');
+		await progress.waitForDisplayed({ timeout: 10_000, timeoutMsg: 'no progress was shown' });
+		assert.match(await progress.getText(), /Inserting pages\s+Reading the files: \d+ of 24/);
+		await browser.saveScreenshot(join(OUT, 'insert-reading.png'));
+		await (await progress.$('button=Stop')).click();
+		await progress.waitForExist({ reverse: true, timeout: 20_000, timeoutMsg: 'Stop did not end it' });
+		// Back to reading, without the options asked.
+		assert.equal(await (await browser.$('[role=dialog]')).isExisting(), false);
+		await browser.waitUntil(async () => !(await (await browser.$('[data-organize-view]')).isExisting()), {
+			timeoutMsg: 'giving the insertion up did not go back to reading'
+		});
+		// And it can be started again.
+		await (await browser.$('button=Document')).click();
+		await (await browser.$('div*=Insert pages from file')).click();
+		const dialog = await browser.$('[role=dialog]');
+		await dialog.waitForDisplayed({ timeout: 20_000 });
+		assert.match(await dialog.getText(), /Insert pages from insert-slow\.ppm/);
+	} finally {
+		await stop();
+		rmSync(big, { force: true });
+	}
+});

@@ -16,7 +16,9 @@ use pdf_core::merge::{MergeOptions, PagePick};
 
 use crate::combine::{self, Progress};
 use crate::documents::Documents;
-use crate::ipc::{AppError, CreateSettings, CreateSource, MergeReport, OpenResult};
+use crate::ipc::{
+    AppError, CreatePageSize, CreateSettings, CreateSource, ErrorCode, MergeReport, OpenResult,
+};
 use crate::platform::Platform;
 use crate::store::Store;
 
@@ -136,29 +138,25 @@ fn convert(documents: &Documents, path: &Path, settings: &CreateSettings) -> Pre
     }
 }
 
-/// Prepares `paths` on a few threads at once (a picture takes a moment to read and
-/// write), keeping their order.
-fn prepare_all(
-    documents: &Documents,
-    paths: &[PathBuf],
-    settings: &CreateSettings,
-) -> Vec<Prepared> {
+/// Runs `work` for 0 to `count` on a few threads at once; its results, in order (none for
+/// one whose thread failed).
+fn on_threads<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<Option<T>> {
     let next = AtomicUsize::new(0);
-    let slots: Vec<Mutex<Option<Prepared>>> = paths.iter().map(|_| Mutex::new(None)).collect();
+    let slots: Vec<Mutex<Option<T>>> = (0..count).map(|_| Mutex::new(None)).collect();
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(2)
         .clamp(1, 4)
-        .min(paths.len().max(1));
+        .min(count.max(1));
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(path) = paths.get(i) else { break };
-                    let prepared = convert(documents, path, settings);
-                    if let Ok(mut slot) = slots[i].lock() {
-                        *slot = Some(prepared);
+                    let Some(slot) = slots.get(i) else { break };
+                    let done = work(i);
+                    if let Ok(mut slot) = slot.lock() {
+                        *slot = Some(done);
                     }
                 }
             });
@@ -166,13 +164,32 @@ fn prepare_all(
     });
     slots
         .into_iter()
-        .map(|slot| {
-            slot.into_inner()
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| Prepared::Failed(AppError::bad_state()))
-        })
+        .map(|slot| slot.into_inner().ok().flatten())
         .collect()
+}
+
+/// Prepares `paths` on a few threads at once (a picture takes a moment to read and
+/// write), keeping their order.
+fn prepare_all(
+    documents: &Documents,
+    paths: &[PathBuf],
+    settings: &CreateSettings,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(usize, usize) + Sync),
+) -> Vec<Prepared> {
+    let done = AtomicUsize::new(0);
+    progress(0, paths.len());
+    on_threads(paths.len(), |i| {
+        if cancel.load(Ordering::Relaxed) {
+            return Prepared::Failed(insertion_stopped());
+        }
+        let prepared = convert(documents, &paths[i], settings);
+        progress(done.fetch_add(1, Ordering::Relaxed) + 1, paths.len());
+        prepared
+    })
+    .into_iter()
+    .map(|p| p.unwrap_or_else(|| Prepared::Failed(AppError::bad_state())))
+    .collect()
 }
 
 /// Adds files to the Create view: PDFs opened as sources, pictures made into PDFs and
@@ -184,27 +201,101 @@ pub fn add(
     platform: &dyn Platform,
     store: &Mutex<Store>,
 ) -> Vec<CreateSource> {
-    prepare_all(documents, paths, settings)
+    let go = AtomicBool::new(false);
+    prepare_all(documents, paths, settings, &go, &|_, _| {})
         .into_iter()
         .zip(paths)
-        .map(|(prepared, path)| match prepared {
-            Prepared::Pdf => CreateSource {
-                result: documents.open_source(path, None, platform, store),
-                picture: false,
-            },
-            Prepared::Picture(work) => CreateSource {
-                result: documents.open_converted(&work, path, platform, store),
-                picture: true,
-            },
-            Prepared::Failed(error) => CreateSource {
-                result: OpenResult::Failed {
-                    name: file_name(path),
-                    error,
-                },
-                picture: true,
-            },
-        })
+        .map(|(prepared, path)| open_prepared(documents, prepared, path, platform, store))
         .collect()
+}
+
+fn open_prepared(
+    documents: &Documents,
+    prepared: Prepared,
+    path: &Path,
+    platform: &dyn Platform,
+    store: &Mutex<Store>,
+) -> CreateSource {
+    match prepared {
+        Prepared::Pdf => CreateSource {
+            result: documents.open_source(path, None, platform, store),
+            picture: false,
+        },
+        Prepared::Picture(work) => CreateSource {
+            result: documents.open_converted(&work, path, platform, store),
+            picture: true,
+        },
+        Prepared::Failed(error) => CreateSource {
+            result: OpenResult::Failed {
+                name: file_name(path),
+                error,
+            },
+            picture: true,
+        },
+    }
+}
+
+/// Opens files to insert their pages, as [`add`] does, the pictures at their own size (the
+/// dialog's options come later, [`for_insertion`]). `progress` is told of the files read, of
+/// how many. Stopped by `cancel`, it opens none and leaves nothing behind.
+pub fn add_to_insert(
+    documents: &Documents,
+    paths: &[PathBuf],
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(usize, usize) + Sync),
+    platform: &dyn Platform,
+    store: &Mutex<Store>,
+) -> Vec<CreateSource> {
+    let settings = CreateSettings::default();
+    let mut added = Vec::with_capacity(paths.len());
+    let prepared = prepare_all(documents, paths, &settings, cancel, progress);
+    for (prepared, path) in prepared.into_iter().zip(paths) {
+        if !cancel.load(Ordering::Relaxed) {
+            added.push(open_prepared(documents, prepared, path, platform, store));
+        } else if let Prepared::Picture(work) = prepared {
+            documents.remove_working_copy(&work);
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        for source in added.drain(..) {
+            match source.result {
+                OpenResult::Opened { document } => {
+                    documents.close(document.id);
+                }
+                OpenResult::NeedsPassword { token, .. } => documents.cancel_unlock(token),
+                _ => {}
+            }
+        }
+    }
+    added
+}
+
+/// Files being read to insert their pages, by the window that asked, so that its Stop
+/// reaches them.
+#[derive(Default)]
+pub struct Readings(Mutex<Vec<(String, Arc<AtomicBool>)>>);
+
+impl Readings {
+    /// Runs `work` with a flag that [`Readings::stop`] sets for the window `label`.
+    pub fn run<T>(&self, label: &str, work: impl FnOnce(&AtomicBool) -> T) -> T {
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Ok(mut readings) = self.0.lock() {
+            readings.push((label.to_owned(), cancel.clone()));
+        }
+        let done = work(&cancel);
+        if let Ok(mut readings) = self.0.lock() {
+            readings.retain(|(_, c)| !Arc::ptr_eq(c, &cancel));
+        }
+        done
+    }
+
+    pub fn stop(&self, label: &str) {
+        if let Ok(readings) = self.0.lock() {
+            for (_, cancel) in readings.iter().filter(|(l, _)| l == label) {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        }
+    }
 }
 
 /// Makes the pictures of sources `ids` into PDFs again with `settings` (their pages
@@ -225,7 +316,8 @@ pub fn convert_again(
         .iter()
         .map(|(_, p)| p.clone().unwrap_or_default())
         .collect();
-    prepare_all(documents, &paths, settings)
+    let go = AtomicBool::new(false);
+    prepare_all(documents, &paths, settings, &go, &|_, _| {})
         .into_iter()
         .zip(&pictures)
         .map(|(prepared, (id, picture))| {
@@ -260,6 +352,165 @@ pub fn convert_again(
             }
         })
         .collect()
+}
+
+/// Sources of an insertion with its pictures' pages made as `settings` say, to insert
+/// instead of `ids`: a source for each, in their order. A PDF keeps its own; so does a
+/// picture that is to be at its own size and quality, as it was made when it was opened.
+/// The others are new sources, for the caller to close. `progress` is told of the pictures
+/// done, of how many. A picture that fails, or `cancel`, leaves nothing behind.
+pub fn for_insertion(
+    documents: &Documents,
+    ids: &[u32],
+    settings: &CreateSettings,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(usize, usize) + Sync),
+    platform: &dyn Platform,
+    store: &Mutex<Store>,
+) -> Result<Vec<u32>, AppError> {
+    let as_opened = settings.page_size == CreatePageSize::Picture;
+    let quality = Quality::from(settings.quality);
+    if as_opened && quality == Quality::Original {
+        return Ok(ids.to_vec());
+    }
+    let mut pictures: Vec<(usize, PathBuf)> = Vec::new();
+    for (i, &id) in ids.iter().enumerate() {
+        if let Some(picture) = documents.converted_from(id)? {
+            pictures.push((i, picture));
+        }
+    }
+    let total = pictures.len();
+    if total == 0 {
+        return Ok(ids.to_vec());
+    }
+    progress(0, total);
+
+    // Each picture's PDF: the one it was opened as, or a working copy made now.
+    let done = AtomicUsize::new(0);
+    let mut made: Vec<Result<(PathBuf, bool), AppError>> = on_threads(total, |n| {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(insertion_stopped());
+        }
+        let (i, picture) = &pictures[n];
+        let result = if as_opened {
+            documents.source(ids[*i]).map(|(path, _)| (path, false))
+        } else {
+            match convert(documents, picture, settings) {
+                Prepared::Picture(work) => Ok((work, true)),
+                prepared => Err(insertion_failed(picture, prepared)),
+            }
+        };
+        if quality == Quality::Original {
+            progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+        }
+        result
+    })
+    .into_iter()
+    .map(|r| r.unwrap_or_else(|| Err(AppError::bad_state())))
+    .collect();
+    let discard = |made: &[Result<(PathBuf, bool), AppError>]| {
+        for (work, _) in made.iter().flatten().filter(|(_, own)| *own) {
+            documents.remove_working_copy(work);
+        }
+    };
+
+    // Their images at the quality asked for, one picture at a time: several large ones
+    // decoded at once would take a lot of memory.
+    if quality != Quality::Original && made.iter().all(Result::is_ok) {
+        for n in 0..total {
+            let reduced = reduce(documents, &made[n], &pictures[n].1, quality, cancel);
+            if let (Ok((work, true)), true) = (&made[n], reduced.is_ok()) {
+                documents.remove_working_copy(work);
+            }
+            match reduced {
+                Ok(work) => made[n] = Ok((work, true)),
+                Err(e) => {
+                    discard(&made);
+                    return Err(e);
+                }
+            }
+            progress(n + 1, total);
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        discard(&made);
+        return Err(insertion_stopped());
+    }
+    if let Some(Err(e)) = made.iter().find(|m| m.is_err()) {
+        discard(&made);
+        return Err(e.clone());
+    }
+
+    let mut sources = ids.to_vec();
+    let mut opened: Vec<u32> = Vec::new();
+    let mut works = made.into_iter().flatten().map(|(work, _)| work);
+    for (i, picture) in &pictures {
+        let Some(work) = works.next() else { break };
+        match documents.open_converted(&work, picture, platform, store) {
+            OpenResult::Opened { document } => {
+                sources[*i] = document.id;
+                opened.push(document.id);
+            }
+            result => {
+                for id in opened {
+                    documents.close(id);
+                }
+                for work in works {
+                    documents.remove_working_copy(&work);
+                }
+                return Err(match result {
+                    OpenResult::Failed { error, .. } => error,
+                    _ => AppError::bad_state(),
+                });
+            }
+        }
+    }
+    Ok(sources)
+}
+
+/// The picture's PDF at a lower quality, in a working copy of its own.
+fn reduce(
+    documents: &Documents,
+    made: &Result<(PathBuf, bool), AppError>,
+    picture: &Path,
+    quality: Quality,
+    cancel: &AtomicBool,
+) -> Result<PathBuf, AppError> {
+    let (from, _) = made.as_ref().map_err(Clone::clone)?;
+    let stem = picture.file_stem().unwrap_or_default().to_string_lossy();
+    let target = documents.new_working_copy(&stem)?;
+    let applied = core::apply_quality(from, quality, &target, &mut || {
+        !cancel.load(Ordering::Relaxed)
+    });
+    applied.map(|_| target.clone()).map_err(|e| {
+        documents.remove_working_copy(&target);
+        match e {
+            pdf_core::Error::Cancelled => insertion_stopped(),
+            e => e.into(),
+        }
+    })
+}
+
+fn insertion_stopped() -> AppError {
+    AppError::new("Inserting was stopped. No pages were inserted.", None)
+        .with_code(ErrorCode::Cancelled)
+}
+
+/// Why the picture's pages could not be made, by its name.
+fn insertion_failed(picture: &Path, prepared: Prepared) -> AppError {
+    let name = file_name(picture);
+    if !picture.is_file() {
+        return AppError::new(
+            format!("{name} was moved or deleted."),
+            Some("Cancel, then insert it again from its new place."),
+        );
+    }
+    match prepared {
+        Prepared::Failed(e) => {
+            AppError::new(format!("{name}: {}", e.message), e.suggestion.as_deref())
+        }
+        _ => AppError::new(format!("{name} is not a picture any more."), None),
+    }
 }
 
 /// A file the new documents are made from.
@@ -459,4 +710,167 @@ fn run_steps(
         report.dropped_bookmarks += one.dropped_bookmarks;
     }
     Ok(report.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ipc::{CreatePaper, CreateQuality};
+    use crate::recovery::Recovery;
+
+    /// How many working copies there are.
+    fn working_copies(dir: &Path) -> usize {
+        std::fs::read_dir(dir.join("unsaved")).map_or(0, Iterator::count)
+    }
+
+    /// Copies of the test pictures in a folder of the test's own, opened to insert them.
+    fn opened(test: &str, names: &[&str]) -> (PathBuf, Documents, Mutex<Store>, Vec<u32>) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = root.join("target/test-output/insert-pictures").join(test);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pictures = root.join("crates/pdf-core/tests/fixtures/pictures");
+        let paths: Vec<PathBuf> = names
+            .iter()
+            .map(|name| {
+                let path = dir.join(name);
+                std::fs::copy(pictures.join(name), &path).unwrap();
+                path
+            })
+            .collect();
+        // (Working copies go into a folder of the test's own.)
+        let documents = Documents::new(Recovery::new(Some(dir.join("recovery"))));
+        let store = Mutex::new(Store::load(None));
+        let platform = crate::platform::current();
+        let settings = CreateSettings::default();
+        let ids = add(&documents, &paths, &settings, platform, &store)
+            .into_iter()
+            .map(|s| match s.result {
+                OpenResult::Opened { document } => document.id,
+                other => panic!("expected Opened, got {other:?}"),
+            })
+            .collect();
+        (dir, documents, store, ids)
+    }
+
+    fn page_size(documents: &Documents, id: u32) -> (f32, f32) {
+        let page = documents.session(id).unwrap().info().unwrap().pages[0];
+        (page.width, page.height)
+    }
+
+    fn on_letter() -> CreateSettings {
+        CreateSettings {
+            page_size: CreatePageSize::Paper,
+            paper: CreatePaper::Letter,
+            ..CreateSettings::default()
+        }
+    }
+
+    #[test]
+    fn pictures_to_insert_are_made_again_only_for_other_options() {
+        let (dir, documents, store, ids) = opened("options", &["quad.png", "pages.tif"]);
+        let platform = crate::platform::current();
+        let told = Mutex::new(Vec::new());
+        let progress = |done: usize, total: usize| told.lock().unwrap().push((done, total));
+        let go = AtomicBool::new(false);
+        let prepare = |settings: &CreateSettings| {
+            for_insertion(&documents, &ids, settings, &go, &progress, platform, &store).unwrap()
+        };
+        // At their own size, as they are: as they were opened.
+        assert_eq!(prepare(&CreateSettings::default()), ids);
+        assert!(told.lock().unwrap().is_empty());
+
+        let letter = prepare(&on_letter());
+        assert_eq!(letter.len(), 2);
+        assert!(letter.iter().all(|id| !ids.contains(id)));
+        assert_eq!(page_size(&documents, letter[0]), (792.0, 612.0));
+        assert_eq!(page_size(&documents, letter[1]), (612.0, 792.0));
+        assert!(documents.converted_from(letter[0]).unwrap().is_some());
+        assert!(told.lock().unwrap().contains(&(2, 2)));
+        // The ones opened first are still there, for another try.
+        assert_eq!(page_size(&documents, ids[0]), (96.0, 64.0));
+
+        let compact = prepare(&CreateSettings {
+            quality: CreateQuality::Compact,
+            ..CreateSettings::default()
+        });
+        assert!(compact.iter().all(|id| !ids.contains(id)));
+        assert_eq!(page_size(&documents, compact[0]), (96.0, 64.0));
+        assert_eq!(working_copies(&dir), 6);
+        for id in ids.iter().chain(&letter).chain(&compact) {
+            documents.close(*id);
+        }
+    }
+
+    #[test]
+    fn files_to_insert_are_counted_as_they_are_read_and_stop_when_asked() {
+        let (dir, documents, store, ids) = opened("reading", &["quad.png", "pages.tif"]);
+        for id in ids {
+            documents.close(id);
+        }
+        let paths = [dir.join("quad.png"), dir.join("pages.tif")];
+        let platform = crate::platform::current();
+        let readings = Readings::default();
+        let told = Mutex::new(Vec::new());
+        let added = readings.run("main", |cancel| {
+            let progress = |done, total| told.lock().unwrap().push((done, total));
+            add_to_insert(&documents, &paths, cancel, &progress, platform, &store)
+        });
+        assert_eq!(added.len(), 2);
+        let mut told = told.into_inner().unwrap();
+        told.sort_unstable();
+        assert_eq!(told, [(0, 2), (1, 2), (2, 2)]);
+        for source in added {
+            let OpenResult::Opened { document } = source.result else {
+                panic!("expected Opened");
+            };
+            documents.close(document.id);
+        }
+
+        // Stopped once a file is read: none is opened, and no working copy stays. Another
+        // window's Stop does nothing.
+        let read = |window: &str| {
+            readings.run("main", |cancel| {
+                let progress = |done: usize, _| {
+                    if done > 0 {
+                        readings.stop(window);
+                    }
+                };
+                add_to_insert(&documents, &paths, cancel, &progress, platform, &store)
+            })
+        };
+        assert!(read("main").is_empty());
+        assert_eq!(working_copies(&dir), 0);
+        assert_eq!(read("window-2").len(), 2);
+    }
+
+    #[test]
+    fn an_insertion_stopped_or_missing_a_picture_makes_no_sources() {
+        let (dir, documents, store, ids) = opened("stopped", &["quad.png", "quad.jpg"]);
+        let platform = crate::platform::current();
+        let prepare = |stop: bool| {
+            for_insertion(
+                &documents,
+                &ids,
+                &on_letter(),
+                &AtomicBool::new(stop),
+                &|_, _| {},
+                platform,
+                &store,
+            )
+        };
+        let stopped = prepare(true).unwrap_err();
+        assert_eq!(stopped.code, ErrorCode::Cancelled);
+        assert_eq!(working_copies(&dir), 2);
+
+        std::fs::remove_file(dir.join("quad.jpg")).unwrap();
+        let missing = prepare(false).unwrap_err();
+        assert_eq!(missing.message, "quad.jpg was moved or deleted.");
+        // The one that could be made is gone again, and those opened stay.
+        assert_eq!(page_size(&documents, ids[1]), (96.0, 64.0));
+        assert_eq!(working_copies(&dir), 2);
+        for id in ids {
+            documents.close(id);
+        }
+    }
 }

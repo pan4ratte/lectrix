@@ -69,6 +69,11 @@ const FILE_CHANGED: &str = "file-changed";
 const MERGE_SOURCES_ADDED: &str = "merge-sources-added";
 /// Event carrying `Vec<CreateSource>` for files dropped on a window's Create view.
 const CREATE_SOURCES_ADDED: &str = "create-sources-added";
+/// Sent to a window when files dropped on a document's grid of pages are open as sources, to
+/// insert their pages.
+const INSERT_SOURCES_ADDED: &str = "insert-sources-added";
+/// Sent to that window while they are read: how many, of how many.
+const INSERT_SOURCES_READING: &str = "insert-sources-reading";
 /// Event carrying `PicturesDropped` for pictures dropped where they can't go (tabs, a grid
 /// of pages), which the user may make a PDF of.
 const PICTURES_DROPPED: &str = "pictures-dropped";
@@ -103,6 +108,7 @@ pub struct AppState {
     compress: compress::Compress,
     /// Pictures dropped where they couldn't go, for Create PDF (section 6.16).
     create_drops: create::Drops,
+    insert_readings: create::Readings,
     /// Comparisons, waiting for their annotated copies and reports (section 6.13).
     compare: compare::Compare,
     /// Printers' sheets, and jobs printing (section 6.12).
@@ -197,37 +203,52 @@ fn opened_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
 }
 
 /// Opens paths off the main thread and tells the window `label`, which gets them as
-/// `target` says: as tabs, as sources of the grid of pages it shows, or added to its Create
-/// view (pictures made into PDFs). Pictures dropped elsewhere are kept for the user to make
+/// `target` says: as tabs, as sources of the view it shows, or, pictures made into PDFs,
+/// added to its Create view or to insert into the document it organizes. Pictures dropped elsewhere are kept for the user to make
 /// a PDF of (`pictures-dropped`); other files that are not PDFs are left alone.
 fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, label: String) {
     let app = app.clone();
-    if target == DropTarget::Create {
+    if matches!(target, DropTarget::Create | DropTarget::Insert) {
         if paths.is_empty() {
             return;
         }
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<AppState>();
-            let settings = state
-                .store
-                .lock()
-                .ok()
-                .and_then(|s| s.create_settings())
-                .unwrap_or_default();
-            let added: Vec<CreateSource> = create::add(
-                &state.documents,
-                &paths,
-                &settings,
-                state.platform,
-                &state.store,
-            )
-            .into_iter()
-            .map(|s| CreateSource {
-                result: windows::adopt(&app, &label, s.result),
-                picture: s.picture,
-            })
-            .collect();
-            if let Err(e) = app.emit_to(label.as_str(), CREATE_SOURCES_ADDED, added) {
+            let (event, added) = if target == DropTarget::Insert {
+                let progress = |done, total| {
+                    let progress = commands::files_read(done, total);
+                    let _ = app.emit_to(label.as_str(), INSERT_SOURCES_READING, progress);
+                };
+                let added = state.insert_readings.run(&label, |cancel| {
+                    create::add_to_insert(
+                        &state.documents,
+                        &paths,
+                        cancel,
+                        &progress,
+                        state.platform,
+                        &state.store,
+                    )
+                });
+                (INSERT_SOURCES_ADDED, added)
+            } else {
+                let stored = state.store.lock().ok().and_then(|s| s.create_settings());
+                let added = create::add(
+                    &state.documents,
+                    &paths,
+                    &stored.unwrap_or_default(),
+                    state.platform,
+                    &state.store,
+                );
+                (CREATE_SOURCES_ADDED, added)
+            };
+            let added: Vec<CreateSource> = added
+                .into_iter()
+                .map(|s| CreateSource {
+                    result: windows::adopt(&app, &label, s.result),
+                    picture: s.picture,
+                })
+                .collect();
+            if let Err(e) = app.emit_to(label.as_str(), event, added) {
                 applog::warn(format!("could not notify the window of added files: {e}"));
             }
         });
@@ -497,6 +518,7 @@ pub fn run() {
                 protect: protect::Protect::default(),
                 compress: compress::Compress::new(compress_folder),
                 create_drops: create::Drops::default(),
+                insert_readings: create::Readings::default(),
                 compare: compare::Compare::default(),
                 print: print::Print::default(),
                 export: export::Export::default(),
@@ -685,6 +707,9 @@ pub fn run() {
             commands::apply_operation,
             commands::open_merge_sources,
             commands::open_insert_sources,
+            commands::stop_insert_reading,
+            commands::insert_picture_settings,
+            commands::prepare_insert_pictures,
             commands::set_drop_target,
             commands::create_settings,
             commands::set_create_settings,

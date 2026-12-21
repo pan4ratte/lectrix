@@ -18,6 +18,8 @@ import {
 	moveDocument,
 	onCloseDeclined,
 	openInsertSources,
+	prepareInsertPictures,
+	stopInsertReading,
 	openRecent,
 	reopenClosedDocument,
 	openStartupDocuments,
@@ -42,6 +44,9 @@ import {
 	type InsertLabelMode,
 	type MergeReport,
 	type MoveTarget,
+	type CreateSettings,
+	type CreateSource,
+	type MergeProgress,
 	type OpenResult,
 	type OperationInput,
 	type PaneLayout,
@@ -76,6 +81,7 @@ import {
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { CompareState } from '#lib/features/compare/compare.svelte.ts';
 import { CombineState } from '#lib/features/merge/combine.svelte.ts';
+import { InsertReading } from '#lib/features/merge/reading.svelte.ts';
 import { CreateState } from '#lib/features/create/create.svelte.ts';
 import { reportDetail, signedWarning } from '#lib/features/merge/pages.ts';
 import { clampThumbWidth, DEFAULT_THUMB_WIDTH } from '#lib/features/viewer/thumbs.ts';
@@ -174,11 +180,25 @@ export interface ProtectRequest {
 	resolve: (choice: ProtectionInput | 'remove' | null) => void;
 }
 
+/** A file whose pages are to be inserted, open as a source. */
+export interface InsertFile extends DocumentInfo {
+	/** A picture, made into pages. */
+	picture: boolean;
+}
+
+/** How the pages of an insertion's pictures are made. */
+export interface InsertPictures {
+	settings: CreateSettings;
+	/** Fitted on paper: paper of this size (width, height, in points), that of the page
+	 * they go after, instead of the settings' paper. */
+	pagePaper: [number, number] | null;
+}
+
 /** "Insert pages from file": the files chosen, waiting for the dialog's options. */
 export interface InsertRequest {
 	tabId: number;
 	/** In the order their pages go in. */
-	sources: DocumentInfo[];
+	sources: InsertFile[];
 	/** The pages go before this page (0-based; the page count appends). */
 	at: number;
 	/** Run when the insertion is given up: what was started for it is ended. */
@@ -333,6 +353,7 @@ class AppStore {
 			this.annotationPropertiesOpen ||
 			this.labelsRequest !== null ||
 			this.insertRequest !== null ||
+			this.insertReading.progress !== null ||
 			this.protectRequest !== null ||
 			this.compressRequest !== null ||
 			this.propertiesRequest !== null ||
@@ -374,7 +395,10 @@ class AppStore {
 	compareActive = $state(false);
 	/** "Insert pages from file" waiting for its options. */
 	insertRequest = $state<InsertRequest | null>(null);
-	/** Where pages go when the insert file is still waiting for its password. */
+	/** The files of an insertion are being read, picked or dropped. */
+	readonly insertReading = new InsertReading(() => void stopInsertReading().catch(() => {}));
+	/** The pages of the insertion's pictures are being made: how far (null otherwise). */
+	insertProgress = $state<MergeProgress | null>(null);
 	/** An insertion whose files are being chosen or opened: each file's place in their
 	 * order (null until it is open, or if it could not be), and the password prompts
 	 * waited for, each with the place of its file. */
@@ -382,7 +406,7 @@ class AppStore {
 		tabId: number;
 		at: number;
 		back?: () => void;
-		slots: (DocumentInfo | null)[];
+		slots: (InsertFile | null)[];
 		waiting: Map<number, number>;
 	} | null = null;
 	/** The start screen is on screen while documents (or the Combine view) stay open in
@@ -1154,10 +1178,11 @@ class AppStore {
 		return !this.startShown && this.active?.organize ? 'organize' : null;
 	}
 
-	/** Tells Rust where dropped files go: opened as sources for a grid of pages, or as tabs. */
+	/** Tells Rust where dropped files go: opened as sources for the view on screen, or as tabs. */
 	syncDropTarget() {
 		const grid = this.dropGrid;
-		void setDropTarget(grid === 'create' ? 'create' : grid === null ? 'tabs' : 'sources').catch(() => {});
+		const target = grid === 'create' ? 'create' : grid === 'organize' ? 'insert' : grid === null ? 'tabs' : 'sources';
+		void setDropTarget(target).catch(() => {});
 	}
 
 	/** Closes the Combine view, after asking if pages were arranged and not combined. */
@@ -1245,8 +1270,19 @@ class AppStore {
 		}
 		this.pendingInsert = { tabId: tab.id, at: Math.min(at, tab.pageCount), back, slots: [], waiting: new Map() };
 		try {
-			this.insertSourcesOpened(await openInsertSources());
+			let reading = true;
+			const opened = await openInsertSources((p) => {
+				if (reading) this.insertReading.report(p);
+			}).finally(() => (reading = false));
+			if (!this.insertReading.end()) {
+				this.insertSourcesOpened(opened);
+				return;
+			}
+			this.discardSources(opened.map((o) => o.result));
+			this.pendingInsert = null;
+			back?.();
 		} catch (e) {
+			this.insertReading.end();
 			this.pendingInsert = null;
 			back?.();
 			this.showError(toAppError(e));
@@ -1255,13 +1291,13 @@ class AppStore {
 
 	/** Asks for the options of files opened already (dropped on the grid of pages), whose
 	 * pages go before page `at`. */
-	insertOpened(tab: DocTab, results: OpenResult[], at: number) {
+	insertOpened(tab: DocTab, added: CreateSource[], at: number) {
 		if (this.inserting || !this.canInsert(tab)) {
-			this.discardSources(results);
+			this.discardSources(added.map((a) => a.result));
 			return;
 		}
 		this.pendingInsert = { tabId: tab.id, at: Math.min(at, tab.pageCount), slots: [], waiting: new Map() };
-		this.insertSourcesOpened(results);
+		this.insertSourcesOpened(added);
 	}
 
 	/** Closes files opened as sources that nothing will use. */
@@ -1274,17 +1310,17 @@ class AppStore {
 
 	/** The files of an insertion, opened or not: each has its place in their order, which
 	 * a file that needs its password keeps until the password is given. */
-	private insertSourcesOpened(results: OpenResult[]) {
+	private insertSourcesOpened(added: CreateSource[]) {
 		const pending = this.pendingInsert;
 		if (!pending) {
-			this.discardSources(results);
+			this.discardSources(added.map((a) => a.result));
 			return;
 		}
-		for (const result of results) this.insertSourceOpened(result, pending.slots.push(null) - 1);
+		for (const { result, picture } of added) this.insertSourceOpened(result, pending.slots.push(null) - 1, picture);
 		this.insertSourcesReady();
 	}
 
-	private insertSourceOpened(result: OpenResult, slot: number) {
+	private insertSourceOpened(result: OpenResult, slot: number, picture = false) {
 		const pending = this.pendingInsert;
 		if (!pending) {
 			this.discardSources([result]);
@@ -1301,7 +1337,7 @@ class AppStore {
 		} else if (result.kind === 'opened') {
 			const source = result.document;
 			if (source.flags.canCopy) {
-				pending.slots[slot] = source;
+				pending.slots[slot] = { ...source, picture };
 				return;
 			}
 			void closeDocument(source.id).catch(() => {});
@@ -1347,10 +1383,16 @@ class AppStore {
 
 	/**
 	 * Inserts the files' pages before the place asked for, in the files' order: every page
-	 * of each, or `pages` (0-based; all if empty) of a file that came alone. Each file is
-	 * one step to undo.
+	 * of each, or `pages` (0-based; all if empty) of a file that came alone. Each PDF is one
+	 * step to undo; with pictures among the files, whose pages are made as `pictures` says
+	 * first, all of them together are.
 	 */
-	async insertPages(pages: number[], bookmarks: BookmarkMode, labels: InsertLabelMode): Promise<boolean> {
+	async insertPages(
+		pages: number[],
+		bookmarks: BookmarkMode,
+		labels: InsertLabelMode,
+		pictures: InsertPictures | null
+	): Promise<boolean> {
 		const request = this.insertRequest;
 		const tab = request && this.tabs.find((t) => t.id === request.tabId);
 		if (!request || !tab) {
@@ -1360,6 +1402,22 @@ class AppStore {
 		const signed = request.sources.filter((s) => s.flags.signed).map((s) => s.name);
 		if (signed.length > 0 && (await this.ask(signedWarning(signed, true))) !== 'go') return false;
 		const alone = request.sources.length === 1;
+		const opened = request.sources.map((s) => s.id);
+		let ids = opened;
+		if (pictures) {
+			try {
+				ids = await prepareInsertPictures(opened, pictures.settings, pictures.pagePaper, (p) => {
+					this.insertProgress = p;
+				});
+			} catch (e) {
+				const error = toAppError(e);
+				if (error.code === 'cancelled') this.notify({ kind: 'info', message: error.message });
+				else this.showError(error);
+				return false;
+			} finally {
+				this.insertProgress = null;
+			}
+		}
 		const report: MergeReport = {
 			pages: 0,
 			renamedDestinations: 0,
@@ -1370,10 +1428,10 @@ class AppStore {
 			bookmarksSkipped: false
 		};
 		let files = 0;
-		for (const source of request.sources) {
+		for (const sources of pictures ? [ids] : ids.map((id) => [id])) {
 			const change = await this.apply(tab, {
 				kind: 'insertPages',
-				source: source.id,
+				sources,
 				pages: alone ? pages : [],
 				at: request.at + report.pages,
 				bookmarks,
@@ -1381,9 +1439,10 @@ class AppStore {
 			});
 			// (What went wrong has been said. The files before this one are in.)
 			if (!change) break;
-			files += 1;
+			const pagesOf = request.sources.slice(files, files + sources.length).reduce((n, s) => n + s.pages.length, 0);
+			files += sources.length;
 			const part = change.mergeReport;
-			report.pages += part?.pages ?? (alone && pages.length ? pages.length : source.pages.length);
+			report.pages += part?.pages ?? (alone && pages.length ? pages.length : pagesOf);
 			if (!part) continue;
 			report.renamedDestinations += part.renamedDestinations;
 			report.renamedFields += part.renamedFields;
@@ -1392,6 +1451,8 @@ class AppStore {
 			report.droppedBookmarks += part.droppedBookmarks;
 			report.bookmarksSkipped ||= part.bookmarksSkipped;
 		}
+		// The pictures made for this insertion are done with, whether they went in or not.
+		for (const id of ids) if (!opened.includes(id)) void closeDocument(id).catch(() => {});
 		if (files === 0) return false;
 		this.insertRequest = null;
 		for (const source of request.sources) void closeDocument(source.id).catch(() => {});

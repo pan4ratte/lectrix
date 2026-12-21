@@ -1216,6 +1216,8 @@ pub struct MergeRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum MergeStage {
+    /// Files read to insert their pages, pictures made into pages (`done` of `total` files).
+    Reading,
     /// Creating a PDF (section 6.16): the pictures' images stored at the quality asked
     /// for, a file at a time (`done` of `total` files).
     Preparing,
@@ -1381,8 +1383,9 @@ impl CreateSettings {
     }
 }
 
-/// A file added to the Create view: opened as a source, and whether it is a picture made
-/// into a PDF (its pages are made again when the pictures' options change).
+/// A file added to the Create view, or to insert its pages: opened as a source, and
+/// whether it is a picture made into a PDF (its pages are made again when the pictures'
+/// options change).
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -1434,9 +1437,12 @@ pub struct PicturesDropped {
 pub enum DropTarget {
     /// Opened in tabs.
     Tabs,
-    /// Opened as sources of a grid of pages (the Combine view, a document being
-    /// organized, the Compare view): reported as `merge-sources-added`.
+    /// Opened as sources (the Combine view, the Compare view): reported as
+    /// `merge-sources-added`.
     Sources,
+    /// Opened as sources to insert their pages into the document being organized, pictures
+    /// made into PDFs: reported as `insert-sources-added`.
+    Insert,
     /// Added to the Create view, pictures made into PDFs: reported as
     /// `create-sources-added`.
     Create,
@@ -1767,10 +1773,11 @@ pub enum OperationInput {
     SetPageLabels {
         rules: Vec<LabelRule>,
     },
-    /// Insert pages of a file opened with `open_insert_sources` (its document id) before
-    /// page `at` (the page count appends). `pages` (0-based) empty inserts all of them.
+    /// Insert pages of files opened with `open_insert_sources` (their document ids), one
+    /// file after another, before page `at` (the page count appends), as one undo step.
+    /// `pages` (0-based) are those of a file that comes alone; empty inserts all of them.
     InsertPages {
-        source: u32,
+        sources: Vec<u32>,
         pages: Vec<u32>,
         at: u32,
         bookmarks: BookmarkMode,
@@ -1851,19 +1858,30 @@ impl OperationInput {
         use pdf_core::ops::Operation as Op;
         Ok(match self {
             OperationInput::InsertPages {
-                source,
+                sources,
                 pages,
                 at,
                 bookmarks,
                 labels,
             } => {
-                let (path, password) = documents.source(source)?;
+                if sources.len() > 1 && !pages.is_empty() {
+                    return Err(AppError::bad_state());
+                }
+                let pages: Vec<usize> = pages.into_iter().map(|p| p as usize).collect();
+                let sources = sources
+                    .into_iter()
+                    .map(|id| {
+                        let (path, password) = documents.source(id)?;
+                        Ok(pdf_core::ops::InsertSource {
+                            path,
+                            password,
+                            pages: pages.clone(),
+                            picture: documents.converted_from(id)?.is_some(),
+                        })
+                    })
+                    .collect::<Result<_, AppError>>()?;
                 Op::InsertPages {
-                    source: pdf_core::ops::InsertSource {
-                        path,
-                        password,
-                        pages: pages.into_iter().map(|p| p as usize).collect(),
-                    },
+                    sources,
                     at: at as usize,
                     options: pdf_core::merge::InsertOptions {
                         bookmarks: bookmarks.into(),

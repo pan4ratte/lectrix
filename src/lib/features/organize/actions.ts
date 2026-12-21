@@ -3,7 +3,7 @@
 
 import { tools } from '#lib/features/annotations/state.svelte.ts';
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
-import type { OpenResult } from '#lib/ipc/index.ts';
+import type { CreateSource } from '#lib/ipc/index.ts';
 import { isTextInput } from '#lib/shortcuts.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
@@ -65,8 +65,8 @@ export async function insertFromFile(tab: DocTab, at?: number) {
 
 /** Files dropped on the grid of pages were opened: their pages are inserted where they
  * were dropped, after the options are asked. */
-export function insertDropped(tab: DocTab, results: OpenResult[]) {
-	app.insertOpened(tab, results, tab.organize?.takeDrop() ?? tab.currentPage + 1);
+export function insertDropped(tab: DocTab, added: CreateSource[]) {
+	app.insertOpened(tab, added, tab.organize?.takeDrop() ?? tab.currentPage + 1);
 }
 
 export function toggleOrganize(tab: DocTab) {

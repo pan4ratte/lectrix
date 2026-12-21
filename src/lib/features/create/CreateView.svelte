@@ -6,17 +6,17 @@
 	// files are only read, and the new documents open unsaved.
 	import { FilePlus, ImagePlus, Redo2, RotateCcw, RotateCw, Trash, Undo2, ZoomIn, ZoomOut } from '@lucide/svelte';
 
-	import Dropdown from '#lib/components/Dropdown.svelte';
 	import PaneResizer from '#lib/components/PaneResizer.svelte';
 	import { CREATE_LIMITS, shownWidth } from '#lib/components/panes.ts';
-	import type { BookmarkMode, CreatePaper, CreateQuality, LabelMode } from '#lib/ipc/index.ts';
+	import type { BookmarkMode, LabelMode } from '#lib/ipc/index.ts';
 	import CombineFiles from '#lib/features/merge/CombineFiles.svelte';
 	import CombineGrid from '#lib/features/merge/CombineGrid.svelte';
 	import CopyProgress from '#lib/features/merge/CopyProgress.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
 
 	import type { CreateState } from './create.svelte.ts';
-	import { PAPERS, QUALITIES, marginOptions, parseSize, sizeLimitsText, sizeText, sizeUnit } from './options.ts';
+	import { PAPERS } from './options.ts';
+	import PictureOptions from './PictureOptions.svelte';
 
 	let { create }: { create: CreateState } = $props();
 
@@ -31,31 +31,9 @@
 		{ value: 'none', label: 'No page labels' }
 	];
 
-	const locale = typeof navigator === 'undefined' ? 'en-US' : navigator.language;
 	const hasSelection = $derived(create.selected.length > 0);
 	const settings = $derived(create.settings);
-	const margins = $derived(marginOptions(locale, settings.margin));
-	const qualityDetail = $derived(QUALITIES.find((q) => q.value === settings.quality)?.detail ?? '');
 	const busy = $derived(create.running || create.converting);
-
-	/** A custom side that was typed but isn't a size Lectrix takes: which, and the text. */
-	let badSide = $state<{ side: 'customWidth' | 'customHeight'; text: string } | null>(null);
-
-	/** Takes a custom side typed in the field, or says what it may be. */
-	function setSide(side: 'customWidth' | 'customHeight', input: HTMLInputElement) {
-		const points = parseSize(input.value, locale);
-		if (points === null) {
-			badSide = { side, text: input.value };
-			return;
-		}
-		badSide = null;
-		input.value = sizeText(points, locale);
-		if (Math.abs(points - settings[side]) >= 0.01) create.setSettings({ [side]: points });
-	}
-
-	function enterSends(event: KeyboardEvent) {
-		if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).dispatchEvent(new Event('change'));
-	}
 
 	let windowWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
 	const paneWidth = $derived(shownWidth(app.createWidth, CREATE_LIMITS, windowWidth));
@@ -85,99 +63,15 @@
 		</div>
 		<CombineFiles combine={create} />
 		<div class="flex max-h-[62%] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-t border-line p-3">
-			<fieldset class="flex flex-col gap-1.5">
+			<fieldset class="flex flex-col gap-1.5 text-sm">
 				<legend class="mb-1 text-sm font-semibold">Picture pages</legend>
-				<label class="flex items-start gap-2 text-sm">
-					<input
-						class="mt-0.5"
-						type="radio"
-						name="create-page-size"
-						checked={settings.pageSize === 'picture'}
-						onchange={() => create.setSettings({ pageSize: 'picture' })}
-					/>
-					Same size as the picture
-				</label>
-				<label class="flex items-start gap-2 text-sm">
-					<input
-						class="mt-0.5"
-						type="radio"
-						name="create-page-size"
-						checked={settings.pageSize === 'paper'}
-						onchange={() => create.setSettings({ pageSize: 'paper' })}
-					/>
-					Fit on paper
-				</label>
-				{#if settings.pageSize === 'paper'}
-					<div class="ml-6 grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 text-sm">
-						<span aria-hidden="true">Paper</span>
-						<Dropdown
-							class="h-7 min-w-0"
-							value={settings.paper}
-							label="Paper"
-							options={PAPERS}
-							onchange={(paper: CreatePaper) => {
-								badSide = null;
-								create.setSettings({ paper });
-							}}
-						/>
-						{#if settings.paper === 'custom'}
-							<span aria-hidden="true">Size</span>
-							<div class="flex min-w-0 items-center gap-1.5">
-								{#key settings.customWidth}
-									<input
-										class="field h-7 w-16 min-w-0 tabular-nums"
-										inputmode="decimal"
-										value={badSide?.side === 'customWidth' ? badSide.text : sizeText(settings.customWidth, locale)}
-										aria-label="Paper width, in {sizeUnit(locale) === 'in' ? 'inches' : 'millimetres'}"
-										aria-invalid={badSide?.side === 'customWidth'}
-										aria-describedby={badSide ? 'create-size-problem' : undefined}
-										data-create-width
-										onchange={(e) => setSide('customWidth', e.currentTarget)}
-										onkeydown={enterSends}
-									/>
-								{/key}
-								<span aria-hidden="true">×</span>
-								{#key settings.customHeight}
-									<input
-										class="field h-7 w-16 min-w-0 tabular-nums"
-										inputmode="decimal"
-										value={badSide?.side === 'customHeight' ? badSide.text : sizeText(settings.customHeight, locale)}
-										aria-label="Paper height, in {sizeUnit(locale) === 'in' ? 'inches' : 'millimetres'}"
-										aria-invalid={badSide?.side === 'customHeight'}
-										aria-describedby={badSide ? 'create-size-problem' : undefined}
-										data-create-height
-										onchange={(e) => setSide('customHeight', e.currentTarget)}
-										onkeydown={enterSends}
-									/>
-								{/key}
-								<span>{sizeUnit(locale)}</span>
-							</div>
-							{#if badSide}
-								<p id="create-size-problem" class="col-start-2 text-xs text-danger" role="alert">{sizeLimitsText(locale)}</p>
-							{/if}
-						{/if}
-						<span aria-hidden="true">Margins</span>
-						<Dropdown
-							class="h-7 min-w-0"
-							value={margins.value}
-							label="Margins"
-							options={margins.options}
-							onchange={(margin: number) => create.setSettings({ margin })}
-						/>
-					</div>
-				{/if}
-				<div class="mt-1.5 grid grid-cols-[auto_1fr] items-center gap-x-2 text-sm">
-					<span aria-hidden="true">Quality</span>
-					<Dropdown
-						class="h-7 min-w-0"
-						value={settings.quality}
-						label="Picture quality"
-						describedby="create-quality-detail"
-						options={QUALITIES}
-						onchange={(quality: CreateQuality) => create.setSettings({ quality })}
-					/>
-				</div>
-				<p id="create-quality-detail" class="text-xs text-fg-muted">{qualityDetail}</p>
+				<PictureOptions
+					{settings}
+					paper={settings.paper}
+					papers={PAPERS}
+					onchange={(next) => create.setSettings(next)}
+					onpaper={(paper) => create.setSettings({ paper })}
+				/>
 			</fieldset>
 			<fieldset class="flex flex-col gap-1.5">
 				<legend class="mb-1 text-sm font-semibold">Bookmarks</legend>

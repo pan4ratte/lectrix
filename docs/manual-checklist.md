@@ -220,6 +220,15 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       scrolls near its top and bottom edges. Drop it: the dialog names that place, and the
       inserted pages are there, selected. Drop two files at once, one of them protected by
       a password: the dialog comes after the password and lists both, and both go in.
+- [ ] Drag two photos and a PDF from File Explorer between two pages of a Letter or A4
+      document: the note names PDFs and pictures, and the dialog asks about the pictures'
+      pages. Choose **Fit on paper**: the paper is that of the page before the gap. Insert:
+      the photos are upright on pages of that size, in the gap, and one Undo takes everything
+      back. Save, and open the file in Acrobat Reader and Edge: the same there.
+- [ ] Drop about twenty large PNG or TIFF pictures between two pages: the files are counted as
+      they are read, and **Stop** gives it up.
+- [ ] Insert about twenty phone photos with **Compact** quality: the dialog counts them.
+      Press **Stop**: nothing goes in, and the dialog is still there. Insert again.
 - [ ] On the start screen, choose **Organize pages…** and pick a book: its pages show as
       a grid. Press **Larger pages** until it is disabled: one page fills the window, in
       the middle, and the pages come one under another. Make the window smaller: the

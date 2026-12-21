@@ -2,7 +2,8 @@
 import type { OpenResult } from "./OpenResult";
 
 /**
- * A file added to the Create view: opened as a source, and whether it is a picture made
- * into a PDF (its pages are made again when the pictures' options change).
+ * A file added to the Create view, or to insert its pages: opened as a source, and
+ * whether it is a picture made into a PDF (its pages are made again when the pictures'
+ * options change).
  */
 export type CreateSource = { result: OpenResult, picture: boolean, };

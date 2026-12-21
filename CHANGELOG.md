@@ -14,6 +14,10 @@ Make a PDF of your photos, scans and screenshots with Create PDF.
 
 - A **Create PDF** card makes a PDF of pictures and PDFs. Drag a file from **Recent files** onto it to start with that file.
 
+### Combining files
+
+- **Insert pages from file** takes pictures too: add a photo, a scan or a screenshot to a document, on its own or together with PDFs, or drop it between two pages in **Organize pages**. **Fit on paper** offers the size of the page before it first, so a scan added to a Letter document comes as a Letter page. **Undo** takes everything you inserted with a picture back in one step.
+
 ### Creating PDFs
 
 - Make a PDF of pictures and PDFs with **File > Create PDF…** or **Ctrl+N**: add JPEG, PNG, TIFF, BMP, GIF and JPEG 2000 pictures and PDFs, put their pages in order, turn or remove them, and create. The new PDF opens in a tab, ready to save.

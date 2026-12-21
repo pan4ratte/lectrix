@@ -317,36 +317,30 @@ enum Command {
         out: PathBuf,
         #[arg(required = true, num_args = 1..)]
         inputs: Vec<PathBuf>,
-        /// Fit each picture on this paper (default: the picture at its own size).
-        #[arg(long, value_enum, conflicts_with = "paper_size")]
-        paper: Option<PaperArg>,
-        /// Fit each picture on paper of this size, in points: `WIDTHxHEIGHT`.
-        #[arg(long, value_parser = parse_paper_size)]
-        paper_size: Option<(f32, f32)>,
-        /// The margin round a picture on paper, in points.
-        #[arg(long, default_value_t = 0.0)]
-        margin: f32,
-        #[arg(long, value_enum, default_value_t = QualityArg::Original)]
-        quality: QualityArg,
+        #[command(flatten)]
+        pictures: PictureArgs,
         #[arg(long, value_enum, default_value_t = BookmarksArg::Nest)]
         bookmarks: BookmarksArg,
         #[arg(long, value_enum, default_value_t = LabelsArg::Keep)]
         labels: LabelsArg,
     },
-    /// Insert pages from another file, as the app does (one journal step through a
-    /// session, then an incremental save).
+    /// Insert pages from other files, as the app does (one journal step through a
+    /// session, then an incremental save); pictures are made into pages first.
     Insert {
         input: PathBuf,
         out: PathBuf,
-        /// The file to take pages from.
-        #[arg(long)]
-        from: PathBuf,
+        /// The files to take pages from, in order: PDFs and pictures.
+        #[arg(long, required = true, num_args = 1..)]
+        from: Vec<PathBuf>,
         /// Insert before this page (1-based); the page count + 1 appends. Default: append.
         #[arg(long)]
         at: Option<usize>,
-        /// Pages of `--from` to insert (1-based), e.g. `1-3,7`. Default: all.
+        /// Pages of `--from` to insert (1-based), e.g. `1-3,7`; with one file only.
+        /// Default: all.
         #[arg(long)]
         pages: Option<String>,
+        #[command(flatten)]
+        pictures: PictureArgs,
         #[arg(long, value_enum, default_value_t = BookmarksArg::Nest)]
         bookmarks: BookmarksArg,
         #[arg(long, value_enum, default_value_t = InsertLabelsArg::Keep)]
@@ -977,6 +971,86 @@ enum QualityArg {
     Original,
     Balanced,
     Compact,
+}
+
+/// How pictures are made into pages.
+#[derive(clap::Args)]
+struct PictureArgs {
+    /// Fit each picture on this paper (default: the picture at its own size).
+    #[arg(long, value_enum, conflicts_with = "paper_size")]
+    paper: Option<PaperArg>,
+    /// Fit each picture on paper of this size, in points: `WIDTHxHEIGHT`.
+    #[arg(long, value_parser = parse_paper_size)]
+    paper_size: Option<(f32, f32)>,
+    /// The margin round a picture on paper, in points.
+    #[arg(long, default_value_t = 0.0)]
+    margin: f32,
+    #[arg(long, value_enum, default_value_t = QualityArg::Original)]
+    quality: QualityArg,
+}
+
+/// A file as a PDF: itself, or the PDF its picture was made into.
+struct AsPdf {
+    path: PathBuf,
+    picture: bool,
+}
+
+/// Runs `work` on `inputs` with the pictures among them made into PDFs, which are deleted
+/// afterwards.
+fn with_pictures_as_pdfs(
+    inputs: &[PathBuf],
+    args: &PictureArgs,
+    work: impl FnOnce(Vec<AsPdf>) -> Result<()>,
+) -> Result<()> {
+    let size = match (args.paper, args.paper_size) {
+        (Some(p), _) => create::Paper::from(p).page_size(args.margin),
+        (None, Some((w, h))) => create::PageSize::custom(w, h, args.margin),
+        (None, None) => create::PageSize::Picture,
+    };
+    let quality = match args.quality {
+        QualityArg::Original => create::Quality::Original,
+        QualityArg::Balanced => create::Quality::Balanced,
+        QualityArg::Compact => create::Quality::Compact,
+    };
+    let dir = std::env::temp_dir().join(format!("pdf-cli-pictures-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let result = (|| {
+        let mut files = Vec::new();
+        for (i, input) in inputs.iter().enumerate() {
+            files.push(match create::source_kind(input)? {
+                create::SourceKind::Pdf => AsPdf {
+                    path: input.clone(),
+                    picture: false,
+                },
+                create::SourceKind::Picture { .. } => {
+                    let converted = dir.join(format!("{i}.pdf"));
+                    create::write_picture_pdf(input, size, &converted)?;
+                    let reduced = dir.join(format!("{i}-q.pdf"));
+                    let applied =
+                        create::apply_quality(&converted, quality, &reduced, &mut || true)?;
+                    AsPdf {
+                        path: if applied { reduced } else { converted },
+                        picture: true,
+                    }
+                }
+                create::SourceKind::UnreadablePicture(kind) => {
+                    return Err(Error::InvalidArgument(format!(
+                        "{}: {kind} pictures can't be read",
+                        input.display()
+                    )));
+                }
+                create::SourceKind::Other => {
+                    return Err(Error::InvalidArgument(format!(
+                        "{}: not a PDF or a picture",
+                        input.display()
+                    )));
+                }
+            });
+        }
+        work(files)
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -1884,10 +1958,7 @@ fn run(command: Command) -> Result<()> {
         Command::Create {
             out,
             inputs,
-            paper,
-            paper_size,
-            margin,
-            quality,
+            pictures,
             bookmarks,
             labels,
         } => {
@@ -1896,54 +1967,12 @@ fn run(command: Command) -> Result<()> {
                     "write to a new file; pdf-cli never modifies its input".into(),
                 ));
             }
-            let size = match (paper, paper_size) {
-                (Some(p), _) => create::Paper::from(p).page_size(margin),
-                (None, Some((w, h))) => create::PageSize::custom(w, h, margin),
-                (None, None) => create::PageSize::Picture,
-            };
-            let quality = match quality {
-                QualityArg::Original => create::Quality::Original,
-                QualityArg::Balanced => create::Quality::Balanced,
-                QualityArg::Compact => create::Quality::Compact,
-            };
-            let work = std::env::temp_dir().join(format!("pdf-cli-create-{}", std::process::id()));
-            std::fs::create_dir_all(&work)?;
-            let result = (|| -> Result<()> {
+            with_pictures_as_pdfs(&inputs, &pictures, |files| {
                 let mut sources = Vec::new();
-                for (i, input) in inputs.iter().enumerate() {
-                    match create::source_kind(input)? {
-                        create::SourceKind::Pdf => sources.push(MergeSource::open(input, None)?),
-                        create::SourceKind::Picture { .. } => {
-                            let converted = work.join(format!("{i}.pdf"));
-                            create::write_picture_pdf(input, size, &converted)?;
-                            let reduced = work.join(format!("{i}-q.pdf"));
-                            let path = if create::apply_quality(
-                                &converted,
-                                quality,
-                                &reduced,
-                                &mut || true,
-                            )? {
-                                reduced
-                            } else {
-                                converted
-                            };
-                            let mut source = MergeSource::open(&path, None)?;
-                            source.picture = true;
-                            sources.push(source);
-                        }
-                        create::SourceKind::UnreadablePicture(kind) => {
-                            return Err(Error::InvalidArgument(format!(
-                                "{}: {kind} pictures can't be read",
-                                input.display()
-                            )));
-                        }
-                        create::SourceKind::Other => {
-                            return Err(Error::InvalidArgument(format!(
-                                "{}: not a PDF or a picture",
-                                input.display()
-                            )));
-                        }
-                    }
+                for file in files {
+                    let mut source = MergeSource::open(&file.path, None)?;
+                    source.picture = file.picture;
+                    sources.push(source);
                 }
                 let options = MergeOptions {
                     bookmarks: bookmarks.into(),
@@ -1959,9 +1988,7 @@ fn run(command: Command) -> Result<()> {
                 println!("wrote {} ({} pages)", out.display(), made.page_count()?);
                 print_report(&report);
                 Ok(())
-            })();
-            let _ = std::fs::remove_dir_all(&work);
-            result?;
+            })?;
         }
         Command::Insert {
             input,
@@ -1969,6 +1996,7 @@ fn run(command: Command) -> Result<()> {
             from,
             at,
             pages,
+            pictures,
             bookmarks,
             labels,
         } => {
@@ -1982,27 +2010,43 @@ fn run(command: Command) -> Result<()> {
                 }
                 None => count,
             };
-            let from_count = usize::try_from(open(&from)?.page_count()?).unwrap_or(0);
-            let pages = match pages {
-                Some(spec) => parse_page_list(&spec, from_count)?,
-                None => Vec::new(),
-            };
-            let op = Operation::InsertPages {
-                source: InsertSource {
-                    path: from,
-                    password: None,
-                    pages,
-                },
-                at,
-                options: InsertOptions {
-                    bookmarks: bookmarks.into(),
-                    labels: match labels {
-                        InsertLabelsArg::Keep => InsertLabels::KeepSource,
-                        InsertLabelsArg::Follow => InsertLabels::FollowDocument,
+            if pages.is_some() && from.len() > 1 {
+                return Err(Error::InvalidArgument(
+                    "--pages picks pages of one file; there are several".into(),
+                ));
+            }
+            with_pictures_as_pdfs(&from, &pictures, |files| {
+                let sources = files
+                    .into_iter()
+                    .map(|file| {
+                        let pages = match &pages {
+                            Some(spec) => {
+                                let count = open(&file.path)?.page_count()?;
+                                parse_page_list(spec, usize::try_from(count).unwrap_or(0))?
+                            }
+                            None => Vec::new(),
+                        };
+                        Ok(InsertSource {
+                            path: file.path,
+                            password: None,
+                            pages,
+                            picture: file.picture,
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let op = Operation::InsertPages {
+                    sources,
+                    at,
+                    options: InsertOptions {
+                        bookmarks: bookmarks.into(),
+                        labels: match labels {
+                            InsertLabelsArg::Keep => InsertLabels::KeepSource,
+                            InsertLabelsArg::Follow => InsertLabels::FollowDocument,
+                        },
                     },
-                },
-            };
-            edit_in_session(&input, &out, vec![op])?;
+                };
+                edit_in_session(&input, &out, vec![op])
+            })?;
         }
         Command::Pages {
             action: PagesAction::Extract { input, out, pages },

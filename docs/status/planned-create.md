@@ -4,9 +4,9 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 Planned 2026-12-20. A PDF made from pictures, e-books and PDFs, in a view of its own, to
 Acrobat's and FineReader's bar where an open-source approach can reach it, in three jobs.
-**Job 1 is built** (2026-12-21): what is built is described by its spec,
-`docs/spec/create.md` (section 6.16), and ADR 0047; this file keeps the plan of jobs 2
-and 3, and what job 1 found.
+**Jobs 1 and 2 are built** (2026-12-21): what is built is described by the specs,
+`docs/spec/create.md` (section 6.16) and `docs/spec/organize.md` (section 6.7), and ADR
+0047; this file keeps the plan of job 3, and what jobs 1 and 2 found.
 
 **How to run a job.** Each job is committed before the next starts, after the user has
 tried it in the app. A session that starts one reads this file, the Combine spec
@@ -143,7 +143,13 @@ this plan leaves room for but does not build.
      README's comparison table only with the user's OK (memory
      `positioning-not-acrobat-compatible`).
 
-2. **Insert pages from file takes pictures.** The Insert dialog (`InsertPagesDialog.svelte`)
+2. **Insert pages from file takes pictures.** *Built 2026-12-21* (section 6.7). Settled while
+   building: the options are remembered apart from the Create view's, and the paper always
+   starts as the page's; with pictures among the files the whole insertion is one undo step,
+   while PDFs alone stay one step each; the pictures' pages are made when Insert is pressed,
+   with progress and Stop. *For job 3:* `create::add` and `create::for_insertion`
+   (`src-tauri/src/create.rs`) are where an e-book is converted, and the dialog's picture
+   options are `PictureOptions.svelte`, shared with the Create view. The Insert dialog (`InsertPagesDialog.svelte`)
    shows the picture options when pictures are among the files. In Fit on paper, the
    paper offered first is **the size of the page they go after** (a scan added to a
    Letter document comes as Letter), then the sizes of the Create view. Dropping pictures

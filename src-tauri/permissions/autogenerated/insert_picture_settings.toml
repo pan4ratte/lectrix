@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-insert-picture-settings"
+description = "Enables the insert_picture_settings command without any pre-configured scope."
+commands.allow = ["insert_picture_settings"]
+
+[[permission]]
+identifier = "deny-insert-picture-settings"
+description = "Denies the insert_picture_settings command without any pre-configured scope."
+commands.deny = ["insert_picture_settings"]

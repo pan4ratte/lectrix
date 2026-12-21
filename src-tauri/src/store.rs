@@ -72,6 +72,10 @@ struct Data {
     /// are.
     #[serde(default, deserialize_with = "or_none")]
     create: Option<CreateSettings>,
+    /// The options used last for pictures inserted into a document (section 6.7), read as
+    /// the Compress settings are.
+    #[serde(default, deserialize_with = "or_none")]
+    insert_pictures: Option<CreateSettings>,
     /// The Print dialog's choices used last (section 6.12), read as the Compress settings
     /// are.
     #[serde(default, deserialize_with = "or_none")]
@@ -539,6 +543,17 @@ impl Store {
     pub fn set_create_settings(&mut self, settings: CreateSettings) {
         if self.data.create != Some(settings) {
             self.data.create = Some(settings);
+            self.persist();
+        }
+    }
+
+    pub fn insert_picture_settings(&self) -> Option<CreateSettings> {
+        self.data.insert_pictures
+    }
+
+    pub fn set_insert_picture_settings(&mut self, settings: CreateSettings) {
+        if self.data.insert_pictures != Some(settings) {
+            self.data.insert_pictures = Some(settings);
             self.persist();
         }
     }

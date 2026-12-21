@@ -626,10 +626,33 @@ export const enableEditing = (id: number) => invoke<void>('enable_editing', { id
 // Combining files and inserting pages (section 6.4). Sources are documents opened for
 // that purpose only: not tabs. Close them with closeDocument when they are no longer needed.
 export const openMergeSources = (recent: number | null = null) => invoke<OpenResult[]>('open_merge_sources', { recent });
-export const openInsertSources = () => invoke<OpenResult[]>('open_insert_sources');
-/** Where dropped files go: into tabs, to the grid of pages on screen (the Combine view's,
- * that of a document whose pages are being organized, the Compare view), opened as
- * sources, or to the Create view. */
+/** Files picked in the Open dialog, PDFs and pictures, to insert their pages; with progress
+ * while they are read. `stopInsertReading` stops it, and it resolves to none. */
+export function openInsertSources(onProgress: (p: MergeProgress) => void) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<CreateSource[]>('open_insert_sources', { onProgress: channel });
+}
+/** Stops reading the files to insert, picked or dropped. */
+export const stopInsertReading = () => invoke<void>('stop_insert_reading');
+/** The options used last for pictures inserted into a document; null the first time. */
+export const insertPictureSettings = () => invoke<CreateSettings | null>('insert_picture_settings');
+/** Makes the pages of the pictures among the sources `ids` as `settings` say, with progress;
+ * on paper, on `pagePaper` (width and height in points) instead of the settings' paper, if
+ * given. Resolves to the sources to insert, in order: new ids for the pictures made again
+ * (close them once they are in, and the old ones). `cancelMerge` stops it. */
+export function prepareInsertPictures(
+	ids: number[],
+	settings: CreateSettings,
+	pagePaper: [number, number] | null,
+	onProgress: (p: MergeProgress) => void
+) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<number[]>('prepare_insert_pictures', { ids, settings, pagePaper, onProgress: channel });
+}
+/** Where dropped files go: into tabs, to the Combine or the Compare view on screen, opened
+ * as sources, to the Create view, or into the document whose pages are being organized. */
 export const setDropTarget = (target: DropTarget) => invoke<void>('set_drop_target', { target });
 export const planMerge = (sources: number[]) => invoke<MergePlan>('plan_merge', { sources });
 /** Asks where to save, combines with progress, and opens the result. Null if the user cancels the dialog. */
@@ -646,7 +669,7 @@ export function extractPages(id: number, pages: number[], onProgress: (p: MergeP
 	channel.onmessage = onProgress;
 	return invoke<MergeOutcome>('extract_pages', { id, pages, onProgress: channel });
 }
-/** Stops the merge, extraction or creation in progress. */
+/** Stops the merge, extraction, creation or making of pictures' pages in progress. */
 export const cancelMerge = () => invoke<void>('cancel_merge');
 // Creating PDFs (section 6.16). PDFs are opened as sources, as for combining; pictures are
 // made into PDFs first and opened as sources under their own names.
@@ -785,6 +808,12 @@ export const onMergeSourcesAdded = (handler: (results: OpenResult[]) => void): P
 /** Files dropped on this window's Create view, added (pictures made into PDFs). */
 export const onCreateSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
 	listen<CreateSource[]>('create-sources-added', (e) => handler(e.payload));
+/** Files dropped on a document's grid of pages, opened to insert their pages. */
+export const onInsertSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
+	listen<CreateSource[]>('insert-sources-added', (e) => handler(e.payload));
+/** Those files are being read: how many so far. */
+export const onInsertSourcesReading = (handler: (progress: MergeProgress) => void): Promise<UnlistenFn> =>
+	listen<MergeProgress>('insert-sources-reading', (e) => handler(e.payload));
 
 /** Pictures dropped where they can't go, which the user may make a PDF of. */
 export const onPicturesDropped = (handler: (event: PicturesDropped) => void): Promise<UnlistenFn> =>

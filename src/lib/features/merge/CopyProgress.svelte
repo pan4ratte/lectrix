@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Progress while pages are copied into a new file: combining files, extracting pages
+	// Progress while pages are copied into a new file (combining files, extracting pages), or
+	// files are read to insert their pages
 	// (section 8: long operations show progress and can be cancelled). Stopping writes
 	// nothing and leaves an existing file of that name alone.
 	import { AlertDialog } from 'bits-ui';
@@ -30,6 +31,9 @@
 		if (shown.stage === 'writing') return 'Writing the file…';
 		if (shown.stage === 'preparing') {
 			return `Storing the pictures: ${Math.min(shown.done + 1, shown.total).toLocaleString()} of ${shown.total.toLocaleString()}`;
+		}
+		if (shown.stage === 'reading') {
+			return `Reading the files: ${Math.min(shown.done + 1, shown.total).toLocaleString()} of ${shown.total.toLocaleString()}`;
 		}
 		return `Copying pages: ${shown.done.toLocaleString()} of ${shown.total.toLocaleString()}`;
 	});

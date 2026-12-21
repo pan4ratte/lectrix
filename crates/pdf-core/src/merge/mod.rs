@@ -122,6 +122,19 @@ pub struct MergeReport {
     pub bookmarks_skipped: bool,
 }
 
+impl MergeReport {
+    /// Adds what copying another file did.
+    pub fn add(&mut self, other: &MergeReport) {
+        self.pages += other.pages;
+        self.renamed_destinations += other.renamed_destinations;
+        self.renamed_fields += other.renamed_fields;
+        self.renamed_attachments += other.renamed_attachments;
+        self.dropped_links += other.dropped_links;
+        self.dropped_bookmarks += other.dropped_bookmarks;
+        self.bookmarks_skipped |= other.bookmarks_skipped;
+    }
+}
+
 impl MergeSource {
     /// Opens a file to copy pages from, through the same share-delete stream as open
     /// documents (so it can still be replaced while it is read), unlocked with `password`.
@@ -304,18 +317,27 @@ pub fn insert_pages(
     }
     let n = picks.len();
     let old_rules = page_labels::read_rules(doc)?;
-    let old_outline = outline::read_bookmarks(doc)?;
+    // A picture has no bookmarks and gets none.
+    let bookmarks = if source.picture {
+        BookmarkMode::Drop
+    } else {
+        options.bookmarks
+    };
+    let old_outline = match bookmarks {
+        BookmarkMode::Drop => None,
+        _ => Some(outline::read_bookmarks(doc)?),
+    };
 
     let mut engine = Engine::new(doc, vec![&source.doc], vec![INSERT_PREFIX.to_owned()])?;
-    let mut copied = engine.run(doc, at, &picks, options.bookmarks, &mut |_, _| true)?;
+    let mut copied = engine.run(doc, at, &picks, bookmarks, &mut |_, _| true)?;
 
-    if options.bookmarks != BookmarkMode::Drop
+    if let Some(old_outline) = old_outline
         && let Some(part) = copied.pop()
     {
         if old_outline.damaged {
             engine.report.bookmarks_skipped = true;
         } else {
-            let items = match options.bookmarks {
+            let items = match bookmarks {
                 BookmarkMode::NestUnderSource => {
                     let mut dict = doc.new_dict()?;
                     dict.dict_put("Title", text_string(doc, &source.name)?)?;

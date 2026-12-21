@@ -22,16 +22,17 @@ use crate::combine::{self, Progress};
 use crate::ipc::{
     AppError, CompareOutcome, CompareProgress, CompareSaved, CompareSettings, CompareSide,
     CompressOutcome, CompressProgress, CompressSaved, CompressSettings, CompressStep, CopiedPage,
-    CreateOutcome, CreateRequest, CreateSettings, CreateSource, DocumentChange, DocumentInfo,
-    DocumentSaved, DropTarget, ExportDone, ExportPreferences, ExportPreview, ExportProgress,
-    ExportSettings, ExportTarget, ImageFormat, ImagesDone, ImagesFound, ImagesPreferences,
-    ImagesSettings, LabelMode, LinkPlace, LookedUp, MenuEntry, MergeOutcome, MergePlan,
-    MergeProgress, MergeRequest, MergeStage, MoveTarget, OpenResult, OperationInput, PageHits,
-    PagePresentation, PageText, PaneLayout, PrintDone, PrintLayout, PrintProgress, PrintSettings,
-    PrintStart, PrinterDetails, ProtectSaved, ProtectStep, ProtectionChangeInput, ProtectionInfo,
-    ProtectionInput, RecentFile, RecoveredDocument, Reopened, SaveResult, SearchChunk, SearchWord,
-    Settings, SettingsInput, StartupInfo, TabHandoff, UnprotectSaved, UnprotectStep, UnsavedSource,
-    ViewState, WebLookup, WebPage, WindowChrome, WindowDocument, WindowEntry,
+    CreateOutcome, CreatePaper, CreateRequest, CreateSettings, CreateSource, DocumentChange,
+    DocumentInfo, DocumentSaved, DropTarget, ExportDone, ExportPreferences, ExportPreview,
+    ExportProgress, ExportSettings, ExportTarget, ImageFormat, ImagesDone, ImagesFound,
+    ImagesPreferences, ImagesSettings, LabelMode, LinkPlace, LookedUp, MenuEntry, MergeOutcome,
+    MergePlan, MergeProgress, MergeRequest, MergeStage, MoveTarget, OpenResult, OperationInput,
+    PageHits, PagePresentation, PageText, PaneLayout, PrintDone, PrintLayout, PrintProgress,
+    PrintSettings, PrintStart, PrinterDetails, ProtectSaved, ProtectStep, ProtectionChangeInput,
+    ProtectionInfo, ProtectionInput, RecentFile, RecoveredDocument, Reopened, SaveResult,
+    SearchChunk, SearchWord, Settings, SettingsInput, StartupInfo, TabHandoff, UnprotectSaved,
+    UnprotectStep, UnsavedSource, ViewState, WebLookup, WebPage, WindowChrome, WindowDocument,
+    WindowEntry,
 };
 use crate::platform::Platform;
 use crate::store::StoredSettings;
@@ -2392,23 +2393,116 @@ pub fn open_merge_sources(
         .collect())
 }
 
-/// Shows the Open dialog for the files to insert pages from, and opens them as sources.
+/// Shows the Open dialog for the files to insert pages from, PDFs and pictures, and opens
+/// them as sources. The pictures are made into pages of their own size, until the dialog's
+/// options are known (`prepare_insert_pictures`). How many files are read goes to
+/// `on_progress`; stopped with `stop_insert_reading`, it opens none.
 #[tauri::command(async)]
 pub fn open_insert_sources(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<Vec<OpenResult>, AppError> {
-    Ok(pick_pdfs(&app, Some("Insert pages from"), true)?
-        .iter()
-        .map(|p| windows::adopt(&app, window.label(), state.open_source(p)))
+    on_progress: Channel<MergeProgress>,
+) -> Result<Vec<CreateSource>, AppError> {
+    let paths = pick_pdfs_and_pictures(&app, "Insert pages from")?;
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let progress = |done, total| {
+        let _ = on_progress.send(files_read(done, total));
+    };
+    let added = state.insert_readings.run(window.label(), |cancel| {
+        crate::create::add_to_insert(
+            &state.documents,
+            &paths,
+            cancel,
+            &progress,
+            state.platform,
+            &state.store,
+        )
+    });
+    Ok(added
+        .into_iter()
+        .map(|s| CreateSource {
+            result: windows::adopt(&app, window.label(), s.result),
+            picture: s.picture,
+        })
         .collect())
 }
 
-/// Where files dropped on the asking window go: into tabs; to the grid of pages it shows
-/// (its Combine view, a document whose pages are being organized, the Compare view: they
-/// are opened as sources and reported as `merge-sources-added`); or to its Create view
-/// (`create-sources-added`).
+/// Stops reading the files the asking window is to insert pages from.
+#[tauri::command]
+pub fn stop_insert_reading(window: WebviewWindow, state: State<'_, AppState>) {
+    state.insert_readings.stop(window.label());
+}
+
+/// How many files to insert are read, for the frontend.
+pub fn files_read(done: usize, total: usize) -> MergeProgress {
+    let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+    MergeProgress {
+        stage: MergeStage::Reading,
+        done: n(done),
+        total: n(total),
+    }
+}
+
+/// The options used last for pictures inserted into a document; null the first time.
+#[tauri::command]
+pub fn insert_picture_settings(state: State<'_, AppState>) -> Option<CreateSettings> {
+    state
+        .store
+        .lock()
+        .ok()
+        .and_then(|s| s.insert_picture_settings())
+}
+
+/// Makes the pages of the pictures among an insertion's sources `ids` as `settings` say, and
+/// remembers those; on paper, `page_paper` is a width and height in points used instead of
+/// the settings' paper (that of the page they go after), and not remembered. The sources to insert come back in the same order: new ones for the
+/// pictures made again (the caller closes them, and the ones it asked with), the same ones
+/// otherwise. Progress goes to `on_progress`; stopped with `cancel_merge`, it fails with the
+/// `cancelled` code and leaves nothing behind.
+#[tauri::command(async)]
+pub fn prepare_insert_pictures(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    ids: Vec<u32>,
+    mut settings: CreateSettings,
+    page_paper: Option<(f32, f32)>,
+    on_progress: Channel<MergeProgress>,
+) -> Result<Vec<u32>, AppError> {
+    if let Ok(mut store) = state.store.lock() {
+        store.set_insert_picture_settings(settings);
+    }
+    if let Some((width, height)) = page_paper {
+        settings.paper = CreatePaper::Custom;
+        settings.custom_width = width;
+        settings.custom_height = height;
+    }
+    let cancel = start_page_job(&state)?;
+    let result = crate::create::for_insertion(
+        &state.documents,
+        &ids,
+        &settings,
+        &cancel,
+        &pictures_progress(on_progress),
+        state.platform,
+        &state.store,
+    );
+    if let Ok(mut current) = state.merge_cancel.lock() {
+        *current = None;
+    }
+    let sources = result?;
+    for id in sources.iter().filter(|id| !ids.contains(id)) {
+        state.windows.own(*id, window.label());
+    }
+    Ok(sources)
+}
+
+/// Where files dropped on the asking window go: into tabs; to the Combine or the Compare
+/// view it shows (opened as sources and reported as `merge-sources-added`); to its Create
+/// view (`create-sources-added`); or into the document whose pages it organizes
+/// (`insert-sources-added`).
 #[tauri::command]
 pub fn set_drop_target(window: WebviewWindow, state: State<'_, AppState>, target: DropTarget) {
     state.windows.set_drop_target(window.label(), target);
@@ -2553,6 +2647,18 @@ fn start_page_job(state: &AppState) -> Result<Arc<AtomicBool>, AppError> {
     Ok(cancel)
 }
 
+/// Sends how many pictures are stored, of how many, to the frontend.
+fn pictures_progress(on_progress: Channel<MergeProgress>) -> impl Fn(usize, usize) + Send + Sync {
+    move |done, total| {
+        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        let _ = on_progress.send(MergeProgress {
+            stage: MergeStage::Preparing,
+            done: n(done),
+            total: n(total),
+        });
+    }
+}
+
 /// Sends a page job's progress to the frontend.
 fn report_progress(on_progress: Channel<MergeProgress>) -> impl Fn(Progress) + Send + 'static {
     move |p| {
@@ -2673,8 +2779,8 @@ fn create_settings_now(state: &AppState) -> CreateSettings {
         .unwrap_or_default()
 }
 
-/// Shows the Open dialog for PDFs and pictures to make a PDF of.
-fn pick_create_files(app: &AppHandle) -> Result<Vec<PathBuf>, AppError> {
+/// Shows the Open dialog for PDFs and pictures.
+fn pick_pdfs_and_pictures(app: &AppHandle, title: &str) -> Result<Vec<PathBuf>, AppError> {
     if let Some(answer) = scripted_answer() {
         return Ok(answer.unwrap_or_default());
     }
@@ -2682,7 +2788,7 @@ fn pick_create_files(app: &AppHandle) -> Result<Vec<PathBuf>, AppError> {
     both.extend_from_slice(crate::create::PICTURE_EXTENSIONS);
     app.dialog()
         .file()
-        .set_title("Add files")
+        .set_title(title)
         .add_filter("PDFs and pictures", &both)
         .add_filter("Pictures", crate::create::PICTURE_EXTENSIONS)
         .add_filter("PDF documents", &["pdf"])
@@ -2705,7 +2811,7 @@ pub fn open_create_sources(
 ) -> Result<Vec<CreateSource>, AppError> {
     let paths = match recent {
         Some(index) => vec![recent_path(&state, index)?],
-        None => pick_create_files(&app)?,
+        None => pick_pdfs_and_pictures(&app, "Add files")?,
     };
     Ok(add_create_sources(&app, &window, &state, &paths))
 }
@@ -2828,15 +2934,7 @@ pub fn execute_create(
 
     let cancel = start_page_job(&state)?;
     let started = Instant::now();
-    let channel = on_progress.clone();
-    let preparing = move |done: usize, total: usize| {
-        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
-        let _ = channel.send(MergeProgress {
-            stage: MergeStage::Preparing,
-            done: n(done),
-            total: n(total),
-        });
-    };
+    let preparing = pictures_progress(on_progress.clone());
     let result = crate::create::run(
         &state.documents,
         job,

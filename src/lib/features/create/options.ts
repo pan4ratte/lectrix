@@ -1,5 +1,6 @@
-// The Create view's options (section 6.16), in words: paper sizes, margins in the
-// system's units, and picture quality.
+// The options of pictures' pages (section 6.16), in words: paper sizes, margins in the
+// system's units, and picture quality; for the Create view and for pictures inserted into a
+// document.
 
 import type { CreatePaper, CreateQuality, CreateSettings } from '#lib/ipc/index.ts';
 import { usesInches } from '#lib/features/properties/properties.ts';
@@ -73,6 +74,12 @@ export function parseSize(text: string, locale: string): number | null {
 	const value = Number(trimmed) * (sizeUnit(locale) === 'in' ? 72 : MM);
 	if (value < CUSTOM_LIMITS.min - 0.01 || value > CUSTOM_LIMITS.max + 0.01) return null;
 	return round(Math.min(Math.max(value, CUSTOM_LIMITS.min), CUSTOM_LIMITS.max));
+}
+
+/** The paper of a page of `width` × `height` points, for pictures put after it: "Same as
+ * page iv (210 × 297 mm)". */
+export function pagePaperLabel(name: string, width: number, height: number, locale: string): string {
+	return `Same as page ${name} (${sizeText(width, locale)} × ${sizeText(height, locale)} ${sizeUnit(locale)})`;
 }
 
 /** What a custom side may be, in words: "Between 25.4 and 5080 mm." */

@@ -113,8 +113,8 @@ In full: [forms.md](status/forms.md).
 ## Planned: Create PDF
 
 A PDF made from pictures, e-books (EPUB, FB2, MOBI) and PDFs in a view of its own, in
-three jobs. Job 1, the view with PDFs and pictures, is built (section 6.16, ADR 0047);
-next, Insert pages from file taking pictures, then e-books. In full:
+three jobs. Jobs 1, the view with PDFs and pictures (section 6.16, ADR 0047), and 2,
+Insert pages from file taking pictures (section 6.7), are built; next, e-books. In full:
 [planned-create.md](status/planned-create.md).
 
 ## Planned translation

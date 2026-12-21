@@ -258,7 +258,7 @@ decided in `session.rs` (`Operation::may_break_pdfa`); tested in
 
 ## Pages Lectrix makes (ADR 0047)
 
-Create PDF (section 6.16) makes pages of pictures. Each is written conservatively, as
+Create PDF (section 6.16), and inserting pictures into a document (section 6.7), makes pages of pictures. Each is written conservatively, as
 Acrobat writes such pages, and checked by `crates/pdf-core/tests/create.rs`:
 
 - One image XObject drawn by `q a b c d e f cm /Im0 Do Q`, the page's only content; a

@@ -596,11 +596,12 @@ fn inserting_pages_is_one_undo_step_and_keeps_what_the_document_had() {
     let (session, info) = Session::open(&a, None).unwrap();
     assert_eq!(info.pages.len(), 4);
     let op = Operation::InsertPages {
-        source: InsertSource {
+        sources: vec![InsertSource {
             path: b.clone(),
             password: None,
             pages: Vec::new(),
-        },
+            picture: false,
+        }],
         at: 2,
         options: InsertOptions::default(),
     };
@@ -704,11 +705,12 @@ fn inserting_into_a_nested_tree_keeps_order_and_does_not_inherit() {
     // Before page 4: into the second inner node.
     let change = session
         .apply(Operation::InsertPages {
-            source: InsertSource {
+            sources: vec![InsertSource {
                 path: b.clone(),
                 password: None,
                 pages: vec![0, 2],
-            },
+                picture: false,
+            }],
             at: 3,
             options: InsertOptions::default(),
         })
@@ -768,11 +770,12 @@ fn inserted_pages_keep_their_own_labels_when_they_have_some() {
     let (a, b) = sources(&dir);
     let (session, _) = Session::open(&b, None).unwrap();
     let insert = |pages: Vec<usize>, at, labels| Operation::InsertPages {
-        source: InsertSource {
+        sources: vec![InsertSource {
             path: a.clone(),
             password: None,
             pages,
-        },
+            picture: false,
+        }],
         at,
         options: InsertOptions {
             bookmarks: BookmarkMode::Drop,

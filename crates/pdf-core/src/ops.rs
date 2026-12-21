@@ -34,6 +34,8 @@ pub struct InsertSource {
     pub password: Option<String>,
     /// Pages to insert (0-based, in this order); empty inserts every page.
     pub pages: Vec<usize>,
+    /// Made from a picture (`create::picture`): it brings no bookmark of its own.
+    pub picture: bool,
 }
 
 impl fmt::Debug for InsertSource {
@@ -43,6 +45,7 @@ impl fmt::Debug for InsertSource {
             .field("path", &self.path)
             .field("password", &self.password.as_ref().map(|_| "(set)"))
             .field("pages", &self.pages)
+            .field("picture", &self.picture)
             .finish()
     }
 }
@@ -170,10 +173,11 @@ pub enum Operation {
     SetPageLabels {
         rules: Vec<LabelRule>,
     },
-    /// Inserts pages of another file before page `at` (the page count appends), with
-    /// their annotations, links, named destinations and form fields (section 6.4).
+    /// Inserts pages of other files, one file after another, before page `at` (the page
+    /// count appends), with their annotations, links, named destinations and form fields
+    /// (section 6.4).
     InsertPages {
-        source: InsertSource,
+        sources: Vec<InsertSource>,
         at: usize,
         options: InsertOptions,
     },
@@ -270,7 +274,7 @@ impl Operation {
             Operation::SetBookmarkColor { .. } => "Change bookmark colour".into(),
             Operation::SetPageLabels { rules } if rules.is_empty() => "Remove page labels".into(),
             Operation::SetPageLabels { .. } => "Change page labels".into(),
-            Operation::InsertPages { source, .. } if source.pages.len() == 1 => {
+            Operation::InsertPages { sources, .. } if matches!(sources.as_slice(), [only] if only.pages.len() == 1) => {
                 "Insert page".into()
             }
             Operation::InsertPages { .. } => "Insert pages".into(),
@@ -509,7 +513,10 @@ impl Operation {
             Operation::SetPageLabels { rules } => {
                 labels::normalize_rules(rules.clone(), page_count).map(drop)
             }
-            Operation::InsertPages { at, .. } => {
+            Operation::InsertPages { sources, at, .. } => {
+                if sources.is_empty() {
+                    return Err(Error::InvalidArgument("no files to insert".into()));
+                }
                 if *at > page_count {
                     return Err(Error::PageOutOfRange(*at));
                 }
@@ -616,13 +623,24 @@ impl Operation {
         fill_sign_sealed: bool,
     ) -> Result<Applied> {
         if let Operation::InsertPages {
-            source,
+            sources,
             at,
             options,
         } = self
         {
-            let from = MergeSource::open(&source.path, source.password.as_deref())?;
-            let report = merge::insert_pages(doc, *at, &from, &source.pages, *options)?;
+            let mut report = merge::MergeReport::default();
+            for source in sources {
+                let mut from = MergeSource::open(&source.path, source.password.as_deref())?;
+                from.picture = source.picture;
+                let at = *at + report.pages;
+                report.add(&merge::insert_pages(
+                    doc,
+                    at,
+                    &from,
+                    &source.pages,
+                    *options,
+                )?);
+            }
             return Ok(Applied {
                 report: Some(report),
                 // What comes from another file was not gone through.

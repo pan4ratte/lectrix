@@ -66,7 +66,7 @@
 						class="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-control border border-line bg-surface-raised px-3 py-1.5 text-sm"
 						role="status"
 					>
-						{organize.editable ? 'Drop a PDF between two pages to insert its pages there' : 'This document’s pages can’t be changed'}
+						{organize.editable ? 'Drop PDFs or pictures between two pages to insert them there' : 'This document’s pages can’t be changed'}
 					</div>
 				{/if}
 				<PageGrid

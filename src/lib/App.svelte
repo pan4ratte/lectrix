@@ -47,6 +47,7 @@
 	import PrintDialog from '#lib/features/print/PrintDialog.svelte';
 	import ExportDialog from '#lib/features/export/ExportDialog.svelte';
 	import ImagesDialog from '#lib/features/export/ImagesDialog.svelte';
+	import CopyProgress from '#lib/features/merge/CopyProgress.svelte';
 	import InsertPagesDialog from '#lib/features/merge/InsertPagesDialog.svelte';
 	import SettingsDialog from '#lib/features/settings/SettingsDialog.svelte';
 	import { update } from '#lib/features/update/update.svelte.ts';
@@ -83,6 +84,8 @@
 		onFormRefused,
 		onMergeSourcesAdded,
 		onCreateSourcesAdded,
+		onInsertSourcesAdded,
+		onInsertSourcesReading,
 		onPicturesDropped,
 		onRecentChanged,
 		onSettingsChanged,
@@ -385,15 +388,21 @@
 		void startup();
 		const unlisteners = [
 			onDocumentsOpened((results) => app.handleOpenResults(results)),
-			// Files dropped on a grid of pages, opened: the Combine view's, or that of the
-			// document whose pages are being organized (section 6.7).
+			// Files dropped on the Combine or the Compare view, opened.
 			onMergeSourcesAdded((results) => {
 				const grid = app.dropGrid;
-				if (grid === 'organize' && app.active) insertDropped(app.active, results);
-				else if (grid === 'compare' && app.compare) void app.compare.dropped(results, compareSlot);
+				if (grid === 'compare' && app.compare) void app.compare.dropped(results, compareSlot);
 				else if (app.combine && (grid === 'combine' || !grid)) app.combine.addOpened(results);
-				// The grid closed while the files were opening.
+				// The view closed while the files were opening.
 				else app.discardSources(results);
+			}),
+			// Files dropped on the grid of a document whose pages are being organized (section
+			// 6.7), opened to insert their pages.
+			onInsertSourcesReading((progress) => app.insertReading.report(progress)),
+			onInsertSourcesAdded((added) => {
+				if (app.insertReading.end()) app.discardSources(added.map((a) => a.result));
+				else if (app.dropGrid === 'organize' && app.active) insertDropped(app.active, added);
+				else app.discardSources(added.map((a) => a.result));
 			}),
 			// Files dropped on the Create view, added (section 6.16).
 			onCreateSourcesAdded((added) => {
@@ -665,6 +674,12 @@
 </div>
 
 <InsertPagesDialog />
+<CopyProgress
+	heading="Inserting pages"
+	progress={app.insertReading.progress}
+	stopping={app.insertReading.stopping}
+	onstop={() => app.insertReading.stop()}
+/>
 <PageLabelsDialog />
 <PropertiesDialog />
 <ProtectDialog />

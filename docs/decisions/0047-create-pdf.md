@@ -78,6 +78,19 @@ its inverted values; a multi-page TIFF makes a page of each; no `/Title` is set.
 - WebP, HEIC, AVIF and JPEG XR are refused by name: MuPDF has no decoder, and HEIC's would
   bring an LGPL library and a patent-encumbered codec.
 
+## Job 2: pictures inserted into a document (2026-12-21)
+
+- **Insert pages from file** opens pictures as the Create view does (`create::add`), at their
+  own size. The dialog's options are applied when Insert is pressed (`create::for_insertion`):
+  the pages don't show in the dialog, so nothing is made again while the options change.
+- **One operation inserts several files** (`Operation::InsertPages { sources }`), so fifty
+  photos are one undo step. PDFs without pictures among them stay one step each, as section
+  6.4 settled.
+- **The options are kept apart from the Create view's,** which may be open meanwhile with
+  its own, and the paper of the page beside the insertion is never remembered.
+- Point 6 above is amended: pictures also enter Lectrix through Insert pages from file and a
+  drop on the grid of a document's pages.
+
 ## Alternatives considered
 
 - **Pictures in the Combine view.** One view fewer, but the user wanted Combine to stay as

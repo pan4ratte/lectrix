@@ -207,11 +207,12 @@ fn saving_annotations_or_inserted_or_deleted_pages_takes_the_claim_out() {
     let dir = out_dir("pdfa-removed");
     let other = sample_file(&dir, "other.pdf", SampleSpec::default());
     let insert = || Operation::InsertPages {
-        source: InsertSource {
+        sources: vec![InsertSource {
             path: other.clone(),
             password: None,
             pages: vec![0],
-        },
+            picture: false,
+        }],
         at: 1,
         options: InsertOptions::default(),
     };

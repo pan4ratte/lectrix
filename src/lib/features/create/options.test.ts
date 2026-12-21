@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultSettings, marginOptions, parseSize, regionPaper, sizeLimitsText, sizeText, sizeUnit } from './options.ts';
+import { defaultSettings, marginOptions, pagePaperLabel, parseSize, regionPaper, sizeLimitsText, sizeText, sizeUnit } from './options.ts';
 
 describe('the paper of the system’s region', () => {
 	it('is Letter where Letter is used, A4 elsewhere', () => {
@@ -74,5 +74,12 @@ describe('a custom paper size', () => {
 		expect(parseSize('-50', 'en-GB')).toBeNull();
 		expect(sizeLimitsText('en-GB')).toBe('Between 25.4 and 5080 mm.');
 		expect(sizeLimitsText('en-US')).toBe('Between 1 and 200 in.');
+	});
+});
+
+describe('the paper of a page in the document', () => {
+	it('is named by the page, with its size in the system’s unit', () => {
+		expect(pagePaperLabel('iv', 612, 792, 'en-US')).toBe('Same as page iv (8.5 × 11 in)');
+		expect(pagePaperLabel('3', 595.28, 841.89, 'en-GB')).toBe('Same as page 3 (210 × 297 mm)');
 	});
 });
