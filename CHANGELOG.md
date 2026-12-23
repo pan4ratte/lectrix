@@ -32,6 +32,10 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 - **One PDF per file** makes a separate PDF of each file you add.
 - A picture or an e-book dropped on the window or on **Combine files** offers to make a PDF of it. WebP and HEIC pictures, Kindle's AZW3 books and books protected by their shop can't be read, and Lectrix says so.
 
+### Settings
+
+- Pages can glare less in the dark theme: **Settings > Appearance > In the dark theme** tones them sepia, inverts their colours, or both, while the dark theme is on. Documents you adjusted by themselves keep their own.
+
 ## 1.6.0
 
 Fill in PDF forms, make your own, and fill in and sign any document with Fill & Sign; look up selected text on the web, and search without typing accents.

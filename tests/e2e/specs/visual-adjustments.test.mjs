@@ -413,3 +413,64 @@ test('Settings give every document its adjustments; a document adjusted by itsel
 		await run.stop();
 	}
 });
+
+test('Settings can tone and invert the pages in the dark theme only, leaving documents adjusted by themselves alone', async () => {
+	const state = join(OUT, 'visual-adjustments-dark-state.json');
+	rmSync(state, { force: true });
+	const env = { LECTRIX_STATE_FILE: state };
+	const first = sample('dark-first.pdf', 2);
+	const second = sample('dark-second.pdf', 2);
+	const tab = (browser, path) => browser.$(`[role="tab"]*=${basename(path)}`);
+	const theme = async (browser, name) => {
+		await (await (await browser.$('#setting-appearance')).$(`[role="radio"]*=${name}`)).click();
+	};
+	const SEPIA = '#setting-darkThemeSepia';
+	const INVERTED = 'invert(1) hue-rotate(180deg)';
+
+	const run = await launch([first, second], { env });
+	try {
+		const { browser } = run;
+		await waitForDocument(browser);
+		// The second document, the one shown, adjusted by itself.
+		await openPanel(browser);
+		await (await browser.$$(`${PANEL} [role=switch]`))[1].click();
+		await until(browser, 'Greyscale did nothing', (s) => s.page === 'grayscale(1)');
+		await browser.keys(['Escape']);
+		await (await browser.$(PANEL)).waitForExist({ reverse: true });
+
+		// Settings > Appearance: the light theme, with sepia and inverted pages in the dark one.
+		await openDefaults(browser);
+		await theme(browser, 'Light');
+		await slide(browser, SEPIA, Array(6).fill('ArrowRight'));
+		await browser.waitUntil(async () => (await (await browser.$(SEPIA)).getValue()) === '30', {
+			timeoutMsg: 'the dark theme’s sepia did not come to 30%'
+		});
+		await (await browser.$('#setting-darkThemeInvert')).click();
+		await browser.saveScreenshot(join(OUT, 'visual-adjustments-dark-settings.png'));
+		// In the light theme, they change nothing.
+		await closeSettings(browser);
+		await (await tab(browser, first)).click();
+		await until(browser, 'the light theme took the dark theme’s adjustments', (s) => s.page === '' && s.tone === null && !s.dot);
+
+		// In the dark theme, the document that follows Settings is toned and inverted; the
+		// other keeps its own.
+		await openDefaults(browser);
+		await theme(browser, 'Dark');
+		await closeSettings(browser);
+		await until(browser, 'the dark theme did not tone and invert the pages', (s) => s.page === INVERTED && s.tone === '0.3' && s.thumbTone === '0.3' && s.dot);
+		await (await tab(browser, second)).click();
+		await until(browser, 'a document adjusted by itself took the dark theme’s adjustments', (s) => s.page === 'grayscale(1)' && s.tone === null);
+
+		// Back in the light theme, the pages are as they are again.
+		await openDefaults(browser);
+		await theme(browser, 'Light');
+		await closeSettings(browser);
+		await (await tab(browser, first)).click();
+		await until(browser, 'the light theme kept the dark theme’s adjustments', (s) => s.page === '' && s.tone === null && !s.dot);
+	} finally {
+		await run.stop();
+	}
+	const stored = JSON.parse(readFileSync(state, 'utf8'));
+	assert.equal(stored.settings.dark_theme_sepia, 30);
+	assert.equal(stored.settings.dark_theme_invert, true);
+});

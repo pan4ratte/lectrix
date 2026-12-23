@@ -7,6 +7,7 @@ import {
 	SEPIA_MAX,
 	annotationLayer,
 	colourFilter,
+	inTheme,
 	isAdjusted,
 	lightFilter,
 	normalizeAdjustments,
@@ -110,5 +111,21 @@ describe('visual adjustments', () => {
 		expect(normalizeAdjustments({ sepia: 37.6 }).sepia).toBe(38);
 		// A copy: changing it leaves the defaults alone.
 		expect(normalizeAdjustments(NO_ADJUSTMENTS)).not.toBe(NO_ADJUSTMENTS);
+	});
+});
+
+describe('visual adjustments in the dark theme', () => {
+	it('add their sepia and inversion to those of Settings, only in the dark theme', () => {
+		const settings = { ...NO_ADJUSTMENTS, brightness: 90, sepia: 20 };
+		expect(inTheme(settings, null)).toBe(settings);
+		// Nothing added leaves them as they are.
+		expect(inTheme(settings, { sepia: 0, invert: false })).toBe(settings);
+		expect(inTheme(settings, { sepia: 50, invert: false })).toEqual({ ...settings, sepia: 50 });
+		// The more of the two sepias, and inverted if either inverts.
+		expect(inTheme(settings, { sepia: 10, invert: true })).toEqual({ ...settings, invert: true });
+		expect(inTheme({ ...settings, invert: true }, { sepia: 0, invert: false }).invert).toBe(true);
+		// A wild value is held to the range.
+		expect(inTheme(NO_ADJUSTMENTS, { sepia: 400, invert: false }).sepia).toBe(SEPIA_MAX);
+		expect(inTheme(NO_ADJUSTMENTS, { sepia: Number.NaN, invert: false })).toBe(NO_ADJUSTMENTS);
 	});
 });

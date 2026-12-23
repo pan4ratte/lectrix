@@ -285,6 +285,12 @@ pub struct StoredSettings {
     /// The visual adjustments every document is shown with, unless it has its own.
     #[serde(default)]
     pub page_adjustments: PageAdjustments,
+    /// How far the pages are toned sepia while the dark theme is on, percent: 0, not at all.
+    #[serde(default)]
+    pub dark_theme_sepia: u16,
+    /// Whether the pages are inverted while the dark theme is on.
+    #[serde(default)]
+    pub dark_theme_invert: bool,
     /// Whether a colour button opens its panel when the pointer rests on it, without a
     /// click.
     #[serde(default = "yes")]
@@ -373,6 +379,8 @@ impl Default for StoredSettings {
             presenter_view: true,
             copy_image_dpi: DEFAULT_COPY_IMAGE_DPI,
             page_adjustments: PageAdjustments::default(),
+            dark_theme_sepia: 0,
+            dark_theme_invert: false,
             color_panel_on_hover: true,
             preset_colors: BTreeMap::new(),
             shortcuts: BTreeMap::new(),
@@ -1005,6 +1013,8 @@ mod tests {
                 contrast: 110,
                 ..PageAdjustments::default()
             },
+            dark_theme_sepia: 30,
+            dark_theme_invert: true,
             color_panel_on_hover: false,
             preset_colors: BTreeMap::from([
                 (2, "#12ab34".to_string()),
@@ -1062,6 +1072,8 @@ mod tests {
         assert!(v1.settings().presentation_timing);
         assert!(v1.settings().presenter_view);
         assert_eq!(v1.settings().copy_image_dpi, DEFAULT_COPY_IMAGE_DPI);
+        assert_eq!(v1.settings().dark_theme_sepia, 0);
+        assert!(!v1.settings().dark_theme_invert);
         assert!(v1.settings().color_panel_on_hover);
         assert!(v1.settings().preset_colors.is_empty());
         assert!(v1.settings().shortcuts.is_empty());

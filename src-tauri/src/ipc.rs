@@ -2753,6 +2753,12 @@ pub struct Settings {
     /// The visual adjustments every document is shown with, unless it has its own
     /// (section 6.1): the pages as they are until changed in Settings.
     pub page_adjustments: PageAdjustments,
+    /// How far the pages are toned sepia while the dark theme is on, percent, at least
+    /// `page_adjustments`' own (section 6.1): 0, not at all.
+    pub dark_theme_sepia: u16,
+    /// Whether the pages are inverted while the dark theme is on, as well as when
+    /// `page_adjustments` inverts them (section 6.1).
+    pub dark_theme_invert: bool,
     /// Whether a colour button opens its panel when the pointer rests on it (section
     /// 6.5); otherwise only when it is clicked.
     pub color_panel_on_hover: bool,
@@ -2809,6 +2815,8 @@ pub struct SettingsInput {
     pub presenter_view: bool,
     pub copy_image_dpi: u16,
     pub page_adjustments: PageAdjustments,
+    pub dark_theme_sepia: u16,
+    pub dark_theme_invert: bool,
     pub color_panel_on_hover: bool,
     pub preset_colors: BTreeMap<u8, String>,
     pub shortcuts: BTreeMap<String, Vec<String>>,

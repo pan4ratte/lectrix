@@ -547,6 +547,27 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 						disabled: (d) => !isAdjusted(d.pageAdjustments)
 					}
 				]
+			},
+			{
+				title: 'In the dark theme',
+				description:
+					'Added to the visual adjustments above while the dark theme is on, so pages do not glare. Documents adjusted by themselves keep their own.',
+				rows: [
+					{
+						kind: 'range',
+						id: 'darkThemeSepia',
+						key: 'darkThemeSepia',
+						label: 'Sepia',
+						description: 'The tone of old paper, as in an e-book.',
+						min: 0,
+						max: SEPIA_MAX,
+						step: ADJUST_STEP,
+						format: (value) => `${value}%`,
+						read: (d) => d.darkThemeSepia,
+						write: (d, value) => (d.darkThemeSepia = value)
+					},
+					toggle('darkThemeInvert', 'Invert colours', { description: 'Dark pages with light text. Colours keep their hue.' })
+				]
 			}
 		]
 	},
@@ -735,6 +756,8 @@ export function toInput(d: Draft): SettingsInput {
 		presenterView: d.presenterView,
 		copyImageDpi: d.copyImageDpi,
 		pageAdjustments: { ...d.pageAdjustments } satisfies PageAdjustments,
+		darkThemeSepia: Number(d.darkThemeSepia),
+		darkThemeInvert: d.darkThemeInvert,
 		colorPanelOnHover: d.colorPanelOnHover,
 		presetColors: { ...d.presetColors },
 		shortcuts: copyShortcuts(d.shortcuts)

@@ -41,6 +41,25 @@ export function normalizeAdjustments(stored: Partial<PageAdjustments> | null | u
 	};
 }
 
+/** What Settings add to the pages while the dark theme is on (section 6.6). */
+export interface DarkThemeAdjustments {
+	/** Percent, 0 for none. */
+	sepia: number;
+	invert: boolean;
+}
+
+/**
+ * The adjustments Settings give every document, `a`, with what they add in the dark theme
+ * when it is on: the pages inverted if either says so, and toned at least as far as the
+ * dark theme's sepia says.
+ */
+export function inTheme(a: PageAdjustments, dark: DarkThemeAdjustments | null): PageAdjustments {
+	if (!dark) return a;
+	const tone = Math.max(a.sepia, sepia(dark.sepia));
+	const invert = a.invert || dark.invert;
+	return tone === a.sepia && invert === a.invert ? a : { ...a, sepia: tone, invert };
+}
+
 /** Whether two sets of adjustments show the pages the same. */
 export function sameAdjustments(a: PageAdjustments, b: PageAdjustments): boolean {
 	return (

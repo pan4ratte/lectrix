@@ -1,10 +1,10 @@
 // Puts settings from Rust into effect (startup, a change in Settings, a reset): the store
 // the rest of the app reads, the theme, the annotation tools' memory and preset colours,
-// the visual adjustments every document is shown with, and the shortcuts. Also the theme
-// switched from the keyboard.
+// the visual adjustments every document is shown with (in the dark theme too), and the
+// shortcuts. Also the theme switched from the keyboard.
 
 import { tools } from '#lib/features/annotations/state.svelte.ts';
-import { pageDefaults } from '#lib/features/viewer/adjustments.svelte.ts';
+import { setPageDefaults } from '#lib/features/viewer/adjustments.svelte.ts';
 import { normalizeAdjustments } from '#lib/features/viewer/adjustments.ts';
 import { setSettings, toAppError, type DateFormat, type Settings } from '#lib/ipc/index.ts';
 import { setShortcuts } from '#lib/shortcuts.ts';
@@ -18,7 +18,7 @@ export function applySettings(s: Settings) {
 	applyAppearance(s.appearance);
 	tools.setRemember(s.rememberAnnotationStyle);
 	tools.setPresets(s.presetColors);
-	pageDefaults.value = normalizeAdjustments(s.pageAdjustments);
+	setPageDefaults(normalizeAdjustments(s.pageAdjustments), { sepia: s.darkThemeSepia, invert: s.darkThemeInvert }, s.appearance);
 	setShortcuts(s.shortcuts);
 }
 

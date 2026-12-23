@@ -45,6 +45,8 @@ const STORED: Settings = {
 	presenterView: true,
 	copyImageDpi: 150,
 	pageAdjustments: { brightness: 100, contrast: 100, invert: false, grayscale: false, sepia: 0 },
+	darkThemeSepia: 0,
+	darkThemeInvert: false,
 	colorPanelOnHover: true,
 	presetColors: { 2: '#12ab34' },
 	shortcuts: { save: ['Ctrl+Alt+S'], copy: [] }

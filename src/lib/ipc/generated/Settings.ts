@@ -168,6 +168,16 @@ copyImageDpi: number,
  */
 pageAdjustments: PageAdjustments, 
 /**
+ * How far the pages are toned sepia while the dark theme is on, percent, at least
+ * `page_adjustments`' own (section 6.1): 0, not at all.
+ */
+darkThemeSepia: number, 
+/**
+ * Whether the pages are inverted while the dark theme is on, as well as when
+ * `page_adjustments` inverts them (section 6.1).
+ */
+darkThemeInvert: boolean, 
+/**
  * Whether a colour button opens its panel when the pointer rests on it (section
  * 6.5); otherwise only when it is clicked.
  */

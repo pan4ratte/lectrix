@@ -2225,6 +2225,8 @@ fn settings_of(stored: &StoredSettings, platform: &dyn Platform) -> Settings {
         presenter_view: stored.presenter_view,
         copy_image_dpi: stored.copy_image_dpi,
         page_adjustments: stored.page_adjustments,
+        dark_theme_sepia: stored.dark_theme_sepia,
+        dark_theme_invert: stored.dark_theme_invert,
         color_panel_on_hover: stored.color_panel_on_hover,
         preset_colors: stored.preset_colors.clone(),
         shortcuts: stored.shortcuts.clone(),
@@ -2315,6 +2317,10 @@ pub fn set_settings(
             .copy_image_dpi
             .clamp(pdf_core::export::DPI_RANGE.0, pdf_core::export::DPI_RANGE.1),
         page_adjustments: settings.page_adjustments.clamped(),
+        dark_theme_sepia: settings
+            .dark_theme_sepia
+            .min(crate::ipc::PageAdjustments::SEPIA_MAX),
+        dark_theme_invert: settings.dark_theme_invert,
         color_panel_on_hover: settings.color_panel_on_hover,
         // Only colours of presets the panel has, written one way.
         preset_colors: settings

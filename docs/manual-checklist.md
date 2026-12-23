@@ -798,6 +798,11 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       document in its own panel: it keeps that when Settings change again, and Reset in
       its panel puts it back to what Settings say. Reset in Settings: the documents are as
       their files have them, except any still adjusted by itself.
+- [ ] Settings > Appearance > In the dark theme: move Sepia and turn on Invert colours, in
+      the light theme: nothing changes. Switch to the dark theme (and, with System, turn on
+      Windows' dark mode): every document that follows Settings turns dark and warm at
+      once, in every window, its thumbnails too; one adjusted by itself stays as it was.
+      Back to the light theme: the pages are as they were.
 - [ ] With a state file from 1.1 (a file left inverted there, and one never adjusted): the
       first opens inverted, the second follows Settings.
 - [ ] Scroll a long document quickly with adjustments on: as smooth as without.

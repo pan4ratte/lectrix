@@ -177,11 +177,12 @@ describe('visual adjustments', () => {
 	});
 
 	it('are the ones Settings give every document, until the document has its own', async () => {
-		const { pageDefaults } = await import('#lib/features/viewer/adjustments.svelte.ts');
+		const { setPageDefaults } = await import('#lib/features/viewer/adjustments.svelte.ts');
+		const settings = (a: typeof NONE) => setPageDefaults(a, { sepia: 0, invert: false }, 'light');
 		const tab = new DocTab(info(null));
 		const other = new DocTab(info(null));
 		try {
-			pageDefaults.value = { ...NONE, sepia: 40 };
+			settings({ ...NONE, sepia: 40 });
 			expect(tab.adjustments.sepia).toBe(40);
 			expect(tab.pageTone).toBe(0.4);
 			// Following Settings is not something of its own to remember.
@@ -190,7 +191,7 @@ describe('visual adjustments', () => {
 			// Adjusted by itself, it starts from what it showed, and no longer follows.
 			tab.adjust({ invert: true });
 			expect(tab.ownAdjustments).toEqual({ ...NONE, sepia: 40, invert: true });
-			pageDefaults.value = { ...NONE, sepia: 70 };
+			settings({ ...NONE, sepia: 70 });
 			expect(tab.adjustments.sepia).toBe(40);
 			expect(other.adjustments.sepia).toBe(70);
 
@@ -209,7 +210,29 @@ describe('visual adjustments', () => {
 			expect(tab.ownAdjustments).toEqual(NONE);
 			expect(tab.viewState().ownAdjustments).toEqual(NONE);
 		} finally {
-			pageDefaults.value = { ...NONE };
+			settings({ ...NONE });
+		}
+	});
+
+	it('take what Settings add in the dark theme while it is on', async () => {
+		const { setPageDefaults } = await import('#lib/features/viewer/adjustments.svelte.ts');
+		const dark = { sepia: 30, invert: true };
+		const tab = new DocTab(info(null));
+		const own = new DocTab(info(null));
+		try {
+			own.adjust({ contrast: 120 });
+			setPageDefaults({ ...NONE, brightness: 90 }, dark, 'light');
+			expect(tab.adjustments).toEqual({ ...NONE, brightness: 90 });
+			setPageDefaults({ ...NONE, brightness: 90 }, dark, 'dark');
+			expect(tab.adjustments).toEqual({ ...NONE, brightness: 90, sepia: 30, invert: true });
+			expect(tab.annotationLayer).toBe('annots-dark');
+			// A document adjusted by itself keeps its own.
+			expect(own.adjustments).toEqual({ ...NONE, contrast: 120 });
+			// Changed in the dark theme, a document's own start from what it showed.
+			tab.adjust({ grayscale: true });
+			expect(tab.ownAdjustments).toEqual({ ...NONE, brightness: 90, sepia: 30, invert: true, grayscale: true });
+		} finally {
+			setPageDefaults({ ...NONE }, { sepia: 0, invert: false }, 'light');
 		}
 	});
 
