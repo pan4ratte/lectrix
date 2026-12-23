@@ -73,4 +73,4 @@ The forms tests in WSL Ubuntu 24.04 (debug build, 14 tests on as many threads):
   (`get_gid_bbox`) and the digest (`fz_font_digest`) are filled the same way. Nothing has
   been seen to fail from them, and the glyph box cache is on the drawing path, so they are
   left as a known gap (`docs/status/known-gaps.md`) until a measurement or a failure
-  calls for them.
+  calls for them. (Closed by ADR 0050.)

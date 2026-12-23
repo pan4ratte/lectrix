@@ -44,7 +44,6 @@ In full, with measurements: [known-gaps.md](status/known-gaps.md).
 - **Touchscreen pinch** does not zoom.
 - **Test corpus:** `tests/corpus/` is empty; the local corpus lacks CJK text, signed files, UserUnit pages and some annotation types.
 - **Engine differences** no file can change are in `docs/interop-profile.md`.
-- **MuPDF's glyph box cache** is filled without a lock while pages draw on several threads: a leak or a wrong box at worst, nothing seen.
 - **A change of a document's protection is lost in a crash.**
 - **Document properties:** one language for title and description, one creator item; "Fast web view" after an incremental save.
 - **Compress:** scans gain little (JBIG2 and MRC come with OCR); some images are not downsampled or are left as they are; one threshold for black and white; not yet compared with Acrobat and FineReader by a person.

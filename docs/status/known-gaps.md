@@ -271,13 +271,6 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
   notes turn with rotated pages in PDFium and pdf.js) are listed in
   `docs/interop-profile.md`.
 
-- **MuPDF's glyph box cache on several threads** (found 2026-12-23, ADR 0049). A font's
-  cache of glyph bounding boxes (`get_gid_bbox` in `font.c`, which drawing asks for each
-  glyph) and its digest (`fz_font_digest`) are filled without a lock, while a document's
-  pages are drawn on several threads that share its fonts. Two threads at once can each
-  allocate the same page of the cache, one of which is lost (a leak), or read a box while
-  it is written. Nothing has been seen to fail; the fix would be the one ADR 0049 made for
-  `fz_encode_character`.
 - **A change of a document's protection is lost in a crash:** a recovery copy holds the
   document's content, never its passwords (ADR 0026), so a restored document has its
   file's protection and the change is to be made again.

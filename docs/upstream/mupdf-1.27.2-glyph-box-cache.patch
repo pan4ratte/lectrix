@@ -1,0 +1,287 @@
+--- a/source/fitz/font.c
++++ b/source/fitz/font.c
+@@ -1309,31 +1309,77 @@
+ 	return result;
+ }
+ 
+-static fz_rect *
+-get_gid_bbox(fz_context *ctx, fz_font *font, int gid)
++/* Threads share fonts, so the cache of glyph boxes is read and filled under the
++ * allocator's lock: it is held for a copy only, and it is the last in the lock order, so it
++ * can be taken whatever else is held. Boxes are computed, and memory allocated, outside it. */
++static int
++has_gid_bbox(fz_font *font, int gid)
+ {
+-	int i;
++	return gid >= 0 && gid < font->glyph_count && font->use_glyph_bbox;
++}
+ 
+-	if (gid < 0 || gid >= font->glyph_count || !font->use_glyph_bbox)
+-		return NULL;
++/* The glyph's cached box, or the empty one when there is none yet. */
++static fz_rect
++load_gid_bbox(fz_context *ctx, fz_font *font, int gid)
++{
++	fz_rect r = fz_empty_rect;
++
++	fz_lock(ctx, FZ_LOCK_ALLOC);
++	if (font->bbox_table && font->bbox_table[gid>>8])
++		r = font->bbox_table[gid>>8][gid & 255];
++	fz_unlock(ctx, FZ_LOCK_ALLOC);
++
++	return r;
++}
+ 
+-	if (font->bbox_table == NULL) {
++static void
++store_gid_bbox(fz_context *ctx, fz_font *font, int gid, fz_rect r)
++{
++	fz_rect **table = NULL;
++	fz_rect *page = NULL;
++	int i, missing;
++
++	fz_lock(ctx, FZ_LOCK_ALLOC);
++	missing = (font->bbox_table == NULL);
++	fz_unlock(ctx, FZ_LOCK_ALLOC);
++	if (missing)
++	{
+ 		i = (font->glyph_count + 255)/256;
+-		font->bbox_table = Memento_label(fz_malloc_array(ctx, i, fz_rect *), "bbox_table(top)");
+-		memset(font->bbox_table, 0, sizeof(fz_rect *) * i);
++		table = Memento_label(fz_malloc_array(ctx, i, fz_rect *), "bbox_table(top)");
++		memset(table, 0, sizeof(fz_rect *) * i);
++		fz_lock(ctx, FZ_LOCK_ALLOC);
++		if (font->bbox_table == NULL)
++		{
++			font->bbox_table = table;
++			table = NULL;
++		}
++		fz_unlock(ctx, FZ_LOCK_ALLOC);
++		fz_free(ctx, table);
+ 	}
+ 
+-	if (font->bbox_table[gid>>8] == NULL) {
+-		font->bbox_table[gid>>8] = Memento_label(fz_malloc_array(ctx, 256, fz_rect), "bbox_table");
+-		for (i = 0; i < 256; i++) {
+-			font->bbox_table[gid>>8][i] = fz_empty_rect;
++	fz_lock(ctx, FZ_LOCK_ALLOC);
++	missing = (font->bbox_table[gid>>8] == NULL);
++	if (!missing)
++		font->bbox_table[gid>>8][gid & 255] = r;
++	fz_unlock(ctx, FZ_LOCK_ALLOC);
++	if (missing)
++	{
++		page = Memento_label(fz_malloc_array(ctx, 256, fz_rect), "bbox_table");
++		for (i = 0; i < 256; i++)
++			page[i] = fz_empty_rect;
++		fz_lock(ctx, FZ_LOCK_ALLOC);
++		if (font->bbox_table[gid>>8] == NULL)
++		{
++			font->bbox_table[gid>>8] = page;
++			page = NULL;
+ 		}
++		font->bbox_table[gid>>8][gid & 255] = r;
++		fz_unlock(ctx, FZ_LOCK_ALLOC);
++		fz_free(ctx, page);
+ 	}
+-
+-	return &font->bbox_table[gid>>8][gid & 255];
+ }
+ 
+-static fz_rect *
++static fz_rect
+ fz_bound_ft_glyph(fz_context *ctx, fz_font *font, int gid)
+ {
+ 	FT_Face face = font->ft_face;
+@@ -1341,7 +1387,7 @@
+ 	FT_BBox cbox;
+ 	FT_Matrix m;
+ 	FT_Vector v;
+-	fz_rect *bounds = get_gid_bbox(ctx, font, gid);
++	fz_rect bounds;
+ 
+ 	// TODO: refactor loading into fz_load_ft_glyph
+ 	// TODO: cache results
+@@ -1377,8 +1423,8 @@
+ 	{
+ 		fz_warn(ctx, "FT_Load_Glyph(%s,%d,FT_LOAD_NO_HINTING): %s", font->name, gid, ft_error_string(fterr));
+ 		fz_ft_unlock(ctx);
+-		bounds->x0 = bounds->x1 = trm.e;
+-		bounds->y0 = bounds->y1 = trm.f;
++		bounds.x0 = bounds.x1 = trm.e;
++		bounds.y0 = bounds.y1 = trm.f;
+ 		return bounds;
+ 	}
+ 
+@@ -1390,15 +1436,15 @@
+ 
+ 	FT_Outline_Get_CBox(&face->glyph->outline, &cbox);
+ 	fz_ft_unlock(ctx);
+-	bounds->x0 = cbox.xMin * recip;
+-	bounds->y0 = cbox.yMin * recip;
+-	bounds->x1 = cbox.xMax * recip;
+-	bounds->y1 = cbox.yMax * recip;
++	bounds.x0 = cbox.xMin * recip;
++	bounds.y0 = cbox.yMin * recip;
++	bounds.x1 = cbox.xMax * recip;
++	bounds.y1 = cbox.yMax * recip;
+ 
+-	if (fz_is_empty_rect(*bounds))
++	if (fz_is_empty_rect(bounds))
+ 	{
+-		bounds->x0 = bounds->x1 = trm.e;
+-		bounds->y0 = bounds->y1 = trm.f;
++		bounds.x0 = bounds.x1 = trm.e;
++		bounds.y0 = bounds.y1 = trm.f;
+ 	}
+ 
+ 	return bounds;
+@@ -1588,21 +1634,18 @@
+ 	return font;
+ }
+ 
+-static void
++static fz_rect
+ fz_bound_t3_glyph(fz_context *ctx, fz_font *font, int gid)
+ {
+ 	fz_display_list *list;
+ 	fz_device *dev;
+-	fz_rect *r = get_gid_bbox(ctx, font, gid);
++	fz_rect r = fz_empty_rect;
+ 
+ 	list = font->t3lists[gid];
+ 	if (!list)
+-	{
+-		*r = fz_empty_rect;
+-		return;
+-	}
++		return r;
+ 
+-	dev = fz_new_bbox_device(ctx, r);
++	dev = fz_new_bbox_device(ctx, &r);
+ 	fz_try(ctx)
+ 	{
+ 		fz_run_display_list(ctx, list, dev, font->t3matrix, fz_infinite_rect, NULL);
+@@ -1619,7 +1662,13 @@
+ 
+ 	/* Update font bbox with glyph's computed bbox if the font bbox is invalid */
+ 	if (font->flags.invalid_bbox)
+-		font->bbox = fz_union_rect(font->bbox, *r);
++	{
++		fz_lock(ctx, FZ_LOCK_ALLOC);
++		font->bbox = fz_union_rect(font->bbox, r);
++		fz_unlock(ctx, FZ_LOCK_ALLOC);
++	}
++
++	return r;
+ }
+ 
+ void
+@@ -1666,26 +1715,26 @@
+ 
+ 	if (font->t3flags[gid] & FZ_DEVFLAG_BBOX_DEFINED)
+ 	{
+-		fz_rect *r = get_gid_bbox(ctx, font, gid);
+-		*r = fz_transform_rect(d1_rect, font->t3matrix);
++		fz_rect r = fz_transform_rect(d1_rect, font->t3matrix);
+ 
+ 		if (font->flags.invalid_bbox || !fz_contains_rect(font->bbox, d1_rect))
+ 		{
+ 			/* Either the font bbox is invalid, or the d1_rect returned is
+ 			 * incompatible with it. Either way, don't trust the d1 rect
+ 			 * and calculate it from the contents. */
+-			fz_bound_t3_glyph(ctx, font, gid);
++			r = fz_bound_t3_glyph(ctx, font, gid);
+ 			/* If we've still got an empty region, then just live with the
+ 			 * d1_rect. This is important for selection rectangles for empty
+ 			 * glyphs. */
+-			if (fz_is_empty_rect(*r))
+-				*r = fz_transform_rect(d1_rect, font->t3matrix);
++			if (fz_is_empty_rect(r))
++				r = fz_transform_rect(d1_rect, font->t3matrix);
+ 		}
++		store_gid_bbox(ctx, font, gid, r);
+ 	}
+ 	else
+ 	{
+ 		/* No bbox has been defined for this glyph, so compute it. */
+-		fz_bound_t3_glyph(ctx, font, gid);
++		store_gid_bbox(ctx, font, gid, fz_bound_t3_glyph(ctx, font, gid));
+ 	}
+ }
+ 
+@@ -1820,33 +1869,33 @@
+ fz_bound_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm)
+ {
+ 	fz_rect rect;
+-	fz_rect *r = get_gid_bbox(ctx, font, gid);
+-	if (r)
++	if (has_gid_bbox(font, gid))
+ 	{
++		rect = load_gid_bbox(ctx, font, gid);
+ 		/* If the bbox is infinite or empty, distrust it */
+-		if (fz_is_infinite_rect(*r) || fz_is_empty_rect(*r))
++		if (fz_is_infinite_rect(rect) || fz_is_empty_rect(rect))
+ 		{
+ 			/* Get the real size from the glyph */
+ 			if (font->ft_face)
+-				fz_bound_ft_glyph(ctx, font, gid);
++				rect = fz_bound_ft_glyph(ctx, font, gid);
+ 			else if (font->t3lists)
+-				fz_bound_t3_glyph(ctx, font, gid);
++				rect = fz_bound_t3_glyph(ctx, font, gid);
+ 			else
+ 				/* If we can't get a real size, fall back to the font
+ 				 * bbox. */
+-				*r = font->bbox;
++				rect = font->bbox;
+ 			/* If the real size came back as empty, then store it as
+ 			 * a very small rectangle to avoid us calling this same
+ 			 * check every time. */
+-			if (fz_is_empty_rect(*r))
++			if (fz_is_empty_rect(rect))
+ 			{
+-				r->x0 = 0;
+-				r->y0 = 0;
+-				r->x1 = 0.0000001f;
+-				r->y1 = 0.0000001f;
++				rect.x0 = 0;
++				rect.y0 = 0;
++				rect.x1 = 0.0000001f;
++				rect.y1 = 0.0000001f;
+ 			}
++			store_gid_bbox(ctx, font, gid, rect);
+ 		}
+-		rect = *r;
+ 	}
+ 	else
+ 	{
+@@ -2267,14 +2316,24 @@
+ 
+ void fz_font_digest(fz_context *ctx, fz_font *font, unsigned char digest[16])
+ {
++	int known;
++
+ 	if (!font->buffer)
+ 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "no font file for digest");
+-	if (!font->has_digest)
+-	{
+-		fz_md5_buffer(ctx, font->buffer, font->digest);
++	/* Threads share fonts; the digest is computed outside the lock. */
++	fz_lock(ctx, FZ_LOCK_ALLOC);
++	known = font->has_digest;
++	if (known)
++		memcpy(digest, font->digest, 16);
++	fz_unlock(ctx, FZ_LOCK_ALLOC);
++	if (!known)
++	{
++		fz_md5_buffer(ctx, font->buffer, digest);
++		fz_lock(ctx, FZ_LOCK_ALLOC);
++		memcpy(font->digest, digest, 16);
+ 		font->has_digest = 1;
++		fz_unlock(ctx, FZ_LOCK_ALLOC);
+ 	}
+-	memcpy(digest, font->digest, 16);
+ }
+ 
+ #define CHR(a,b,c,d) ((a<<24) | (b<<16) | (c<<8) | d)

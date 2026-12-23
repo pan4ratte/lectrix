@@ -37,8 +37,9 @@ opt-level = 2
 # find fields by name and leave a field's colour alone when it is unchanged (ADR 0039),
 # and e-books laid out with words divided right, pictures whole, and one HarfBuzz lock for
 # every context (ADR 0048), and a direct object a store key in its own document alone,
-# and a font's character cache filled under its lock (ADR 0049).
+# and a font's character cache filled under its lock (ADR 0049), and its glyph boxes and
+# digest under the allocator's (ADR 0050).
 # The fork changes mupdf-sys's build scripts and manifest and adds
 # mupdf-sys/folio_patches.rs; MuPDF itself is not forked.
 [patch."https://github.com/messense/mupdf-rs"]
-mupdf-sys = { git = "https://github.com/pan4ratte/mupdf-rs", rev = "60f69954a349d17f3ba882a4f288aeef746700c5" }
+mupdf-sys = { git = "https://github.com/pan4ratte/mupdf-rs", rev = "4980434437778d74045ca2e1d1447436c5d47ef0" }
