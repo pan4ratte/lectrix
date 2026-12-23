@@ -8,6 +8,8 @@
 	import { appMenus, type MenuEntry } from '#lib/menus.svelte.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
+	import MenuCheck from './MenuCheck.svelte';
+
 	const menus = $derived(appMenus());
 
 	/** A submenu's first item level with the item that opens it: up by the menu's padding
@@ -25,10 +27,6 @@
 	<ChevronRight size={14} class="ml-auto text-fg-muted" aria-hidden="true" />
 {/snippet}
 
-{#snippet check(checked: boolean)}
-	<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>
-{/snippet}
-
 {#snippet entries(items: readonly MenuEntry[])}
 	{#each items as entry, i (entry.kind === 'item' || entry.kind === 'radio' ? entry.id : `${entry.kind}-${i}`)}
 		{#if entry.kind === 'item' && entry.checked !== undefined}
@@ -39,7 +37,7 @@
 				onCheckedChange={() => entry.run()}
 			>
 				{#snippet children({ checked })}
-					{@render check(checked)}{entry.label}{@render keys(entry.command)}
+					<MenuCheck {checked} />{entry.label}{@render keys(entry.command)}
 				{/snippet}
 			</Menubar.CheckboxItem>
 		{:else if entry.kind === 'item'}
@@ -56,7 +54,7 @@
 				{#each entry.options as option (option.value)}
 					<Menubar.RadioItem class="menu-item" value={option.value}>
 						{#snippet children({ checked })}
-							{@render check(checked)}{option.label}
+							<MenuCheck {checked} />{option.label}
 						{/snippet}
 					</Menubar.RadioItem>
 				{/each}

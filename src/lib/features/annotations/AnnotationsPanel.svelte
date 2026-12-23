@@ -40,6 +40,7 @@
 
 	import type { CommandName } from '#lib/commands.ts';
 	import { chain } from '#lib/components/chain.ts';
+	import MenuCheck from '#lib/components/MenuCheck.svelte';
 	import PanelEmpty from '#lib/components/PanelEmpty.svelte';
 	import { motionMs } from '#lib/components/panes.ts';
 	import type { Annotation, AnnotationSort } from '#lib/ipc/index.ts';
@@ -707,7 +708,7 @@
 							{#each SORTS as s (s.id)}
 								<DropdownMenu.RadioItem class="menu-item" value={s.id}>
 									{#snippet children({ checked })}
-										<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>{s.label}
+										<MenuCheck {checked} />{s.label}
 									{/snippet}
 								</DropdownMenu.RadioItem>
 							{/each}
@@ -717,7 +718,7 @@
 							{#each ['asc', 'desc'] as const as o (o)}
 								<DropdownMenu.RadioItem class="menu-item" value={o}>
 									{#snippet children({ checked })}
-										<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>{orders[o]}
+										<MenuCheck {checked} />{orders[o]}
 									{/snippet}
 								</DropdownMenu.RadioItem>
 							{/each}

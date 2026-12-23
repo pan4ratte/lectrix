@@ -10,6 +10,7 @@
 	import { DropdownMenu } from 'bits-ui';
 
 	import { commands, setViewMode } from '#lib/commands.ts';
+	import MenuCheck from '#lib/components/MenuCheck.svelte';
 	import { menuOffset, type MenuSide } from '#lib/features/annotations/bars.ts';
 	import { toggleLock, toggleZoomLock } from '#lib/features/split/sync.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
@@ -321,7 +322,7 @@
 					{#each VIEW_MODES as m (m.id)}
 						<DropdownMenu.RadioItem class="menu-item" value={m.id}>
 							{#snippet children({ checked })}
-								<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>
+								<MenuCheck {checked} />
 								<PageDisplayIcon mode={m.id} />
 								{m.label}
 							{/snippet}
@@ -336,7 +337,7 @@
 					onCheckedChange={commands.toggleCoverPage}
 				>
 					{#snippet children({ checked })}
-						<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>Cover page alone
+						<MenuCheck {checked} />Cover page alone
 					{/snippet}
 				</DropdownMenu.CheckboxItem>
 			</DropdownMenu.Content>

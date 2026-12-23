@@ -31,6 +31,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import type { Component } from 'svelte';
 
+	import MenuCheck from '#lib/components/MenuCheck.svelte';
 	import ColorPicker from '#lib/features/annotations/ColorPicker.svelte';
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
 	import { setFillSignDateFormat } from '#lib/features/settings/apply.ts';
@@ -209,7 +210,7 @@
 								{#each DATE_FORMATS as f (f)}
 									<DropdownMenu.RadioItem class="menu-item" value={f} data-fill-date={f}>
 										{#snippet children({ checked })}
-											<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>{dateFormatLabel(f)}
+											<MenuCheck {checked} />{dateFormatLabel(f)}
 										{/snippet}
 									</DropdownMenu.RadioItem>
 								{/each}

@@ -36,6 +36,10 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 
 - Pages can glare less in the dark theme: **Settings > Appearance > In the dark theme** tones them sepia, inverts their colours, or both, while the dark theme is on. Documents you adjusted by themselves keep their own.
 
+### General
+
+- The check marks in menus are drawn as the app's other icons are, so they look the same in every menu.
+
 ## 1.6.0
 
 Fill in PDF forms, make your own, and fill in and sign any document with Fill & Sign; look up selected text on the web, and search without typing accents.

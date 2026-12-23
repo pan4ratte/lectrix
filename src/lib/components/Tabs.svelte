@@ -29,6 +29,7 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { TabGroup } from '#lib/stores/group.svelte.ts';
 
+	import MenuCheck from './MenuCheck.svelte';
 	import { motionMs } from './panes.ts';
 	import {
 		DRAG_THRESHOLD,
@@ -738,7 +739,7 @@
 						data-tab-sync-scrolling
 					>
 						{#snippet children({ checked })}
-							<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>Synchronize scrolling
+							<MenuCheck {checked} />Synchronize scrolling
 							{#if app.shortcut('syncScrolling')}<span class="menu-shortcut">{app.shortcut('syncScrolling')}</span>{/if}
 						{/snippet}
 					</ContextMenu.CheckboxItem>
@@ -750,7 +751,7 @@
 						data-tab-sync-zoom
 					>
 						{#snippet children({ checked })}
-							<span class="w-4" aria-hidden="true">{checked ? '✓' : ''}</span>Synchronize zoom
+							<MenuCheck {checked} />Synchronize zoom
 							{#if app.shortcut('syncZoom')}<span class="menu-shortcut">{app.shortcut('syncZoom')}</span>{/if}
 						{/snippet}
 					</ContextMenu.CheckboxItem>
