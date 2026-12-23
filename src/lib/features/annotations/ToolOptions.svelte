@@ -2,7 +2,8 @@
 	// A tool's button in the annotation toolbar that also opens the tool's options (section
 	// 6.5): the Pen's (its stroke) and the Shapes tool's (the shape, then its stroke). A click
 	// on it picks the tool; a click on it once the tool is picked opens the panel, and closes
-	// it again. A mark in its corner says it has options. The panel stays open while it is
+	// it again. A right-click (or Shift+F10, or the Menu key) picks the tool and opens the
+	// panel at once. A mark in its corner says it has options. The panel stays open while it is
 	// used; Esc, a click elsewhere or another tool closes it.
 	import { Popover } from 'bits-ui';
 	import type { Component, Snippet } from 'svelte';
@@ -45,6 +46,20 @@
 		onpick();
 	}
 
+	/** A right-click picks the tool if it is not picked, and opens the panel or closes it,
+	 * as a click on the picked tool does. Where annotating is not allowed, it only says why. */
+	function oncontextmenu(event: MouseEvent) {
+		event.preventDefault();
+		if (locked) {
+			onpick();
+			return;
+		}
+		if (!active) {
+			onpick();
+			open = true;
+		} else open = !open;
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		if (active || (event.key !== 'Enter' && event.key !== ' ')) return;
 		event.preventDefault();
@@ -77,6 +92,7 @@
 		data-tip={open ? undefined : active ? activeTip : tip}
 		data-tool-options={label}
 		{onclick}
+		{oncontextmenu}
 		{onkeydown}
 	>
 		<Icon size={18} aria-hidden="true" />

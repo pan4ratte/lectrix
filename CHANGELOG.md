@@ -18,6 +18,12 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 
 - The search field sits evenly inside the find bar, with the same space on every side.
 
+### Annotations
+
+- Right-click the **Pen** or **Shapes** button to open its settings at once, without picking the tool first.
+- In the **Shapes** panel, the shape in use is outlined and coloured in the accent, as the tool in use is in the toolbar.
+- The **Pen** panel is shorter, without the line of text under **Smoothing**.
+
 ### Combining files
 
 - **Insert pages from file** takes pictures too: add a photo, a scan or a screenshot to a document, on its own or together with PDFs, or drop it between two pages in **Organize pages**. **Fit on paper** offers the size of the page before it first, so a scan added to a Letter document comes as a Letter page. **Undo** takes everything you inserted with a picture back in one step.

@@ -1,9 +1,8 @@
 <script lang="ts">
 	// What the Shapes tool draws (section 6.5), the first block of its panel: line, arrow,
 	// rectangle, ellipse, each with what Shift does while it is drawn. A radio group: one Tab
-	// stop, and the arrow keys move among the shapes and pick the one they reach.
-	import { Check } from '@lucide/svelte';
-
+	// stop, and the arrow keys move among the shapes and pick the one they reach. The shape
+	// picked is tinted and outlined in the accent, as the tool in use is in the toolbar.
 	import { SHAPES, type ShapeKind } from './pen.ts';
 
 	let { shape, onshape }: { shape: ShapeKind; onshape: (shape: ShapeKind) => void } = $props();
@@ -41,9 +40,6 @@
 			onclick={() => onshape(s.id)}
 			onkeydown={(e) => onShapeKey(e, i)}
 		>
-			<span class="w-4" aria-hidden="true">
-				{#if s.id === shape}<Check size={14} />{/if}
-			</span>
 			<s.icon size={16} aria-hidden="true" />
 			<span class="flex-1 text-left">{s.label}</span>
 			<span class="menu-shortcut" aria-hidden="true">Shift: {s.shift}</span>

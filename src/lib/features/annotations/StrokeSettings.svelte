@@ -74,9 +74,7 @@
 			max={100}
 			step={5}
 			valuetext={smoothText(smoothValue)}
-			describedby="{uid}-smoothing-note"
 			onchange={applySmoothing}
 		/>
-		<p id="{uid}-smoothing-note" class="adjust-note mb-0">Steadies strokes: the pen trails the pointer and ignores small wobbles.</p>
 	{/if}
 </div>

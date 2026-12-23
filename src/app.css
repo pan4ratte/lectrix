@@ -533,6 +533,11 @@ input[type='color'],
 .tool-options {
 	width: 244px;
 }
+/* The last slider's room for the pointer, under its track, stands in for most of the
+   panel's padding there, so the track ends as far from the edge as the text starts. */
+.tool-options .slider:last-child {
+	margin-bottom: -4px;
+}
 .shape-choice {
 	display: flex;
 	height: 30px;
@@ -545,6 +550,12 @@ input[type='color'],
 }
 .shape-choice:hover {
 	background: var(--lectrix-hover);
+}
+/* The shape picked: the accent's tint, colour and edge, as the tool in use has them. */
+.shape-choice[aria-checked='true'] {
+	background: var(--lectrix-row-selected);
+	color: var(--lectrix-accent);
+	box-shadow: inset 0 0 0 1px var(--lectrix-accent);
 }
 .shape-choice:focus-visible {
 	outline: 2px solid var(--lectrix-focus);

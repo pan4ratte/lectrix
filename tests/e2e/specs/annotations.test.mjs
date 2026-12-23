@@ -1499,6 +1499,32 @@ test('a click selects an annotation with any tool but the pen, and a drag from i
 		await browser.pause(300);
 		assert.equal((await listRows(browser)).length, 5, 'Esc did not drop the rectangle being dragged');
 		assert.equal(await activeTool(), 'Shapes', 'Esc while drawing left the Shapes tool');
+
+		// A right-click picks the tool and opens its panel at once, and another closes it: the
+		// Pen's and the Shapes tool's. The shape in use is tinted and outlined in the accent,
+		// with no check mark.
+		for (const [name, button] of [
+			['Pen', await toolbar.$('button[data-tool-options="Pen"]')],
+			['Shapes', shapesButton]
+		]) {
+			await browser.keys('Escape');
+			await browser.waitUntil(async () => (await activeTool()) === 'Select', { timeoutMsg: 'Esc did not pick the Select tool' });
+			await button.click({ button: 'right' });
+			const panel = await browser.$(`.adjust-panel[aria-label="${name}"]`);
+			await panel.waitForDisplayed({ timeoutMsg: `a right-click on the ${name} button opened no panel` });
+			assert.equal(await activeTool(), name, `a right-click did not pick the ${name} tool`);
+			if (name === 'Shapes') {
+				const look = await browser.execute(() => {
+					const picked = document.querySelector('.tool-options [role=radio][aria-checked="true"]');
+					return { text: picked.textContent, svgs: picked.querySelectorAll('svg').length, edge: getComputedStyle(picked).boxShadow };
+				});
+				assert.match(look.text, /Rectangle/, `the shape in use: ${look.text}`);
+				assert.equal(look.svgs, 1, 'the shape in use has a check mark beside its icon');
+				assert.match(look.edge, /inset/, `the shape in use is not outlined: ${look.edge}`);
+			}
+			await button.click({ button: 'right' });
+			await panel.waitForExist({ reverse: true, timeoutMsg: `a second right-click left the ${name} panel open` });
+		}
 	} finally {
 		await stop();
 	}
