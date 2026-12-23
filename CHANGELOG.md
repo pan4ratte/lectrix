@@ -14,6 +14,7 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 
 - A **Create PDF** card makes a PDF of pictures, e-books and PDFs. Drag a file from **Recent files** onto it to start with that file.
 - The cards say what each tool is for: **Create PDF** turns pictures and e-books into a PDF, **Combine files** merges files into one PDF, and **Organize pages** reorders, splits and replaces pages.
+- An **Export as images** card saves a PDF's pages as PNG, JPEG or TIFF pictures, straight from the start screen.
 
 ### Viewer and tabs
 

@@ -4,7 +4,8 @@
 // with a button that shows the files in their folder (LECTRIX_FOLDER_LOG). Files already
 // there are asked about. A page's right-click menu, a thumbnail's, and Organize pages open
 // the dialog for that page and for the pages selected. Copy page as image puts a page on the clipboard.
-// The Snapshot tool frames an area, which its bar copies or saves through the dialog.
+// The Snapshot tool frames an area, which its bar copies or saves through the dialog. The
+// start screen's card asks for a file and opens the dialog for it.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -362,6 +363,28 @@ test('The Snapshot tool frames an area, copies it to the clipboard, and saves it
 				)) === 'true',
 			{ timeoutMsg: 'a second Esc did not pick the Select tool' }
 		);
+	} finally {
+		await stop();
+	}
+});
+
+test('The start screen’s Export as images opens the file and the dialog, for all its pages', async () => {
+	const doc = sample('export-start.pdf', 3);
+	const { browser, stop } = await launch([], { dialogs: [[doc]] });
+	try {
+		const tile = await browser.$('[data-tool="export"]');
+		await tile.waitForDisplayed({ timeoutMsg: 'the start screen has no Export as images' });
+		assert.equal((await (await tile.$('.start-tool-label')).getText()).trim(), 'Export as images');
+		assert.match(await tile.getText(), /Pages to PNG, JPEG or TIFF/);
+		await tile.click();
+		await browser.waitUntil(async () => (await step(browser)) === 'settings', { timeoutMsg: 'the Export dialog did not open' });
+		const dialog = await browser.$('[data-export-dialog]');
+		assert.match(await dialog.getText(), /Export export-start\.pdf as images/);
+		assert.match(await dialog.getText(), /All 3 pages/);
+		await keys(browser, ['Escape']);
+		await browser.waitUntil(async () => (await step(browser)) === null, { timeoutMsg: 'Esc did not close the dialog' });
+		// The document stays open in its tab.
+		await waitForDocument(browser);
 	} finally {
 		await stop();
 	}

@@ -11,7 +11,7 @@
 	// its folder and removing it. Dragged onto a tool, a file is what the tool works on
 	// (recentDrag.svelte.ts). After an update, a block beside the app's name links to
 	// What's new. Also shown over open documents, from the title bar's icon and name.
-	import { ArrowUpRight, FolderOpen, GitCompareArrows, ImagePlus, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Signature, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
+	import { ArrowUpRight, FileImage, FolderOpen, GitCompareArrows, ImagePlus, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Signature, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
 	import type { Component } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -22,6 +22,7 @@
 	import { openWhatsNew } from '#lib/features/changelog/announce.ts';
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
 	import { compressFile } from '#lib/features/compress/actions.ts';
+	import { exportFile } from '#lib/features/export/actions.ts';
 	import { fillSignFile } from '#lib/features/fillsign/actions.ts';
 	import { prepareFile } from '#lib/features/forms/mode.ts';
 	import { organizeFile } from '#lib/features/organize/actions.ts';
@@ -79,6 +80,7 @@
 		{ id: 'unlock', label: 'Unlock', description: 'Remove a password', icon: LockOpen, command: 'unlockFile', run: (recent) => void unlockFile(recent) },
 		{ id: 'protect', label: 'Protect', description: 'Add a password', icon: Lock, command: 'protectFile', run: (recent) => void protectFile(recent) },
 		{ id: 'compress', label: 'Compress', description: 'Reduce file size', icon: Shrink, command: 'compressFile', run: (recent) => void compressFile(recent) },
+		{ id: 'export', label: 'Export as images', description: 'Pages to PNG, JPEG or TIFF', icon: FileImage, run: (recent) => void exportFile(recent) },
 		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: (recent) => recent === undefined ? app.openCompare() : void app.compareRecent(recent) },
 		{ id: 'fillSign', label: 'Fill & Sign', description: 'Type, tick and sign anywhere', icon: Signature, command: 'fillSign', run: (recent) => void fillSignFile(recent) },
 		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: (recent) => void prepareFile(recent) }

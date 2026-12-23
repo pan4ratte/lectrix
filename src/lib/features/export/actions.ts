@@ -24,6 +24,10 @@ export function openExport(tab: DocTab, from: { page?: number; selected?: readon
 	};
 }
 
+/** The start screen's Export as images: asks for a file (or takes the recent file at index
+ * `recent`), opens it, or goes to its tab, and opens the dialog for all its pages. */
+export const exportFile = (recent: number | null = null) => app.openFor(async (tab) => openExport(tab), recent);
+
 /** Opens the Images in the document dialog for `tab`: for `selected` (the pages selected in
  * Organize pages), or all its pages. */
 export function openImages(tab: DocTab, selected?: readonly number[]) {

@@ -502,6 +502,9 @@ roman front matter and a landscape table, or `pdf-cli merge mixed.pdf a.pdf --pa
 
 ## Export as images
 
+- [ ] On the start screen, choose **Export as images** and pick a PDF: it opens in a tab and
+      the dialog is there, for all its pages. Drag a recent file onto the card: the same,
+      for that file; for a file open already, in its tab.
 With a document of a few pages with annotations and page labels (a book with roman front
 matter):
 
