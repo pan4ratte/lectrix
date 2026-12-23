@@ -177,7 +177,7 @@
 				listOpen = false;
 				active = -1;
 			}}
-			class="field h-8 w-56"
+			class="field ml-[2px] h-8 w-56"
 			placeholder="Find in document"
 			aria-label="Find in document"
 			role="combobox"

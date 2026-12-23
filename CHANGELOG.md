@@ -14,6 +14,10 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 
 - A **Create PDF** card makes a PDF of pictures, e-books and PDFs. Drag a file from **Recent files** onto it to start with that file.
 
+### Viewer and tabs
+
+- The search field sits evenly inside the find bar, with the same space on every side.
+
 ### Combining files
 
 - **Insert pages from file** takes pictures too: add a photo, a scan or a screenshot to a document, on its own or together with PDFs, or drop it between two pages in **Organize pages**. **Fit on paper** offers the size of the page before it first, so a scan added to a Letter document comes as a Letter page. **Undo** takes everything you inserted with a picture back in one step.
