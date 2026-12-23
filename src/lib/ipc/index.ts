@@ -31,6 +31,10 @@ import type { Reopened } from './generated/Reopened';
 import type { SaveResult } from './generated/SaveResult';
 import type { SearchChunk } from './generated/SearchChunk';
 import type { SearchWord } from './generated/SearchWord';
+import type { CropMargins } from './generated/CropMargins';
+import type { CropPreview } from './generated/CropPreview';
+import type { SplitInput } from './generated/SplitInput';
+import type { SplitOutcome } from './generated/SplitOutcome';
 import type { StartupInfo } from './generated/StartupInfo';
 import type { TabHandoff } from './generated/TabHandoff';
 import type { TouchpadPinch } from './generated/TouchpadPinch';
@@ -73,6 +77,10 @@ export type {
 	WindowEntry
 };
 export type { Bookmark } from './generated/Bookmark';
+export type { CropMargins } from './generated/CropMargins';
+export type { CropPreview } from './generated/CropPreview';
+export type { SplitInput } from './generated/SplitInput';
+export type { SplitOutcome } from './generated/SplitOutcome';
 export type { CreateOutcome, CreateRequest, CreateSettings, CreateSource, DropTarget, PicturesDropped };
 export type { CreatePageSize } from './generated/CreatePageSize';
 export type { BookLayout } from './generated/BookLayout';
@@ -628,13 +636,21 @@ export const setBookmarkOpen = (id: number, bookmark: number, open: boolean) =>
 export const enableEditing = (id: number) => invoke<void>('enable_editing', { id });
 // Combining files and inserting pages (section 6.4). Sources are documents opened for
 // that purpose only: not tabs. Close them with closeDocument when they are no longer needed.
-export const openMergeSources = (recent: number | null = null) => invoke<OpenResult[]>('open_merge_sources', { recent });
-/** Files picked in the Open dialog, PDFs, pictures and e-books, to insert their pages; with
- * progress while they are read. `stopReading` stops it, and it resolves to none. */
-export function openInsertSources(onProgress: (p: MergeProgress) => void) {
+/** Asks for files to combine (PDFs, pictures and e-books), or takes the recent file at index
+ * `recent`, and opens them as sources: pictures made into pages of their own size, e-books
+ * laid out as the Create view last did. How far they are read goes to `onProgress`; stopped
+ * with `stopReading`, it opens none. */
+export function openMergeSources(recent: number | null, onProgress: (p: MergeProgress) => void) {
 	const channel = new Channel<MergeProgress>();
 	channel.onmessage = onProgress;
-	return invoke<CreateSource[]>('open_insert_sources', { onProgress: channel });
+	return invoke<CreateSource[]>('open_merge_sources', { recent, onProgress: channel });
+}
+/** Files picked in the Open dialog, PDFs, pictures and e-books, to insert their pages; with
+ * progress while they are read. `stopReading` stops it, and it resolves to none. */
+export function openInsertSources(onProgress: (p: MergeProgress) => void, replace = false) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<CreateSource[]>('open_insert_sources', { replace, onProgress: channel });
 }
 /** Stops reading files to insert or to add to the Create view, picked or dropped, and making
  * that view's files into pages again. */
@@ -673,6 +689,20 @@ export function extractPages(id: number, pages: number[], onProgress: (p: MergeP
 	channel.onmessage = onProgress;
 	return invoke<MergeOutcome>('extract_pages', { id, pages, onProgress: channel });
 }
+/** Splits document `id` into files as `by` says (section 6.7), in a folder the Folder
+ * dialog asks for, with progress; null if the dialog is cancelled. The document is not
+ * changed. `cancelMerge` stops it, and no file stays. */
+export function splitDocument(id: number, by: SplitInput, onProgress: (p: MergeProgress) => void) {
+	const channel = new Channel<MergeProgress>();
+	channel.onmessage = onProgress;
+	return invoke<SplitOutcome | null>('split_document', { id, by, onProgress: channel });
+}
+/** Page `page` of document `id` as the crop dialog shows it (section 6.7): its whole
+ * MediaBox drawn `width` pixels wide, and its crop margins now. */
+export const cropView = (id: number, page: number, width: number) =>
+	invoke<CropPreview>('crop_view', { id, page, width });
+/** The margins that crop page `page` to what it shows; null for a page that shows nothing. */
+export const whiteMargins = (id: number, page: number) => invoke<CropMargins | null>('white_margins', { id, page });
 /** Stops the merge, extraction, creation or making of pictures' pages in progress. */
 export const cancelMerge = () => invoke<void>('cancel_merge');
 // Creating PDFs (section 6.16). PDFs are opened as sources, as for combining; pictures are
@@ -825,6 +855,13 @@ export const onMergeSourcesAdded = (handler: (results: OpenResult[]) => void): P
 	listen<OpenResult[]>('merge-sources-added', (e) => handler(e.payload));
 
 /** Files dropped on this window's Create view, added (pictures and e-books made into PDFs). */
+/** Files dropped on the Combine view were opened as its sources, pictures and e-books made
+ * into PDFs. */
+export const onCombineSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
+	listen<CreateSource[]>('combine-sources-added', (e) => handler(e.payload));
+/** How far files dropped on the Combine view are read. */
+export const onCombineSourcesReading = (handler: (progress: MergeProgress) => void): Promise<UnlistenFn> =>
+	listen<MergeProgress>('combine-sources-reading', (e) => handler(e.payload));
 export const onCreateSourcesAdded = (handler: (added: CreateSource[]) => void): Promise<UnlistenFn> =>
 	listen<CreateSource[]>('create-sources-added', (e) => handler(e.payload));
 /** Those files are being read: how many so far. */

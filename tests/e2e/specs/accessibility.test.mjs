@@ -83,7 +83,7 @@ test('every Tab stop is named and shows focus, in every panel and dialog', async
 		await organizePages(browser);
 		await browser.pause(300);
 		const organizing = assertStops(await tabWalk(browser, { max: 80 }), 'organize pages');
-		for (const name of ['Done', 'Insert pages from file', 'Page labels', 'Larger pages']) {
+		for (const name of ['Done', 'Insert pages', 'Replace selected pages', 'Split document', 'Page labels', 'Larger pages']) {
 			assert.ok(organizing.includes(name), `organizing pages reaches ${name}: ${JSON.stringify(organizing)}`);
 		}
 		await assertAllNamed(browser, 'organize pages');

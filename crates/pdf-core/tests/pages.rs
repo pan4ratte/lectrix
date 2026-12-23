@@ -14,7 +14,8 @@ use common::{
 };
 use mupdf::pdf::{PdfDocument, PdfObject};
 use pdf_core::Error;
-use pdf_core::ops::Operation;
+use pdf_core::crop::Margins;
+use pdf_core::ops::{InsertSource, Operation};
 use pdf_core::outline::{Bookmark, Outline, Target, lookup_dest};
 use pdf_core::save::SaveKind;
 use pdf_core::session::{ExtractStep, RecoveryWrite, Session};
@@ -895,4 +896,320 @@ fn pages_of_a_document_without_labels_get_none() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn blank_pages_take_their_size_and_the_numbering_before_them() {
+    let dir = out_dir("pages-blank");
+    let path = book_file(&dir);
+    let (session, _) = Session::open(&path, None).unwrap();
+    const BLANK: (f32, f32, u16) = (595.0, 842.0, 0);
+
+    // Two A4 pages before page 3, in the node that turns its pages: they stand upright.
+    let change = session
+        .apply(Operation::InsertBlankPages {
+            at: 2,
+            count: 2,
+            width: 595.0,
+            height: 842.0,
+        })
+        .unwrap();
+    assert_eq!(
+        change.state.undo_name.as_deref(),
+        Some("Insert blank pages")
+    );
+    assert_eq!(change.page_count, 8);
+    assert_eq!(
+        change.page_map,
+        Some(vec![
+            Some(0),
+            Some(1),
+            None,
+            None,
+            Some(2),
+            Some(3),
+            Some(4),
+            Some(5)
+        ])
+    );
+    assert_eq!(
+        sizes(&session),
+        [
+            TURNED, TURNED, BLANK, BLANK, TURNED, CROPPED, CROPPED, CROPPED
+        ]
+    );
+    // They go on with the front matter's numbering; the body starts after them.
+    assert_eq!(
+        labels(&session),
+        ["i", "ii", "iii", "iv", "1", "2", "3", "4"]
+    );
+    let outline = change.outline.unwrap();
+    assert_eq!(
+        titles(&outline.items),
+        [
+            ("Part".to_string(), Some(1), 2),
+            ("Two by name".to_string(), Some(1), 0),
+            ("Six".to_string(), Some(7), 0)
+        ]
+    );
+
+    // And one at the end, of a custom size.
+    let change = session
+        .apply(Operation::InsertBlankPages {
+            at: 8,
+            count: 1,
+            width: 100.0,
+            height: 50.0,
+        })
+        .unwrap();
+    assert_eq!(change.state.undo_name.as_deref(), Some("Insert blank page"));
+    assert_eq!(sizes(&session)[8], (100.0, 50.0, 0));
+    assert_eq!(labels(&session)[8], "5");
+
+    let out = dir.join("blank.pdf");
+    writing(|| session.save(SaveKind::Incremental, Some(out.clone()))).unwrap();
+    qpdf_check(&out);
+    let doc = open(&out);
+    assert_eq!(doc.page_count().unwrap(), 9);
+    for page in [2, 3, 8] {
+        assert!(page_text(&doc, page).trim().is_empty(), "page {page}");
+    }
+    assert!(page_text(&doc, 4).contains("Book 3"));
+
+    // What can't be inserted.
+    let blank = |at, count, width| Operation::InsertBlankPages {
+        at,
+        count,
+        width,
+        height: 100.0,
+    };
+    for op in [blank(10, 1, 100.0), blank(0, 0, 100.0), blank(0, 1, 1.0)] {
+        assert!(session.apply(op.clone()).is_err(), "{op:?}");
+    }
+    session.close();
+}
+
+/// Two pages of 500 x 250, "New 1" and "New 2"; the first has a comment and a link to the
+/// second.
+fn new_pages() -> Vec<u8> {
+    assemble(&[
+        "<< /Type /Catalog /Pages 2 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 500 250] \
+          /Resources << /Font << /F1 9 0 R >> >> >>"
+            .into(),
+        "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Annots [7 0 R 8 0 R] >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>".into(),
+        content("New 1"),
+        content("New 2"),
+        "<< /Type /Annot /Subtype /Text /Rect [10 200 30 220] /Contents (Fresh) /T (Bo) /P 3 0 R /NM (fresh-1) /F 4 >>".into(),
+        "<< /Type /Annot /Subtype /Link /Rect [10 10 50 30] /Border [0 0 0] /Dest [4 0 R /Fit] >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+    ])
+}
+
+#[test]
+fn replaced_pages_keep_their_place_and_what_leads_to_them() {
+    let dir = out_dir("pages-replace");
+    let path = book_file(&dir);
+    let source = dir.join("new.pdf");
+    std::fs::write(&source, new_pages()).unwrap();
+    let (session, _) = Session::open(&path, None).unwrap();
+    let replace = |pages: Vec<usize>, with: Vec<usize>| Operation::ReplacePages {
+        pages,
+        source: InsertSource {
+            path: source.clone(),
+            password: None,
+            pages: with,
+            picture: false,
+        },
+    };
+
+    // Page 2 (turned by its node) and page 5 (cropped by its node).
+    let change = session.apply(replace(vec![1, 4], vec![0, 1])).unwrap();
+    assert_eq!(change.state.undo_name.as_deref(), Some("Replace pages"));
+    assert_eq!(change.page_count, 6);
+    assert_eq!(change.page_map, None);
+    const NEW: (f32, f32, u16) = (500.0, 250.0, 0);
+    assert_eq!(
+        sizes(&session),
+        [TURNED, NEW, TURNED, CROPPED, NEW, CROPPED]
+    );
+    assert_eq!(labels(&session), ["i", "ii", "1", "2", "3", "4"]);
+    session.undo().unwrap();
+    assert_eq!(
+        sizes(&session),
+        [TURNED, TURNED, TURNED, CROPPED, CROPPED, CROPPED]
+    );
+    session.redo().unwrap();
+    assert_eq!(
+        sizes(&session),
+        [TURNED, NEW, TURNED, CROPPED, NEW, CROPPED]
+    );
+
+    let out = dir.join("replaced.pdf");
+    writing(|| session.save(SaveKind::Incremental, Some(out.clone()))).unwrap();
+    qpdf_check(&out);
+    let doc = open(&out);
+    assert_eq!(order(&doc), [1, 1, 3, 4, 2, 6]);
+    assert!(page_text(&doc, 1).contains("New 1"));
+    // Page 2 keeps its note and its widgets, and gains the new page's comment, not its link.
+    let on_two = annots(&doc, 1);
+    assert_eq!(on_two.len(), 4);
+    let fresh = &on_two[3];
+    assert_eq!(
+        fresh.get_dict("NM").unwrap().unwrap().as_string().unwrap(),
+        "fresh-1"
+    );
+    assert_eq!(
+        fresh.get_dict("P").unwrap().unwrap().as_indirect().unwrap(),
+        7
+    );
+    assert!(link_pages(&doc, 1).is_empty());
+    // What led to the replaced pages still does: page 1's links, page 3's, the bookmarks.
+    assert_eq!(link_pages(&doc, 0), [Some(3), Some(1), Some(5)]);
+    assert_eq!(link_pages(&doc, 2), [Some(1)]);
+    assert_eq!(link_pages(&doc, 4), [Some(1)]);
+    assert!(lookup_dest(&doc, b"two").unwrap().is_some());
+    // The pages made to copy the new ones from are gone.
+    assert_eq!(doc.page_count().unwrap(), 6);
+
+    // As many pages as it replaces, each once.
+    for op in [
+        replace(vec![1], vec![0, 1]),
+        replace(vec![1, 1], vec![0, 1]),
+        replace(vec![6], vec![0]),
+        replace(vec![0], vec![2]),
+    ] {
+        assert!(session.apply(op.clone()).is_err(), "{op:?}");
+    }
+    session.close();
+}
+
+#[test]
+fn cropped_pages_take_their_margins_as_they_show() {
+    let dir = out_dir("pages-crop");
+    let path = book_file(&dir);
+    let (session, _) = Session::open(&path, None).unwrap();
+    let margins = Margins {
+        top: 10.0,
+        right: 20.0,
+        bottom: 30.0,
+        left: 40.0,
+    };
+
+    // Page 1 is turned by its node, page 4 cropped by its: the margins are measured in
+    // the MediaBox (300 x 400) as each shows it.
+    let change = session
+        .apply(Operation::CropPages {
+            pages: vec![0, 3],
+            margins,
+        })
+        .unwrap();
+    assert_eq!(change.state.undo_name.as_deref(), Some("Crop pages"));
+    assert_eq!(change.page_map, None);
+    const TURNED_CROPPED: (f32, f32, u16) = (340.0, 260.0, 90);
+    const MARGINS: (f32, f32, u16) = (240.0, 360.0, 0);
+    let expected = [TURNED_CROPPED, TURNED, TURNED, MARGINS, CROPPED, CROPPED];
+    assert_eq!(sizes(&session), expected);
+    let view = session.crop_view(3, 150).unwrap();
+    assert_eq!((view.width, view.height), (300.0, 400.0));
+    assert_eq!(view.margins, margins);
+    assert_eq!(view.image.width, 150);
+
+    // No margins take away the crop page 5 has from its node; too large ones change nothing.
+    session
+        .apply(Operation::CropPages {
+            pages: vec![4],
+            margins: Margins::default(),
+        })
+        .unwrap();
+    assert_eq!(sizes(&session)[4], (300.0, 400.0, 0));
+    let too_much = Margins {
+        top: 200.0,
+        bottom: 199.0,
+        ..Margins::default()
+    };
+    let err = session
+        .apply(Operation::CropPages {
+            pages: vec![2, 5],
+            margins: too_much,
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::CropLeavesNothing(2)), "{err}");
+    session.undo().unwrap();
+    assert_eq!(sizes(&session)[4], CROPPED);
+    session.redo().unwrap();
+
+    let out = dir.join("cropped.pdf");
+    writing(|| session.save(SaveKind::Incremental, Some(out.clone()))).unwrap();
+    qpdf_check(&out);
+    session.close();
+    let (saved, _) = Session::open(&out, None).unwrap();
+    assert_eq!(
+        sizes(&saved),
+        [
+            TURNED_CROPPED,
+            TURNED,
+            TURNED,
+            MARGINS,
+            (300.0, 400.0, 0),
+            CROPPED
+        ]
+    );
+    saved.close();
+}
+
+#[test]
+fn a_split_by_size_writes_the_most_pages_that_fit() {
+    let dir = out_dir("pages-split-size");
+    let path = sample_file(
+        &dir,
+        "long.pdf",
+        SampleSpec {
+            pages: 40,
+            ..SampleSpec::default()
+        },
+    );
+    let (session, _) = Session::open(&path, None).unwrap();
+    let whole = dir.join("whole.pdf");
+    session
+        .extract((0..40).collect(), &whole, |_| true)
+        .unwrap();
+    let limit = std::fs::metadata(&whole).unwrap().len() / 3;
+
+    let (mut start, mut part) = (0, 0);
+    while start < 40 {
+        part += 1;
+        let target = dir.join(format!("part {part}.pdf"));
+        let written = session
+            .extract_sized(start, limit, 5, &target, |_| true)
+            .unwrap();
+        assert!(!written.over);
+        let size = std::fs::metadata(&target).unwrap().len();
+        assert_eq!(size, written.size);
+        assert!(size <= limit, "part {part}: {size} bytes");
+        qpdf_check(&target);
+        assert_eq!(
+            open(&target).page_count().unwrap() as usize,
+            written.end - start
+        );
+        if written.end < 40 {
+            let more = dir.join("more.pdf");
+            session
+                .extract((start..=written.end).collect(), &more, |_| true)
+                .unwrap();
+            assert!(std::fs::metadata(&more).unwrap().len() > limit);
+        }
+        start = written.end;
+    }
+    assert!((3..=5).contains(&part), "{part} parts");
+
+    // Stopped: nothing is written.
+    let stopped = dir.join("stopped.pdf");
+    let err = session
+        .extract_sized(0, limit, 5, &stopped, |step| step != ExtractStep::Writing)
+        .unwrap_err();
+    assert!(matches!(err, Error::Cancelled));
+    assert!(!stopped.exists());
+    session.close();
 }

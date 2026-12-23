@@ -335,6 +335,10 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 		items: [
 			command('organizePages', tab?.organize ? 'Finish organizing pages' : 'Organize pages', hasDoc),
 			command('insertPages', 'Insert pages from file…', hasDoc && !!tab?.flags.canAssemble),
+			command('insertBlankPages', 'Insert blank pages…', hasDoc && !!tab?.flags.canAssemble),
+			command('replacePages', 'Replace pages…', hasDoc && !!tab?.flags.canAssemble),
+			command('cropPages', 'Crop pages…', hasDoc && !!tab?.flags.canAssemble),
+			command('splitDocument', 'Split document…', hasDoc && !!tab?.flags.canCopy && (tab?.pageCount ?? 0) > 1),
 			command('prepareForm', tab?.prepare ? 'Finish preparing form' : 'Prepare form', hasDoc),
 			command('fillSign', tab?.fillSign ? 'Finish Fill & Sign' : 'Fill & Sign', hasDoc),
 			separator,

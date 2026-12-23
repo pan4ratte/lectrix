@@ -27,6 +27,7 @@ import {
 } from '#lib/features/forms/formdata.ts';
 import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
+import { replacedMessage, splitMessage } from '#lib/features/organize/pages.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
 import { notifyUpToDate, update } from '#lib/features/update/update.svelte.ts';
 import type { PdfaLevel, RecoveredDocument, UpdateInfo, XfaForm } from '#lib/ipc/index.ts';
@@ -179,6 +180,32 @@ export function rehearsePicturesDropped(names: string[]) {
  * nothing here. */
 export function rehearsePagesDeleted() {
 	notifyDeleted({ pages: 3, links: 2, bookmarks: 1, fields: 0 }, () => {});
+}
+
+/** The notification once pages are replaced (section 6.7). */
+export function rehearsePagesReplaced() {
+	app.notify({ kind: 'info', message: replacedMessage([3, 4], [0, 1], 'Chapter 2 revised.pdf', ['i', 'ii', 'iii', '1', '2']) });
+}
+
+/** The notification once a document is split (section 6.7): plainly, or with names that
+ * were taken, links left out and pages larger than the size asked for. Its button only
+ * says what it would show. */
+export function rehearseSplit(withNotes: boolean) {
+	const stem = (app.active?.name ?? 'report.pdf').replace(/\.pdf$/i, '');
+	const outcome = {
+		parts: 6,
+		folder: 'Documents',
+		first: `${stem} - part 1.pdf`,
+		renamed: withNotes ? 2 : 0,
+		dropped: withNotes ? 14 : 0,
+		over: withNotes ? 1 : 0,
+		token: 0
+	};
+	app.notify({
+		kind: 'info',
+		...splitMessage(outcome),
+		action: { label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${outcome.first} in its folder.`) }
+	});
 }
 
 /** The notifications of forms (section 6.15): the XFA version taken out, filling or

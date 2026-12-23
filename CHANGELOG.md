@@ -8,11 +8,12 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## Unreleased
 
-Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
+Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and split documents, crop, replace and add blank pages in Organize pages.
 
 ### Start screen
 
 - A **Create PDF** card makes a PDF of pictures, e-books and PDFs. Drag a file from **Recent files** onto it to start with that file.
+- The cards say what each tool is for: **Create PDF** turns pictures and e-books into a PDF, **Combine files** merges files into one PDF, and **Organize pages** reorders, splits and replaces pages.
 
 ### Viewer and tabs
 
@@ -28,6 +29,15 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 
 - **Insert pages from file** takes pictures too: add a photo, a scan or a screenshot to a document, on its own or together with PDFs, or drop it between two pages in **Organize pages**. **Fit on paper** offers the size of the page before it first, so a scan added to a Letter document comes as a Letter page. **Undo** takes everything you inserted with a picture back in one step.
 - It takes e-books too (EPUB, FB2 and MOBI), laid out on pages of the size you pick, with their bookmarks and links.
+- **Combine files** takes pictures and e-books along with PDFs. A picture becomes a page its own size, and an e-book is laid out as **Create PDF** last laid one out. To choose their paper, margins and quality, use **Create PDF**.
+
+### Organizing pages
+
+- **Insert > Blank pages…** adds blank pages after the selected ones, the size of the page before them or of any paper size. They are numbered with the pages before them.
+- **Replace** puts pages of another PDF, or a picture, over the selected pages, one for each. Each page keeps its place, its label, its comments and the links and bookmarks that lead to it, and the new pages' comments come along.
+- **Split** makes separate files of a document: one every few pages, one for each top-level bookmark, one from each selected page on, or files no larger than the size you enter, for an email that only takes so many megabytes. The files go into a folder you pick, and the document stays as it is.
+- **Crop** trims the margins of pages. Drag the frame over the page or type the margins, or let **Remove white margins** find them, and crop the selected pages, all of them, or only the odd or even ones. Nothing is deleted: **No crop** brings the whole page back.
+- The **Document** menu has **Insert blank pages…**, **Replace pages…**, **Crop pages…** and **Split document…** too, and a page's right-click menu offers blank pages, **Crop** and **Replace**.
 
 ### Creating PDFs
 
@@ -36,7 +46,7 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF.
 - Pictures keep their quality: photos are stored as they are, and screenshots and scans without loss. Pick **Balanced** or **Compact** under **Picture quality** for a smaller file.
 - An e-book becomes a PDF you can read anywhere: its cover first, its table of contents as bookmarks, and its links and footnotes working. Pick the page (A5, A4, Letter, an e-reader's or your own size), the margins and the size of the text; change them later and **Lay out again**.
 - **One PDF per file** makes a separate PDF of each file you add.
-- A picture or an e-book dropped on the window or on **Combine files** offers to make a PDF of it. WebP and HEIC pictures, Kindle's AZW3 books and books protected by their shop can't be read, and Lectrix says so.
+- A picture or an e-book dropped on the window offers to make a PDF of it. WebP and HEIC pictures, Kindle's AZW3 books and books protected by their shop can't be read, and Lectrix says so.
 
 ### Settings
 

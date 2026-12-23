@@ -3,4 +3,4 @@
 /**
  * Where files dropped on a window go (`set_drop_target`).
  */
-export type DropTarget = "tabs" | "sources" | "insert" | "create";
+export type DropTarget = "tabs" | "sources" | "combine" | "insert" | "create";

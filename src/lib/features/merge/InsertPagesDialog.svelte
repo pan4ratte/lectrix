@@ -30,7 +30,8 @@
 
 	/** The insertion asked about: the last one, which the dialog goes on showing while it
 	 * closes. `app.insertRequest` is the one that can still be answered. */
-	const last = held(() => app.insertRequest);
+	// (Replace pages asks in a dialog of its own.)
+	const last = held(() => (app.insertRequest?.replace ? null : app.insertRequest));
 	const request = $derived(last.current);
 	const tab = $derived(request ? (app.tabs.find((t) => t.id === request.tabId) ?? null) : null);
 	/** The file, when one came alone: its pages can be picked. */
@@ -111,7 +112,7 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!app.insertRequest || !request || !tab || busy || (hasPictures && badSize) || (hasBooks && badBookSize)) return;
+		if (!app.insertRequest || app.insertRequest.replace || !request || !tab || busy || (hasPictures && badSize) || (hasBooks && badBookSize)) return;
 		let pages: number[] = [];
 		if (alone && which === 'range') {
 			const count = alone.pages.length;
@@ -132,7 +133,7 @@
 </script>
 
 <Dialog.Root
-	open={app.insertRequest !== null}
+	open={app.insertRequest !== null && !app.insertRequest.replace}
 	onOpenChange={(open) => {
 		if (!open && !busy) app.cancelInsert();
 	}}

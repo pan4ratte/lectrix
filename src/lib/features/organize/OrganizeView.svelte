@@ -21,7 +21,7 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-	import { insertFromFile, leaveOrganize } from './actions.ts';
+	import { cropPages, insertBlankPages, insertFromFile, leaveOrganize, replacePages } from './actions.ts';
 	import type { GridPage, OrganizeState } from './organize.svelte.ts';
 	import { caption as captionOf, describePage } from './pages.ts';
 
@@ -155,6 +155,11 @@
 			>
 				Rotate counter-clockwise<span class="menu-shortcut">Shift+R</span>
 			</ContextMenu.Item>
+			<ContextMenu.Item class="menu-item" disabled={!organize.editable || !picked.length} onSelect={() => cropPages(tab, picked)}>
+				{many ? `Crop ${picked.length.toLocaleString()} pages…` : 'Crop page…'}{#if app.shortcut('cropPages')}<span
+						class="menu-shortcut">{app.shortcut('cropPages')}</span
+					>{/if}
+			</ContextMenu.Item>
 			<ContextMenu.Item
 				class="menu-item"
 				disabled={!organize.editable || !picked.length}
@@ -186,6 +191,31 @@
 			>
 				Insert pages from file after…{#if app.shortcut('insertPages')}<span class="menu-shortcut">{app.shortcut('insertPages')}</span>{/if}
 			</ContextMenu.Item>
+			<ContextMenu.Item
+				class="menu-item"
+				disabled={!organize.editable || !picked.length}
+				onSelect={() => void insertBlankPages(tab, picked[0])}
+			>
+				Insert blank pages before…
+			</ContextMenu.Item>
+			<ContextMenu.Item
+				class="menu-item"
+				disabled={!organize.editable}
+				onSelect={() => void insertBlankPages(tab, picked.length ? picked[picked.length - 1]! + 1 : undefined)}
+			>
+				Insert blank pages after…{#if app.shortcut('insertBlankPages')}<span class="menu-shortcut"
+						>{app.shortcut('insertBlankPages')}</span
+					>{/if}
+			</ContextMenu.Item>
+			<ContextMenu.Item
+				class="menu-item"
+				disabled={!organize.editable || !picked.length}
+				onSelect={() => void replacePages(tab, picked)}
+			>
+				{many ? `Replace ${picked.length.toLocaleString()} pages…` : 'Replace page…'}{#if app.shortcut('replacePages')}<span
+						class="menu-shortcut">{app.shortcut('replacePages')}</span
+					>{/if}
+			</ContextMenu.Item>
 			<ContextMenu.Separator class="menu-separator" />
 			<ContextMenu.Item class="menu-item" disabled={!tab.canEditLabels || !picked.length} onSelect={() => void showLabels(tab)}>
 				Page labels…{#if app.shortcut('showLabels')}<span class="menu-shortcut">{app.shortcut('showLabels')}</span>{/if}
@@ -207,4 +237,10 @@
 	progress={organize.extracting?.progress ?? null}
 	stopping={organize.extracting?.stopping ?? false}
 	onstop={() => organize.stopExtract()}
+/>
+<CopyProgress
+	heading="Splitting the document"
+	progress={organize.splitting?.progress ?? null}
+	stopping={organize.splitting?.stopping ?? false}
+	onstop={() => organize.stopSplit()}
 />

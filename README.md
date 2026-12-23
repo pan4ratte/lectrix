@@ -77,7 +77,7 @@ Give the front matter roman numerals, start the body at 1, add a prefix to the a
 
 ### Organise pages
 
-**Document > Organize pages** shows the pages as a grid. Drag them into another order, rotate or delete them, extract them into a new document, or drop in pages from other files. Links, bookmarks and page labels stay with the pages they belong to, and every change can be undone.
+**Document > Organize pages** shows the pages as a grid. Drag them into another order, rotate, crop or delete them, drop in pages from other files or blank ones, replace pages with another file's, extract them into a new document, or split the document into files by page count, chapter, selected page or file size. Links, bookmarks and page labels stay with the pages they belong to, and every change can be undone.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/organize-dark.webp">
@@ -86,7 +86,7 @@ Give the front matter roman numerals, start the body at 1, add a prefix to the a
 
 ### Combine files
 
-Add several PDFs, see all their pages together in one grid, then reorder, rotate or remove pages before combining them into a new file. Bookmarks and page numbering come along.
+Add several PDFs, pictures or e-books, see all their pages together in one grid, then reorder, rotate or remove pages before combining them into a new file. Bookmarks and page numbering come along.
 
 ### Make a PDF of pictures and e-books
 

@@ -39,13 +39,10 @@ export class CreateState extends CombineState {
 	settings = $state<CreateSettings>(defaultSettings(typeof navigator === 'undefined' ? 'en-US' : navigator.language));
 	/** Pictures or e-books are being made again with new options. */
 	converting = $state(false);
-	/** Files being read as they are added: how far, once it takes a moment. */
-	readonly reading = new FilesReading(() => void stopReading().catch(() => {}));
 	/** E-books being laid out again, likewise. */
 	readonly laying = new FilesReading(() => void stopReading().catch(() => {}));
 
 	private convertAgain = false;
-	private disposed = false;
 	protected override busyMessage = 'Lectrix is making a PDF.';
 
 	constructor(private readonly createHost: CreateHost) {
@@ -92,32 +89,6 @@ export class CreateState extends CombineState {
 	async addDropped(token: number) {
 		if (this.refuseBusy()) return;
 		await this.read((onProgress) => openCreateDropped(token, onProgress));
-	}
-
-	private async read(open: (onProgress: (p: MergeProgress) => void) => Promise<CreateSource[]>) {
-		let reading = true;
-		try {
-			const added = await open((p) => {
-				if (reading) this.reading.report(p);
-			}).finally(() => (reading = false));
-			this.addCreated(added);
-		} catch (e) {
-			this.reading.end();
-			this.host.showError(toAppError(e));
-		}
-	}
-
-	/** Adds files Rust opened for the Create view (from the dialog or a drop), unless the
-	 * user stopped it. */
-	addCreated(added: CreateSource[]) {
-		if (this.reading.end() || this.disposed) {
-			for (const a of added) if (a.result.kind === 'opened') void closeDocument(a.result.document.id).catch(() => {});
-			return;
-		}
-		this.addOpened(
-			added.map((a) => a.result),
-			added
-		);
 	}
 
 	// ----- options -----
@@ -378,8 +349,4 @@ export class CreateState extends CombineState {
 		}
 	}
 
-	override async dispose() {
-		this.disposed = true;
-		await super.dispose();
-	}
 }

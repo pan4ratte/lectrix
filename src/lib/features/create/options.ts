@@ -61,6 +61,11 @@ const PAPER_SIZES: Record<Exclude<CreatePaper, 'custom'>, [number, number]> = {
 	a5: [round(148 * MM), round(210 * MM)]
 };
 
+/** A standard paper's size, portrait, in points. */
+export function paperPoints(paper: Exclude<CreatePaper, 'custom'>): [number, number] {
+	return PAPER_SIZES[paper];
+}
+
 export const BOOK_PAGES: readonly { value: BookPage; label: string }[] = [
 	{ value: 'a5', label: 'A5 (148 × 210 mm)' },
 	{ value: 'a4', label: 'A4 (210 × 297 mm)' },

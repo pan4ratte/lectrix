@@ -76,6 +76,10 @@ const INSERT_SOURCES_ADDED: &str = "insert-sources-added";
 const INSERT_SOURCES_READING: &str = "insert-sources-reading";
 /// The same for files dropped on the Create view.
 const CREATE_SOURCES_READING: &str = "create-sources-reading";
+/// Event carrying `Vec<CreateSource>` for files dropped on a window's Combine view, and the
+/// one sent while they are read.
+const COMBINE_SOURCES_ADDED: &str = "combine-sources-added";
+const COMBINE_SOURCES_READING: &str = "combine-sources-reading";
 /// Event carrying `PicturesDropped` for pictures and e-books dropped where they can't go (tabs, a grid
 /// of pages), which the user may make a PDF of.
 const PICTURES_DROPPED: &str = "pictures-dropped";
@@ -210,7 +214,10 @@ fn opened_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
 /// and e-books dropped elsewhere are kept for the user to make a PDF of (`pictures-dropped`); other files that are not PDFs are left alone.
 fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, label: String) {
     let app = app.clone();
-    if matches!(target, DropTarget::Create | DropTarget::Insert) {
+    if matches!(
+        target,
+        DropTarget::Create | DropTarget::Insert | DropTarget::Combine
+    ) {
         if paths.is_empty() {
             return;
         }
@@ -222,6 +229,9 @@ fn open_in_background(app: &AppHandle, paths: Vec<PathBuf>, target: DropTarget, 
             let (reading, event, settings) = if target == DropTarget::Insert {
                 let settings = create::insertion_settings(stored(Store::insert_picture_settings));
                 (INSERT_SOURCES_READING, INSERT_SOURCES_ADDED, settings)
+            } else if target == DropTarget::Combine {
+                let settings = create::insertion_settings(stored(Store::create_settings));
+                (COMBINE_SOURCES_READING, COMBINE_SOURCES_ADDED, settings)
             } else {
                 let settings = stored(Store::create_settings).unwrap_or_default();
                 (CREATE_SOURCES_READING, CREATE_SOURCES_ADDED, settings)
@@ -720,6 +730,9 @@ pub fn run() {
             commands::plan_merge,
             commands::execute_merge,
             commands::extract_pages,
+            commands::split_document,
+            commands::crop_view,
+            commands::white_margins,
             commands::cancel_merge,
             commands::set_bookmark_open,
             commands::enable_editing,

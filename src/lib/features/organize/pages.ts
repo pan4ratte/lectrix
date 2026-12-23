@@ -3,7 +3,7 @@
 // and its tests share them.
 
 import { pageName } from '#lib/features/viewer/pagebox.ts';
-import type { DeleteReport, MergeReport } from '#lib/ipc/index.ts';
+import type { DeleteReport, MergeReport, SplitInput, SplitOutcome } from '#lib/ipc/index.ts';
 
 /**
  * Under a page's picture: its label, with its place in the document after it where that
@@ -110,4 +110,75 @@ export function deletedMessage(report: DeleteReport) {
 		message: `Deleted ${count(report.pages, 'page', 'pages')}.`,
 		suggestion: parts.join(' ')
 	};
+}
+
+/** Runs of consecutive numbers in `indexes` (sorted, each once): [first, last] pairs. */
+function runs(indexes: readonly number[]): [number, number][] {
+	const out: [number, number][] = [];
+	for (const i of [...new Set(indexes)].sort((a, b) => a - b)) {
+		const last = out[out.length - 1];
+		if (last && i === last[1] + 1) last[1] = i;
+		else out.push([i, i]);
+	}
+	return out;
+}
+
+/** Pages by name, in order, a run of three or more as a range: "iv", "iv and v", "2–5, 7
+ * and 9". `name` names a page (its label, or its number). */
+export function pageList(indexes: readonly number[], name: (index: number) => string): string {
+	const parts = runs(indexes).flatMap(([first, last]) =>
+		last - first >= 2 ? [`${name(first)}–${name(last)}`] : first === last ? [name(first)] : [name(first), name(last)]
+	);
+	if (parts.length <= 1) return parts[0] ?? '';
+	return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** "page iv" or "pages iv–vi": the pages of a document, by their labels. */
+export function pagesNamed(indexes: readonly number[], labels: readonly string[] | null): string {
+	const list = pageList(indexes, (i) => pageName(i, labels));
+	return `${new Set(indexes).size === 1 ? 'page' : 'pages'} ${list}`;
+}
+
+/** The pages of a file that replace `count` pages when none are asked for: as many from
+ * its first, or all of them when it has no more. */
+export function replacementDefault(count: number, available: number): string {
+	if (available <= 1 || count <= 1) return '1';
+	return `1-${Math.min(count, available)}`;
+}
+
+/** What is said once pages are replaced: "Replaced page iv with page 1 of scan.pdf." */
+export function replacedMessage(pages: readonly number[], withPages: readonly number[], file: string, labels: readonly string[] | null) {
+	const source = pageList(withPages, (i) => String(i + 1));
+	return `Replaced ${pagesNamed(pages, labels)} with ${withPages.length === 1 ? 'page' : 'pages'} ${source} of ${file}.`;
+}
+
+/** What is said once a document is split: how many files, where, and what they lost. */
+export function splitMessage(outcome: SplitOutcome) {
+	const parts: string[] = [];
+	if (outcome.renamed) {
+		parts.push(`${count(outcome.renamed, 'name was', 'names were')} taken already, so ${outcome.renamed === 1 ? 'it got' : 'they got'} a number.`);
+	}
+	if (outcome.over) {
+		const single = outcome.over === 1;
+		parts.push(`${count(outcome.over, 'page', 'pages')} larger than that ${single ? 'has a file' : 'have files'} of ${single ? 'its' : 'their'} own.`);
+	}
+	if (outcome.dropped) {
+		const single = outcome.dropped === 1;
+		parts.push(`${count(outcome.dropped, 'link or bookmark', 'links and bookmarks')} that led to another part ${single ? 'was' : 'were'} left out.`);
+	}
+	return {
+		message: `Split into ${outcome.parts.toLocaleString()} files in ${outcome.folder}.`,
+		suggestion: parts.join(' ') || undefined
+	};
+}
+
+/** How many files a split makes of `pageCount` pages: `every` pages each, at the pages
+ * top-level bookmarks lead to (`bookmarkPages`), or at the selected pages. A part starts
+ * at the first page in any case. Null for a split by size, known once it is made. */
+export function splitCount(pageCount: number, by: SplitInput, bookmarkPages: readonly number[]): number | null {
+	if (by.kind === 'size') return null;
+	if (by.kind === 'pageCount') return by.pages >= 1 ? Math.ceil(pageCount / by.pages) : 0;
+	const starts = new Set((by.kind === 'bookmarks' ? bookmarkPages : by.pages).filter((p) => p >= 0 && p < pageCount));
+	starts.add(0);
+	return starts.size;
 }

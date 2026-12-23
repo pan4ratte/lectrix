@@ -14,7 +14,14 @@ import { exportFormDataOf, flattenedCopy, importFormData } from '#lib/features/f
 import { togglePrepare } from '#lib/features/forms/mode.ts';
 import { toggleFillSign } from '#lib/features/fillsign/actions.ts';
 import { toggleFieldHighlight, toggleTheme } from '#lib/features/settings/apply.ts';
-import { insertFromFile, toggleOrganize } from '#lib/features/organize/actions.ts';
+import {
+	cropPages,
+	insertBlankPages,
+	insertFromFile,
+	replacePages,
+	splitDocument,
+	toggleOrganize
+} from '#lib/features/organize/actions.ts';
 import { openProperties } from '#lib/features/properties/actions.ts';
 import { openPrint } from '#lib/features/print/actions.ts';
 import { copyArea, copyPage, openExport, openImages } from '#lib/features/export/actions.ts';
@@ -299,6 +306,10 @@ export const commands = {
 		toggleOrganize(t);
 	}),
 	insertPages: withTab((t) => insertFromFile(t)),
+	insertBlankPages: withTab((t) => insertBlankPages(t)),
+	replacePages: withTab((t) => replacePages(t)),
+	cropPages: withTab((t) => cropPages(t)),
+	splitDocument: withTab((t) => splitDocument(t)),
 	addBookmark: reading((t) => addBookmark(t)),
 	showPages: reading(() => app.togglePanel('pages')),
 	showBookmarks: reading(() => app.togglePanel('bookmarks')),

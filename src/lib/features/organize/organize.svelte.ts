@@ -6,13 +6,22 @@
 
 import { GridSelection } from '#lib/components/gridselection.svelte.ts';
 import { GridZoom } from '#lib/components/gridzoom.svelte.ts';
+import { SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { refuseRestricted } from '#lib/features/unprotect/actions.ts';
-import { cancelMerge, extractPages, toAppError, type MergeProgress } from '#lib/ipc/index.ts';
+import {
+	cancelMerge,
+	exportShowInFolder,
+	extractPages,
+	splitDocument,
+	toAppError,
+	type MergeProgress,
+	type SplitInput
+} from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 import { notifyDeleted } from './notify.ts';
-import { deleteQuestion, extractedMessage, nudgeGap } from './pages.ts';
+import { deleteQuestion, extractedMessage, nudgeGap, splitMessage } from './pages.ts';
 
 /** A page in the grid: its key, which it keeps wherever it goes, and its place now. */
 export interface GridPage {
@@ -31,6 +40,8 @@ export class OrganizeState extends GridSelection {
 	private droppedAt: number | null = null;
 	/** Pages are being extracted into a new document: how far that is, once it has started. */
 	extracting = $state<{ progress: MergeProgress | null; stopping: boolean } | null>(null);
+	/** The document is being split into files: how far that is, once it has started. */
+	splitting = $state<{ progress: MergeProgress | null; stopping: boolean } | null>(null);
 	/** A page for the grid to bring into view: it does when this changes. */
 	reveal = $state<{ key: number } | null>(null);
 	readonly tab: DocTab;
@@ -89,6 +100,14 @@ export class OrganizeState extends GridSelection {
 	 * first of them in view. */
 	showRange(first: number, count: number) {
 		const keys = this.tab.pageKeys.slice(first, first + count);
+		if (!keys.length) return;
+		this.setSelection(keys, keys[0]!);
+		this.reveal = { key: keys[0]! };
+	}
+
+	/** Selects the pages at these places (replaced ones), with the first of them in view. */
+	showPages(indexes: readonly number[]) {
+		const keys = indexes.map((i) => this.tab.pageKeys[i]).filter((k) => k !== undefined);
 		if (!keys.length) return;
 		this.setSelection(keys, keys[0]!);
 		this.reveal = { key: keys[0]! };
@@ -221,6 +240,48 @@ export class OrganizeState extends GridSelection {
 	stopExtract() {
 		if (!this.extracting || this.extracting.stopping) return;
 		this.extracting.stopping = true;
+		void cancelMerge().catch(() => {});
+	}
+
+	/** Splits the document into files as `by` says, in a folder the dialog asks for
+	 * (section 6.7). The document is not changed. */
+	split(by: SplitInput) {
+		this.run(async () => {
+			const tab = this.tab;
+			if (this.splitting || this.extracting) return;
+			if (!tab.flags.canCopy) {
+				refuseRestricted(tab, 'This document’s security settings don’t allow copying its pages into other files.');
+				return;
+			}
+			this.splitting = { progress: null, stopping: false };
+			try {
+				const outcome = await splitDocument(tab.id, by, (progress) => {
+					if (this.splitting) this.splitting.progress = progress;
+				});
+				if (!outcome) return;
+				const token = outcome.token;
+				app.notify(
+					{
+						kind: 'info',
+						...splitMessage(outcome),
+						action: { label: SHOW_IN_FOLDER, run: () => void exportShowInFolder(token).catch((e) => app.showError(toAppError(e))) }
+					},
+					15000
+				);
+			} catch (e) {
+				const error = toAppError(e);
+				if (error.code === 'cancelled') app.notify({ kind: 'info', message: error.message });
+				else app.showError(error);
+			} finally {
+				this.splitting = null;
+			}
+		});
+	}
+
+	/** Stops the split in progress; the files written so far are taken away. */
+	stopSplit() {
+		if (!this.splitting || this.splitting.stopping) return;
+		this.splitting.stopping = true;
 		void cancelMerge().catch(() => {});
 	}
 

@@ -57,6 +57,13 @@
 			</button>
 		</div>
 		<CombineFiles {combine} />
+		{#if combine.hasConverted}
+			<!-- Combine assembles; Create PDF is where pictures and e-books get their pages' options. -->
+			<p class="border-t border-line px-3 py-2 text-xs text-fg-muted" data-combine-converted>
+				Pictures come at their own size, e-books laid out as Create PDF last did. To pick their paper, margins and
+				quality, use Create PDF.
+			</p>
+		{/if}
 		<div class="flex flex-col gap-4 border-t border-line p-3">
 			<fieldset class="flex flex-col gap-1.5">
 				<legend class="mb-1 text-sm font-semibold">Bookmarks</legend>
@@ -209,4 +216,10 @@
 	progress={combine.running ? combine.progress : null}
 	stopping={combine.stopping}
 	onstop={() => combine.stop()}
+/>
+<CopyProgress
+	heading="Adding files"
+	progress={combine.reading.progress}
+	stopping={combine.reading.stopping}
+	onstop={() => combine.reading.stop()}
 />

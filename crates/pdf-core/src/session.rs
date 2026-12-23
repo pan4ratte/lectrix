@@ -43,6 +43,7 @@ use mupdf::pdf::PdfDocument;
 
 use crate::annot::read::{AnnotationInfo, read_all as read_annotations};
 use crate::annot::repair::{self, RepairChange, RepairScan};
+use crate::crop::{self, CropView, Margins};
 use crate::docinfo::{self, DocumentFlags, PageLayout, PdfA, read_flags, read_page_layout};
 use crate::error::{Error, Result};
 use crate::export::embedded::{self, ImageFile, PageImage, Written};
@@ -53,6 +54,7 @@ use crate::labels::{self, LabelRule};
 use crate::links::{self, PageLink};
 use crate::merge::{self, MergeReport};
 use crate::ops::{NumberedDests, Operation, OutlineEffect};
+use crate::organize;
 use crate::outline::{self, Outline};
 use crate::pages::DeleteReport;
 use crate::presentation::{self, PagePresentation};
@@ -251,6 +253,18 @@ pub enum ExtractStep {
     Replacing,
 }
 
+/// A part of a split by size, written ([`Session::extract_sized`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SizedPart {
+    /// The page after its last.
+    pub end: usize,
+    /// The size of its file, in bytes.
+    pub size: u64,
+    /// It is one page whose file is larger than the limit.
+    pub over: bool,
+    pub report: MergeReport,
+}
+
 /// Search results for one page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageHits {
@@ -385,6 +399,23 @@ enum Command {
     },
     PrintFacts {
         reply: Reply<PrintFacts>,
+    },
+    ExtractSized {
+        start: usize,
+        limit: u64,
+        guess: usize,
+        target: PathBuf,
+        step: Box<dyn FnMut(ExtractStep) -> bool + Send>,
+        reply: Reply<SizedPart>,
+    },
+    CropView {
+        page: usize,
+        width: u32,
+        reply: Reply<CropView>,
+    },
+    WhiteMargins {
+        page: usize,
+        reply: Reply<Option<Margins>>,
     },
     PageImages {
         pages: Vec<usize>,
@@ -929,6 +960,40 @@ impl Session {
         })
     }
 
+    /// Writes the part of a split by size that starts at page `start` to `target`: the
+    /// most pages from there whose file is at most `limit` bytes, or the page alone if
+    /// even its file is larger ([`organize::fit_part`], trying `guess` pages first). Each
+    /// part tried is made as [`Session::extract`] makes a file, and written in memory to
+    /// know its size; the one that fits is the file written. Refused as `extract` refuses.
+    pub fn extract_sized(
+        &self,
+        start: usize,
+        limit: u64,
+        guess: usize,
+        target: &Path,
+        step: impl FnMut(ExtractStep) -> bool + Send + 'static,
+    ) -> Result<SizedPart> {
+        self.call(|reply| Command::ExtractSized {
+            start,
+            limit,
+            guess,
+            target: target.to_path_buf(),
+            step: Box::new(step),
+            reply,
+        })
+    }
+
+    /// Page `page` drawn whole, MediaBox and all, `width` pixels wide, with its crop
+    /// margins now ([`crop::crop_view`]).
+    pub fn crop_view(&self, page: usize, width: u32) -> Result<CropView> {
+        self.call(|reply| Command::CropView { page, width, reply })
+    }
+
+    /// The margins that crop page `page` to what it shows ([`crop::white_margins`]).
+    pub fn white_margins(&self, page: usize) -> Result<Option<Margins>> {
+        self.call(|reply| Command::WhiteMargins { page, reply })
+    }
+
     /// The images drawn on `pages` (0-based, in order), as the document is now (section
     /// 6.14, [`embedded::page_images`]). Asked for a few pages at a time, so that a long
     /// document keeps rendering meanwhile.
@@ -1198,6 +1263,30 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
                 reply,
             } => {
                 let _ = reply.send(actor.extract(&pages, &target, &mut *step));
+            }
+            Command::ExtractSized {
+                start,
+                limit,
+                guess,
+                target,
+                mut step,
+                reply,
+            } => {
+                let _ = reply.send(actor.extract_sized(start, limit, guess, &target, &mut *step));
+            }
+            Command::CropView { page, width, reply } => {
+                let result = match page < actor.pages.len() {
+                    true => crop::crop_view(&actor.doc, page, width),
+                    false => Err(Error::PageOutOfRange(page)),
+                };
+                let _ = reply.send(result);
+            }
+            Command::WhiteMargins { page, reply } => {
+                let result = match page < actor.pages.len() {
+                    true => crop::white_margins(&actor.doc, page),
+                    false => Err(Error::PageOutOfRange(page)),
+                };
+                let _ = reply.send(result);
             }
             Command::PageImages { pages, reply } => {
                 let count = actor.pages.len();
@@ -1905,12 +1994,9 @@ impl Actor {
         })
     }
 
-    fn extract(
-        &self,
-        pages: &[usize],
-        target: &Path,
-        step: &mut dyn FnMut(ExtractStep) -> bool,
-    ) -> Result<MergeReport> {
+    /// Refuses to extract pages of a document whose permissions do not allow copying its
+    /// content, or into the document's own file.
+    fn check_extract(&self, target: &Path) -> Result<()> {
         if !self.flags.can_copy {
             let name = self.path.file_name().map(|n| n.to_string_lossy());
             return Err(Error::CopyNotPermitted(
@@ -1926,6 +2012,48 @@ impl Actor {
                 "pages are extracted into a new file, not into the document's own".into(),
             ));
         }
+        Ok(())
+    }
+
+    fn extract_sized(
+        &self,
+        start: usize,
+        limit: u64,
+        guess: usize,
+        target: &Path,
+        step: &mut dyn FnMut(ExtractStep) -> bool,
+    ) -> Result<SizedPart> {
+        self.check_extract(target)?;
+        let fitted = organize::fit_part(start, self.pages.len(), limit, guess, |range| {
+            let pages: Vec<usize> = range.collect();
+            let (doc, report) = merge::extract(&self.doc, &pages, &mut |done, total| {
+                step(ExtractStep::Copying { done, total })
+            })?;
+            // Written as `extract` writes its file (a plain full save).
+            let mut bytes = Vec::new();
+            doc.write_to(&mut bytes)?;
+            Ok((bytes.len() as u64, (bytes, report)))
+        })?;
+        if !step(ExtractStep::Writing) || !step(ExtractStep::Replacing) {
+            return Err(Error::Cancelled);
+        }
+        let (bytes, report) = fitted.value;
+        crate::save::write_bytes_atomic(target, &bytes)?;
+        Ok(SizedPart {
+            end: fitted.end,
+            size: fitted.size,
+            over: fitted.over,
+            report,
+        })
+    }
+
+    fn extract(
+        &self,
+        pages: &[usize],
+        target: &Path,
+        step: &mut dyn FnMut(ExtractStep) -> bool,
+    ) -> Result<MergeReport> {
+        self.check_extract(target)?;
         let (doc, report) = merge::extract(&self.doc, pages, &mut |done, total| {
             step(ExtractStep::Copying { done, total })
         })?;

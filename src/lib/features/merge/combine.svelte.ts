@@ -9,11 +9,13 @@ import {
 	executeMerge,
 	openMergeSources,
 	planMerge,
+	stopReading,
 	toAppError,
 	type AppError,
 	type BookLayout,
 	type BookmarkMode,
 	type CreateKind,
+	type CreateSource,
 	type LabelMode,
 	type MergeProgress,
 	type MergeRequest,
@@ -23,6 +25,8 @@ import {
 import { GridSelection } from '#lib/components/gridselection.svelte.ts';
 import { GridZoom } from '#lib/components/gridzoom.svelte.ts';
 import type { DialogRequest, Toast } from '#lib/stores/app.svelte.ts';
+
+import { FilesReading } from './reading.svelte.ts';
 
 import {
 	History,
@@ -83,6 +87,10 @@ export interface Snapshot {
 
 export class CombineState extends GridSelection {
 	sources = $state<CombineSource[]>([]);
+	/** Files being read as they are added: how far, once it takes a moment. */
+	readonly reading = new FilesReading(() => void stopReading().catch(() => {}));
+	/** The view has closed: files that arrive now are closed again. */
+	protected disposed = false;
 	pages = $state<CombinePage[]>([]);
 	bookmarks = $state<BookmarkMode>('nest');
 	labels = $state<LabelMode>('keep');
@@ -139,14 +147,43 @@ export class CombineState extends GridSelection {
 
 	// ----- adding files -----
 
-	/** Adds files the Open dialog asks for, or the recent file at index `recent`. */
+	/** Adds files the Open dialog asks for (PDFs, pictures and e-books, these made into
+	 * PDFs as Rust adds them), or the recent file at index `recent`. */
 	async addFiles(recent: number | null = null) {
 		if (this.refuseBusy()) return;
+		await this.read((onProgress) => openMergeSources(recent, onProgress));
+	}
+
+	protected async read(open: (onProgress: (p: MergeProgress) => void) => Promise<CreateSource[]>) {
+		let reading = true;
 		try {
-			this.addOpened(await openMergeSources(recent));
+			const added = await open((p) => {
+				if (reading) this.reading.report(p);
+			}).finally(() => (reading = false));
+			this.addCreated(added);
 		} catch (e) {
+			this.reading.end();
 			this.host.showError(toAppError(e));
 		}
+	}
+
+	/** Adds files Rust opened for the view (from the dialog or a drop), unless the user
+	 * stopped it. */
+	addCreated(added: CreateSource[]) {
+		if (this.reading.end() || this.disposed) {
+			for (const a of added) if (a.result.kind === 'opened') void closeDocument(a.result.document.id).catch(() => {});
+			return;
+		}
+		this.addOpened(
+			added.map((a) => a.result),
+			added
+		);
+	}
+
+	/** Whether pictures or e-books are among the files (made into pages as Create PDF's
+	 * options were not asked for). */
+	get hasConverted(): boolean {
+		return this.sources.some((s) => s.kind !== 'pdf');
 	}
 
 	/** True, after saying so, while files can't be added. */
@@ -407,6 +444,7 @@ export class CombineState extends GridSelection {
 
 	/** Closes every source (when the Combine view closes). */
 	async dispose() {
+		this.disposed = true;
 		this.zoom.stopZoom();
 		const ids = this.sources.map((s) => s.id);
 		this.sources = [];

@@ -1251,6 +1251,93 @@ pub struct MergeOutcome {
     pub name: String,
 }
 
+/// How `split_document` splits a document (section 6.7).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum SplitInput {
+    /// A part every `pages` pages.
+    PageCount { pages: u32 },
+    /// A part for each top-level bookmark.
+    Bookmarks,
+    /// A part from each of these pages (0-based) on.
+    AtPages { pages: Vec<u32> },
+    /// Parts of at most `megabytes` (of 1,048,576 bytes) each.
+    Size { megabytes: f64 },
+}
+
+/// What splitting a document made.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SplitOutcome {
+    /// How many files.
+    pub parts: u32,
+    /// The name of the folder they are in.
+    pub folder: String,
+    /// The name of the first.
+    pub first: String,
+    /// How many took a number because their name was taken.
+    pub renamed: u32,
+    /// Links and bookmarks left out, because they lead to pages in another part.
+    pub dropped: u32,
+    /// Of a split by size, the files of a single page larger than the size asked for.
+    pub over: u32,
+    /// For `export_show_in_folder`.
+    pub token: u32,
+}
+
+/// Distances in points from the edges of a page's MediaBox to its CropBox, as the page
+/// shows them (`pdf_core::crop::Margins`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CropMargins {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+impl From<pdf_core::crop::Margins> for CropMargins {
+    fn from(m: pdf_core::crop::Margins) -> Self {
+        CropMargins {
+            top: m.top,
+            right: m.right,
+            bottom: m.bottom,
+            left: m.left,
+        }
+    }
+}
+
+impl From<CropMargins> for pdf_core::crop::Margins {
+    fn from(m: CropMargins) -> Self {
+        pdf_core::crop::Margins {
+            top: m.top,
+            right: m.right,
+            bottom: m.bottom,
+            left: m.left,
+        }
+    }
+}
+
+/// A page as the crop dialog shows it (`crop_view`): its whole MediaBox drawn, and its
+/// margins now.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CropPreview {
+    /// A PNG, as a `data:` URL.
+    pub image: String,
+    /// The MediaBox's size as the page shows it, in points.
+    pub width: f32,
+    pub height: f32,
+    pub margins: CropMargins,
+}
+
 /// A source that is also open in a tab with unsaved changes: combining reads the file as
 /// saved, without them.
 #[derive(Debug, Clone, Serialize, TS)]
@@ -1522,9 +1609,12 @@ pub struct PicturesDropped {
 pub enum DropTarget {
     /// Opened in tabs.
     Tabs,
-    /// Opened as sources (the Combine view, the Compare view): reported as
-    /// `merge-sources-added`.
+    /// Opened as sources (the Compare view): reported as `merge-sources-added`.
     Sources,
+    /// Opened as sources of the Combine view, pictures and e-books made into PDFs as files
+    /// inserted into a document are (their own size, e-books laid out as the Create view
+    /// last did): reported as `combine-sources-added`.
+    Combine,
     /// Opened as sources to insert their pages into the document being organized, pictures
     /// made into PDFs: reported as `insert-sources-added`.
     Insert,
@@ -1809,6 +1899,12 @@ pub enum OperationInput {
         pages: Vec<u32>,
         degrees: i32,
     },
+    /// Crop pages to `margins` inside their MediaBox, as each shows it; all zero takes the
+    /// crop away.
+    CropPages {
+        pages: Vec<u32>,
+        margins: CropMargins,
+    },
     /// Move pages (they keep their order) into the gap `to` of the current order: 0 is
     /// before the first page, the page count after the last. Page labels stay with the
     /// positions.
@@ -1867,6 +1963,22 @@ pub enum OperationInput {
         at: u32,
         bookmarks: BookmarkMode,
         labels: InsertLabelMode,
+    },
+    /// Insert `count` blank pages of `width` × `height` points before page `at` (the page
+    /// count appends), numbered with the pages before them.
+    InsertBlankPages {
+        at: u32,
+        count: u32,
+        width: f32,
+        height: f32,
+    },
+    /// Put pages `with` (0-based, one for each) of the file opened with
+    /// `open_insert_sources` as `source` over `pages`, which keep their places, labels,
+    /// annotations and what leads to them.
+    ReplacePages {
+        pages: Vec<u32>,
+        source: u32,
+        with: Vec<u32>,
     },
     /// Create annotations (several: text selected across pages) as one undo step; their
     /// author is the name from Settings.
@@ -1980,6 +2092,23 @@ impl OperationInput {
                     },
                 }
             }
+            OperationInput::ReplacePages {
+                pages,
+                source,
+                with,
+            } => {
+                let (path, password) = documents.source(source)?;
+                Op::ReplacePages {
+                    pages: pages.into_iter().map(|p| p as usize).collect(),
+                    source: pdf_core::ops::InsertSource {
+                        path,
+                        password,
+                        pages: with.into_iter().map(|p| p as usize).collect(),
+                        picture: (documents.converted_from(source)?)
+                            .is_some_and(|from| from.kind() == CreateKind::Picture),
+                    },
+                }
+            }
             OperationInput::AddAnnotation { annotations } => {
                 let mut all = annotations
                     .into_iter()
@@ -2009,12 +2138,27 @@ impl OperationInput {
                 pages: pages.into_iter().map(|p| p as usize).collect(),
                 degrees,
             },
+            OperationInput::CropPages { pages, margins } => Op::CropPages {
+                pages: pages.into_iter().map(|p| p as usize).collect(),
+                margins: margins.into(),
+            },
             OperationInput::MovePages { pages, to } => Op::MovePages {
                 pages: pages.into_iter().map(|p| p as usize).collect(),
                 to: to as usize,
             },
             OperationInput::DeletePages { pages } => Op::DeletePages {
                 pages: pages.into_iter().map(|p| p as usize).collect(),
+            },
+            OperationInput::InsertBlankPages {
+                at,
+                count,
+                width,
+                height,
+            } => Op::InsertBlankPages {
+                at: at as usize,
+                count: count as usize,
+                width,
+                height,
             },
             OperationInput::AddBookmark {
                 parent,
@@ -2105,6 +2249,7 @@ impl OperationInput {
             },
             // Resolved by `into_operation`.
             OperationInput::InsertPages { .. }
+            | OperationInput::ReplacePages { .. }
             | OperationInput::AddAnnotation { .. }
             | OperationInput::AddReply { .. } => {
                 return Err(AppError::bad_state());
@@ -3003,6 +3148,10 @@ impl From<pdf_core::Error> for AppError {
                 Some("Its security settings forbid it. Unlock it first (File > Unlock…), then try again."),
             )
             .with_code(ErrorCode::NotPermitted),
+            E::CropLeavesNothing(page) => AppError::new(
+                format!("Those margins leave too little of page {}.", page + 1),
+                Some("Make them smaller, or crop that page on its own."),
+            ),
             E::DamagedOutline => AppError::new(
                 "This document’s bookmarks are damaged, so Lectrix can show them but not change them.",
                 Some(

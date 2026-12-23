@@ -1,14 +1,21 @@
 <script lang="ts">
 	// The bar above the page grid while a document's pages are organized (section 6.7): in
-	// the view bar's place and of its look. The buttons act on the selected pages; then pages
-	// from a file and into a new document, and the page labels, each with its name beside
-	// its icon; the size of the pictures; how many pages are selected; and at the end Done,
-	// which goes back to reading.
+	// the view bar's place and of its look. The buttons act on the selected pages (rotate,
+	// crop, delete); then
+	// Insert (pages from a file, blank pages), Replace, Split, Extract, Export and the page
+	// labels, each with its name beside its icon; the size of the pictures; how many pages
+	// are selected; and at the end Done, which goes back to reading.
+	import { DropdownMenu } from 'bits-ui';
 	import {
+		Crop,
+		File,
 		FileImage,
+		FileInput,
 		FileOutput,
 		FilePlus,
 		LockOpen,
+		Replace,
+		Scissors,
 		RotateCcw,
 		RotateCw,
 		Tag,
@@ -24,7 +31,7 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-	import { insertFromFile, leaveOrganize } from './actions.ts';
+	import { cropPages, insertBlankPages, insertFromFile, leaveOrganize, replacePages, splitDocument } from './actions.ts';
 	import type { OrganizeState } from './organize.svelte.ts';
 
 	let { tab, organize }: { tab: DocTab; organize: OrganizeState } = $props();
@@ -67,6 +74,17 @@
 	<button
 		type="button"
 		class="icon-button"
+		aria-label="Crop selected pages"
+		data-tip={app.hint('Crop', 'cropPages')}
+		disabled={!usable}
+		onclick={() => cropPages(tab)}
+		data-organize-crop
+	>
+		<Crop size={16} aria-hidden="true" />
+	</button>
+	<button
+		type="button"
+		class="icon-button"
 		aria-label="Delete selected pages"
 		data-tip="Delete (Del)"
 		disabled={!usable}
@@ -75,15 +93,52 @@
 		<Trash size={16} aria-hidden="true" />
 	</button>
 	{@render rule()}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger
+			class="bar-button"
+			aria-label="Insert pages"
+			data-tip="Insert pages after the selected pages"
+			disabled={!organize.editable}
+			data-organize-insert
+		>
+			<FilePlus size={16} aria-hidden="true" />Insert
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Portal>
+			<DropdownMenu.Content class="menu-content" sideOffset={4}>
+				<DropdownMenu.Item class="menu-item gap-2" onSelect={() => void insertFromFile(tab)} data-insert-file>
+					<FileInput size={16} aria-hidden="true" />Pages from file…{#if app.shortcut('insertPages')}<span
+							class="menu-shortcut">{app.shortcut('insertPages')}</span
+						>{/if}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item class="menu-item gap-2" onSelect={() => void insertBlankPages(tab)} data-insert-blank>
+					<File size={16} aria-hidden="true" />Blank pages…{#if app.shortcut('insertBlankPages')}<span
+							class="menu-shortcut">{app.shortcut('insertBlankPages')}</span
+						>{/if}
+				</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Portal>
+	</DropdownMenu.Root>
 	<button
 		type="button"
 		class="bar-button"
-		aria-label="Insert pages from file"
-		data-tip={app.hint('Insert pages from a file, after the selected pages', 'insertPages')}
+		aria-label="Replace selected pages"
+		data-tip={app.hint('Replace the selected pages with pages of another file', 'replacePages')}
 		disabled={!organize.editable}
-		onclick={() => void insertFromFile(tab)}
+		onclick={() => void replacePages(tab)}
+		data-organize-replace
 	>
-		<FilePlus size={16} aria-hidden="true" />Insert
+		<Replace size={16} aria-hidden="true" />Replace
+	</button>
+	<button
+		type="button"
+		class="bar-button"
+		aria-label="Split document"
+		data-tip={app.hint('Split the document into several files', 'splitDocument')}
+		disabled={tab.pageCount < 2 || organize.splitting !== null}
+		onclick={() => void splitDocument(tab)}
+		data-organize-split
+	>
+		<Scissors size={16} aria-hidden="true" />Split
 	</button>
 	<button
 		type="button"

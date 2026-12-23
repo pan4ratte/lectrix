@@ -154,6 +154,17 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
     Tauri reports, in device pixels, so it wants trying at more than one display scale);
     a touchpad pinch over the grid; files with pages moved, deleted and extracted opened
     in Acrobat Reader, Edge and Firefox; pages turned on screen in a real scan.
+  - **Blank pages, Replace, Split and Crop** (2026-12-23). Replace takes one file; a
+    picture fills a page the size of the first page replaced, with no margins or quality
+    asked. As in Acrobat, a replaced page keeps its old links where they were, over content
+    that may have moved, and the new page's links and form fields are left out. Names taken
+    in the folder get a number instead of being asked about; a split by size writes each
+    part it tries in memory, a few tries a part (a 500 MB file is not measured); parts of
+    an encrypted document are not encrypted, as extracted pages aren't. Crop sets the
+    CropBox only: the TrimBox, BleedBox and ArtBox stay (Acrobat can set them too), a page
+    can't be made larger, and Remove white margins looks at one page and counts a scan's
+    grey noise as ink. Not yet checked by a person: the four dialogs, replaced and cropped
+    pages in Acrobat Reader, Edge and Firefox, and a split of a large file.
   - **A deleted page stays in the file after an ordinary save.** Saves are incremental
     (AGENTS.md section 5.4), so the original bytes, the deleted page among them, remain
     and can be recovered. Only Save As (optimized) writes a file without it (tested).
@@ -216,7 +227,9 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 - **Combining** does not carry over the structure tree (the result is not tagged),
   article threads, document-level JavaScript, open actions, viewer preferences or XMP
   metadata. Signatures from signed sources are invalid in the result. Lectrix warns
-  before combining or inserting from them.
+  before combining or inserting from them. Pictures among the files come at their own
+  size and e-books as the Create view last laid them out (2026-12-23): the options of
+  their pages are Create PDF's, and the pane says so. Not yet tried by a person.
 - **Replies in Acrobat and Foxit** have not been checked by a person yet (ADR 0012): they
   are meant to show in the parent's thread there, which no engine the harness runs can
   confirm. The manual checklist covers it.

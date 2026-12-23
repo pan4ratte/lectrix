@@ -63,6 +63,67 @@ export async function insertFromFile(tab: DocTab, at?: number) {
 	await app.insertFromFile(tab, at ?? organize.insertGap(), started ? () => leaveOrganize(tab) : undefined);
 }
 
+/** Shows the grid of pages for a command that works there, if it isn't shown: `true` if it
+ * was started for it (and is to be left again if the command is given up). */
+async function inGrid(tab: DocTab): Promise<boolean> {
+	if (tab.organize) return false;
+	await organizePages(tab);
+	return true;
+}
+
+/**
+ * Insert blank pages (section 6.7): asks how many and of what size; they go before page
+ * `at`, or else after the selected pages, or the page the document is at.
+ */
+export async function insertBlankPages(tab: DocTab, at?: number) {
+	if (app.inserting || app.blankRequest || !app.canInsert(tab)) return;
+	await inGrid(tab);
+	const organize = tab.organize;
+	if (!organize) return;
+	app.blankRequest = { tabId: tab.id, at: Math.min(at ?? organize.insertGap(), tab.pageCount) };
+}
+
+/**
+ * Replace pages (section 6.7): asks for a file, then which of its pages go over the
+ * selected pages (`pages`, 0-based, if given), one for each. Without a selection, the
+ * page the document is at is replaced.
+ */
+export async function replacePages(tab: DocTab, pages?: number[]) {
+	if (app.inserting || !app.canInsert(tab)) return;
+	const started = await inGrid(tab);
+	const organize = tab.organize;
+	if (!organize) return;
+	const picked = pages ?? organize.indexes(organize.selected);
+	const replaced = picked.length ? picked : [organize.anchorPage];
+	await app.insertFromFile(tab, replaced[0]!, started ? () => leaveOrganize(tab) : undefined, replaced);
+}
+
+/**
+ * Crop pages (section 6.7): asks for the margins, and which pages they go on, at first
+ * the selected pages in the grid (`pages`, 0-based, if given), or the page the document
+ * is at.
+ */
+export function cropPages(tab: DocTab, pages?: number[]) {
+	if (app.cropRequest || !app.canChangePages(tab)) return;
+	const organize = tab.organize;
+	const picked = pages ?? (organize ? organize.indexes(organize.selected) : []);
+	const fallback = organize ? organize.anchorPage : tab.currentPage;
+	app.cropRequest = { tabId: tab.id, pages: picked.length ? picked : [fallback] };
+}
+
+/** Split the document into files (section 6.7): asks how, then for a folder. */
+export async function splitDocument(tab: DocTab) {
+	if (app.splitRequest || tab.organize?.splitting) return;
+	if (tab.pageCount < 2) {
+		app.notify({ kind: 'info', message: 'A document of one page can’t be split.' });
+		return;
+	}
+	await inGrid(tab);
+	const organize = tab.organize;
+	if (!organize) return;
+	app.splitRequest = { tabId: tab.id, selected: organize.indexes(organize.selected) };
+}
+
 /** Files dropped on the grid of pages were opened: their pages are inserted where they
  * were dropped, after the options are asked. */
 export function insertDropped(tab: DocTab, added: CreateSource[]) {

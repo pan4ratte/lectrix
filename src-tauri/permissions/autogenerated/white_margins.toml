@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-white-margins"
+description = "Enables the white_margins command without any pre-configured scope."
+commands.allow = ["white_margins"]
+
+[[permission]]
+identifier = "deny-white-margins"
+description = "Denies the white_margins command without any pre-configured scope."
+commands.deny = ["white_margins"]

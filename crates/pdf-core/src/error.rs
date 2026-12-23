@@ -12,6 +12,9 @@ pub enum Error {
     NotPdf,
     #[error("page {0} does not exist")]
     PageOutOfRange(usize),
+    /// Crop margins that leave less than a page may have of page (0-based) `.0`.
+    #[error("the crop margins leave too little of page {}", .0 + 1)]
+    CropLeavesNothing(usize),
     #[error("nothing to undo")]
     NothingToUndo,
     #[error("nothing to redo")]

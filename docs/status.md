@@ -33,8 +33,8 @@ In full, with measurements: [known-gaps.md](status/known-gaps.md).
 - **Links** answer by `/Rect` only and need a pointer; only http and https open; bookmarks have no tooltip saying where they lead.
 - **Undo history restarts** after each save and after a crash restore (MuPDF can't load a journal).
 - **Recovery copies of large damaged files** are full copies (1.2 to 1.5 s).
-- **Organizing pages:** edits are slower after a save that wrote many scattered objects (MuPDF's lookup); bookmark-heavy files; a deleted page stays after an ordinary save; limits of pages turned on screen, extracts, documents without a file and the Page labels dialog; parts not yet checked by a person.
-- **Combining** drops the structure tree, threads, document JavaScript, open actions, viewer preferences and XMP; signatures become invalid.
+- **Organizing pages:** edits are slower after a save that wrote many scattered objects (MuPDF's lookup); bookmark-heavy files; a deleted page stays after an ordinary save; limits of pages turned on screen, extracts, documents without a file and the Page labels dialog; Replace takes one file and keeps the old links; Crop sets only the CropBox; parts not yet checked by a person.
+- **Combining** drops the structure tree, threads, document JavaScript, open actions, viewer preferences and XMP; signatures become invalid; pictures among the files only at their own size.
 - **Replies in Acrobat and Foxit** not yet checked by a person.
 - **Repair and PDFgear:** a report that PDFgear lost annotations after repair, not re-tried since the fix.
 - **Marks Lectrix 1.0 made on right-to-left text** are a character short at each end.

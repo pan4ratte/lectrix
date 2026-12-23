@@ -49,6 +49,10 @@
 	import ImagesDialog from '#lib/features/export/ImagesDialog.svelte';
 	import CopyProgress from '#lib/features/merge/CopyProgress.svelte';
 	import InsertPagesDialog from '#lib/features/merge/InsertPagesDialog.svelte';
+	import BlankPagesDialog from '#lib/features/organize/BlankPagesDialog.svelte';
+	import CropPagesDialog from '#lib/features/organize/CropPagesDialog.svelte';
+	import ReplacePagesDialog from '#lib/features/organize/ReplacePagesDialog.svelte';
+	import SplitDialog from '#lib/features/organize/SplitDialog.svelte';
 	import SettingsDialog from '#lib/features/settings/SettingsDialog.svelte';
 	import { update } from '#lib/features/update/update.svelte.ts';
 	import UpdateDialog from '#lib/features/update/UpdateDialog.svelte';
@@ -83,6 +87,8 @@
 		onFormPrint,
 		onFormRefused,
 		onMergeSourcesAdded,
+		onCombineSourcesAdded,
+		onCombineSourcesReading,
 		onCreateSourcesAdded,
 		onCreateSourcesReading,
 		onInsertSourcesAdded,
@@ -405,6 +411,12 @@
 				else if (app.dropGrid === 'organize' && app.active) insertDropped(app.active, added);
 				else app.discardSources(added.map((a) => a.result));
 			}),
+			// Files dropped on the Combine view, added (section 6.4).
+			onCombineSourcesReading((progress) => app.combine?.reading.report(progress)),
+			onCombineSourcesAdded((added) => {
+				if (app.combine) app.combine.addCreated(added);
+				else app.discardSources(added.map((a) => a.result));
+			}),
 			// Files dropped on the Create view, added (section 6.16).
 			onCreateSourcesReading((progress) => app.create?.reading.report(progress)),
 			onCreateSourcesAdded((added) => {
@@ -676,6 +688,10 @@
 </div>
 
 <InsertPagesDialog />
+<BlankPagesDialog />
+<CropPagesDialog />
+<ReplacePagesDialog />
+<SplitDialog />
 <CopyProgress
 	heading="Inserting pages"
 	progress={app.insertReading.progress}

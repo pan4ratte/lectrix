@@ -22,17 +22,17 @@ use crate::combine::{self, Progress};
 use crate::ipc::{
     AppError, CompareOutcome, CompareProgress, CompareSaved, CompareSettings, CompareSide,
     CompressOutcome, CompressProgress, CompressSaved, CompressSettings, CompressStep, CopiedPage,
-    CreateOutcome, CreatePaper, CreateRequest, CreateSettings, CreateSource, DocumentChange,
-    DocumentInfo, DocumentSaved, DropTarget, ExportDone, ExportPreferences, ExportPreview,
-    ExportProgress, ExportSettings, ExportTarget, ImageFormat, ImagesDone, ImagesFound,
-    ImagesPreferences, ImagesSettings, LabelMode, LinkPlace, LookedUp, MenuEntry, MergeOutcome,
-    MergePlan, MergeProgress, MergeRequest, MergeStage, MoveTarget, OpenResult, OperationInput,
-    PageHits, PagePresentation, PageText, PaneLayout, PrintDone, PrintLayout, PrintProgress,
-    PrintSettings, PrintStart, PrinterDetails, ProtectSaved, ProtectStep, ProtectionChangeInput,
-    ProtectionInfo, ProtectionInput, RecentFile, RecoveredDocument, Reopened, SaveResult,
-    SearchChunk, SearchWord, Settings, SettingsInput, StartupInfo, TabHandoff, UnprotectSaved,
-    UnprotectStep, UnsavedSource, ViewState, WebLookup, WebPage, WindowChrome, WindowDocument,
-    WindowEntry,
+    CreateKind, CreateOutcome, CreatePaper, CreateRequest, CreateSettings, CreateSource,
+    CropMargins, CropPreview, DocumentChange, DocumentInfo, DocumentSaved, DropTarget, ExportDone,
+    ExportPreferences, ExportPreview, ExportProgress, ExportSettings, ExportTarget, ImageFormat,
+    ImagesDone, ImagesFound, ImagesPreferences, ImagesSettings, LabelMode, LinkPlace, LookedUp,
+    MenuEntry, MergeOutcome, MergePlan, MergeProgress, MergeRequest, MergeStage, MoveTarget,
+    OpenResult, OperationInput, PageHits, PagePresentation, PageText, PaneLayout, PrintDone,
+    PrintLayout, PrintProgress, PrintSettings, PrintStart, PrinterDetails, ProtectSaved,
+    ProtectStep, ProtectionChangeInput, ProtectionInfo, ProtectionInput, RecentFile,
+    RecoveredDocument, Reopened, SaveResult, SearchChunk, SearchWord, Settings, SettingsInput,
+    SplitInput, SplitOutcome, StartupInfo, TabHandoff, UnprotectSaved, UnprotectStep,
+    UnsavedSource, ViewState, WebLookup, WebPage, WindowChrome, WindowDocument, WindowEntry,
 };
 use crate::platform::Platform;
 use crate::store::StoredSettings;
@@ -2388,19 +2388,37 @@ pub fn open_merge_sources(
     window: WebviewWindow,
     state: State<'_, AppState>,
     recent: Option<u32>,
-) -> Result<Vec<OpenResult>, AppError> {
+    on_progress: Channel<MergeProgress>,
+) -> Result<Vec<CreateSource>, AppError> {
     let paths = match recent {
         Some(index) => vec![recent_path(&state, index)?],
-        None => pick_pdfs(&app, Some("Add files to combine"), true)?,
+        None => pick_files_to_convert(&app, "Add files to combine", true)?,
     };
-    Ok(paths
-        .iter()
-        .map(|p| windows::adopt(&app, window.label(), state.open_source(p)))
-        .collect())
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Pictures at their own size and e-books as the Create view lays them out: Create PDF
+    // has the options of their pages (section 6.4).
+    let settings = crate::create::insertion_settings(Some(create_settings_now(&state)));
+    let progress = |reading| {
+        let _ = on_progress.send(files_read(MergeStage::Reading, reading));
+    };
+    let added = state.readings.run(window.label(), |cancel| {
+        crate::create::add(
+            &state.documents,
+            &paths,
+            &settings,
+            cancel,
+            &progress,
+            state.platform,
+            &state.store,
+        )
+    });
+    Ok(adopt_sources(&app, &window, added))
 }
 
-/// Shows the Open dialog for the files to insert pages from, PDFs, pictures and e-books, and
-/// opens them as sources. Pictures are made into pages of their own size, and e-books laid
+/// Shows the Open dialog for the files to insert pages from, PDFs, pictures and e-books (with
+/// `replace`, for the one file to replace pages with), and opens them as sources. Pictures are made into pages of their own size, and e-books laid
 /// out as last time, until the dialog's options are known (`prepare_insert_pictures`). How
 /// far they are read goes to
 /// `on_progress`; stopped with `stop_reading`, it opens none.
@@ -2409,9 +2427,13 @@ pub fn open_insert_sources(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
+    replace: Option<bool>,
     on_progress: Channel<MergeProgress>,
 ) -> Result<Vec<CreateSource>, AppError> {
-    let paths = pick_files_to_convert(&app, "Insert pages from")?;
+    let paths = match replace {
+        Some(true) => pick_files_to_convert(&app, "Replace pages with", false)?,
+        _ => pick_files_to_convert(&app, "Insert pages from", true)?,
+    };
     if paths.is_empty() {
         return Ok(Vec::new());
     }
@@ -2565,11 +2587,27 @@ pub fn execute_merge(
         .iter()
         .map(|&id| state.documents.source(id))
         .collect::<Result<Vec<_>, _>>()?;
+    // Pictures and e-books are made into PDFs as they are added: the files the user picked
+    // are where those came from.
+    let converted = request
+        .sources
+        .iter()
+        .map(|&id| state.documents.converted_from(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let pictures: Vec<bool> = converted
+        .iter()
+        .map(|c| c.as_ref().is_some_and(|c| c.kind() == CreateKind::Picture))
+        .collect();
+    let first_folder = match (converted.first(), sources.first()) {
+        (Some(Some(c)), _) => c.file.parent().map(Path::to_path_buf),
+        (_, Some((p, _))) => p.parent().map(Path::to_path_buf),
+        _ => None,
+    };
     let Some(target) = pick_save_target(
         &app,
         Some("Save combined file"),
         Some("Combined.pdf".into()),
-        sources.first().and_then(|(p, _)| p.parent()),
+        first_folder.as_deref(),
     )?
     else {
         return Ok(None);
@@ -2597,7 +2635,7 @@ pub fn execute_merge(
     let cancel = start_page_job(&state)?;
     let job = combine::Job {
         sources,
-        pictures: Vec::new(),
+        pictures,
         picks: request
             .pages
             .iter()
@@ -2766,6 +2804,253 @@ pub fn extract_pages(
     })
 }
 
+/// Splits document `id` into parts as `by` says (section 6.7), each written as pages are
+/// extracted (`extract_pages`), into a folder the user picks, which starts as the
+/// document's. A part is named after the document ("report - part 2.pdf") or the
+/// bookmark it starts at; a name taken already gets a number. The document is not
+/// changed. Null if the folder dialog is cancelled; stopped with `cancel_merge`, it fails
+/// with the `cancelled` code and leaves no part behind.
+#[tauri::command(async)]
+pub fn split_document(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: u32,
+    by: SplitInput,
+    on_progress: Channel<MergeProgress>,
+) -> Result<Option<SplitOutcome>, AppError> {
+    let session = state.documents.session(id)?;
+    let info = session.info()?;
+    if !info.flags.can_copy {
+        return Err(AppError::new(
+            "This document’s security settings don’t allow copying its pages into other files.",
+            Some("Unlock it first (File > Unlock…), then split it."),
+        ));
+    }
+    use pdf_core::organize::{SplitBy, part_name, split_parts};
+    let count = info.pages.len();
+    let (by, megabytes) = match by {
+        SplitInput::PageCount { pages } => (Some(SplitBy::PageCount(pages as usize)), None),
+        SplitInput::Bookmarks => (Some(SplitBy::TopBookmarks), None),
+        SplitInput::AtPages { pages } => (
+            Some(SplitBy::AtPages(
+                pages.into_iter().map(|p| p as usize).collect(),
+            )),
+            None,
+        ),
+        SplitInput::Size { megabytes } => (None, Some(megabytes)),
+    };
+    let one_part = || {
+        AppError::new(
+            "That would leave the document in one part.",
+            Some("Pick where a new part starts, or fewer pages for each part."),
+        )
+    };
+    // The parts, unless they are found as the files are written (by size).
+    let parts = match &by {
+        Some(by) => Some(split_parts(count, by, &info.outline.items).map_err(|_| one_part())?),
+        None => None,
+    };
+    let limit = match megabytes {
+        Some(megabytes) if !SPLIT_MEGABYTES.contains(&megabytes) => {
+            return Err(AppError::new(
+                "Files can be from 0.1 to 10,000 MB.",
+                Some("Enter a size in that range."),
+            ));
+        }
+        Some(megabytes) => Some((megabytes * 1024.0 * 1024.0) as u64),
+        None => None,
+    };
+    let (name, folder) = state.documents.save_suggestion(id)?;
+    let stem = name
+        .as_deref()
+        .and_then(|n| Path::new(n).file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Document".into());
+    let Some(folder) = pick_folder(&app, "Split into folder", folder.as_deref())? else {
+        return Ok(None);
+    };
+
+    let cancel = start_page_job(&state)?;
+    let started = Instant::now();
+    let progress = Arc::new(report_progress(on_progress));
+    let mut written: Vec<PathBuf> = Vec::new();
+    let mut renamed = 0;
+    let mut dropped = 0;
+    let mut over = 0;
+    let mut result = Ok(());
+    let mut offset = 0;
+    let mut i = 0;
+    while offset < count {
+        let title = parts.as_ref().and_then(|p| p[i].title.as_deref());
+        let (path, taken) = free_pdf_path(&folder, &part_name(&stem, i, title));
+        renamed += usize::from(taken);
+        let progress = progress.clone();
+        // Pages copied, counted over the whole document; the files are written as they go.
+        let copied = move |done: usize| {
+            progress(Progress::Copying {
+                done: (offset + done).min(count),
+                total: count,
+            })
+        };
+        let report = match (&parts, limit) {
+            (Some(parts), _) => combine::extract(
+                &session,
+                parts[i].pages.clone(),
+                &path,
+                cancel.clone(),
+                move |p| {
+                    if let Progress::Copying { done, .. } = p {
+                        copied(done);
+                    }
+                },
+            )
+            .map(|report| (report, offset + parts[i].pages.len())),
+            (None, Some(limit)) => {
+                // As many pages as the last part had, to begin with.
+                let guess = offset.checked_div(i).unwrap_or(1);
+                let cancel = cancel.clone();
+                session
+                    .extract_sized(offset, limit, guess, &path, move |s| {
+                        if let pdf_core::session::ExtractStep::Copying { done, .. } = s {
+                            copied(done);
+                        }
+                        !cancel.load(Ordering::Relaxed)
+                    })
+                    .map(|part| {
+                        over += usize::from(part.over);
+                        (part.report, part.end)
+                    })
+            }
+            (None, None) => Err(pdf_core::Error::InvalidArgument("no way to split".into())),
+        };
+        match report {
+            Ok((report, end)) => {
+                dropped += report.dropped_links + report.dropped_bookmarks;
+                written.push(path);
+                offset = end;
+            }
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+        }
+        i += 1;
+    }
+    if let Ok(mut current) = state.merge_cancel.lock() {
+        *current = None;
+    }
+    // A whole document that fits in one file of that size is not split.
+    let whole = result.is_ok() && written.len() < 2;
+    if result.is_err() || whole {
+        for path in &written {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    if whole {
+        return Err(AppError::new(
+            "The whole document fits in one file of that size.",
+            Some("Enter a smaller size to split it."),
+        ));
+    }
+    if let Err(e) = result {
+        return Err(match e {
+            pdf_core::Error::Cancelled => {
+                AppError::new("Splitting was stopped. No files were made.", None)
+                    .with_code(crate::ipc::ErrorCode::Cancelled)
+            }
+            e => e.into(),
+        });
+    }
+    crate::applog::info(format!(
+        "split {count} pages into {} files in {:.0} ms",
+        written.len(),
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    let first = written.first().cloned().ok_or_else(AppError::bad_state)?;
+    let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+    Ok(Some(SplitOutcome {
+        parts: n(written.len()),
+        folder: file_name(&folder),
+        first: file_name(&first),
+        renamed: n(renamed),
+        dropped: n(dropped),
+        over: n(over),
+        token: state.export.remember(first),
+    }))
+}
+
+/// Page `page` of document `id` as the crop dialog shows it (section 6.7): its whole
+/// MediaBox drawn `width` pixels wide, and its margins now.
+#[tauri::command(async)]
+pub fn crop_view(
+    state: State<'_, AppState>,
+    id: u32,
+    page: u32,
+    width: u32,
+) -> Result<CropPreview, AppError> {
+    let view = state
+        .documents
+        .session(id)?
+        .crop_view(page as usize, width)?;
+    let png = pdf_core::render::encode_rgba_png(&view.image)?;
+    Ok(CropPreview {
+        image: format!(
+            "data:image/png;base64,{}",
+            crate::fillsign::base64_encode(&png)
+        ),
+        width: view.width,
+        height: view.height,
+        margins: view.margins.into(),
+    })
+}
+
+/// The margins that crop page `page` to what it shows, leaving out the white around it;
+/// None for a page that shows nothing.
+#[tauri::command(async)]
+pub fn white_margins(
+    state: State<'_, AppState>,
+    id: u32,
+    page: u32,
+) -> Result<Option<CropMargins>, AppError> {
+    let margins = state.documents.session(id)?.white_margins(page as usize)?;
+    Ok(margins.map(Into::into))
+}
+
+/// The sizes a split by size takes, in megabytes.
+const SPLIT_MEGABYTES: std::ops::RangeInclusive<f64> = 0.1..=10_000.0;
+
+/// `folder/name.pdf`, or "name (2).pdf" and on if that is taken; whether it was.
+fn free_pdf_path(folder: &Path, name: &str) -> (PathBuf, bool) {
+    let path = folder.join(format!("{name}.pdf"));
+    if !path.exists() {
+        return (path, false);
+    }
+    let mut n = 2;
+    loop {
+        let path = folder.join(format!("{name} ({n}).pdf"));
+        if !path.exists() {
+            return (path, true);
+        }
+        n += 1;
+    }
+}
+
+/// Shows the dialog for a folder, starting in `start`. None if the user cancels.
+fn pick_folder(
+    app: &AppHandle,
+    title: &str,
+    start: Option<&Path>,
+) -> Result<Option<PathBuf>, AppError> {
+    if let Some(answer) = scripted_answer() {
+        return Ok(answer.and_then(|paths| paths.into_iter().next()));
+    }
+    let mut dialog = app.dialog().file().set_title(title);
+    if let Some(start) = start {
+        dialog = dialog.set_directory(start);
+    }
+    dialog.blocking_pick_folder().map(picked_path).transpose()
+}
+
 // ----- creating PDFs (section 6.16) -----
 
 /// The Create view's options used last; null the first time (the view then picks the
@@ -2793,24 +3078,30 @@ fn create_settings_now(state: &AppState) -> CreateSettings {
 }
 
 /// Shows the Open dialog for PDFs, pictures and e-books.
-fn pick_files_to_convert(app: &AppHandle, title: &str) -> Result<Vec<PathBuf>, AppError> {
+fn pick_files_to_convert(
+    app: &AppHandle,
+    title: &str,
+    multiple: bool,
+) -> Result<Vec<PathBuf>, AppError> {
     use crate::create::{EBOOK_EXTENSIONS, PICTURE_EXTENSIONS};
     if let Some(answer) = scripted_answer() {
         return Ok(answer.unwrap_or_default());
     }
     let all = [&["pdf"], PICTURE_EXTENSIONS, EBOOK_EXTENSIONS].concat();
-    app.dialog()
+    let dialog = app
+        .dialog()
         .file()
         .set_title(title)
         .add_filter("PDFs, pictures and e-books", &all)
         .add_filter("Pictures", PICTURE_EXTENSIONS)
         .add_filter("E-books", EBOOK_EXTENSIONS)
-        .add_filter("PDF documents", &["pdf"])
-        .blocking_pick_files()
-        .unwrap_or_default()
-        .into_iter()
-        .map(picked_path)
-        .collect()
+        .add_filter("PDF documents", &["pdf"]);
+    let picked = if multiple {
+        dialog.blocking_pick_files().unwrap_or_default()
+    } else {
+        dialog.blocking_pick_file().into_iter().collect()
+    };
+    picked.into_iter().map(picked_path).collect()
 }
 
 /// Adds files to the Create view, each opened as a source (a picture or an e-book made into
@@ -2827,7 +3118,7 @@ pub fn open_create_sources(
 ) -> Result<Vec<CreateSource>, AppError> {
     let paths = match recent {
         Some(index) => vec![recent_path(&state, index)?],
-        None => pick_files_to_convert(&app, "Add files")?,
+        None => pick_files_to_convert(&app, "Add files", true)?,
     };
     Ok(add_create_sources(
         &app,

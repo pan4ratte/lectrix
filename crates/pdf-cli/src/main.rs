@@ -644,6 +644,62 @@ enum PagesAction {
         #[arg(long)]
         pages: String,
     },
+    /// Crop pages: their CropBox becomes their MediaBox less the margins, in points, as
+    /// each page shows it (`--margins top,right,bottom,left`); all zero takes the crop away.
+    Crop {
+        input: PathBuf,
+        out: PathBuf,
+        pages: String,
+        #[arg(long)]
+        margins: String,
+    },
+    /// Insert blank pages, numbered with the pages before them.
+    Blank {
+        input: PathBuf,
+        out: PathBuf,
+        /// Insert them before this page (1-based); the page count + 1 appends.
+        #[arg(long)]
+        before: usize,
+        #[arg(long, default_value_t = 1)]
+        count: usize,
+        /// Their size, in points.
+        #[arg(long, default_value_t = 595.0)]
+        width: f32,
+        #[arg(long, default_value_t = 842.0)]
+        height: f32,
+    },
+    /// Replace pages with pages of another file, one for each: they keep their places,
+    /// labels, annotations and what leads to them (as Acrobat's Replace Pages).
+    Replace {
+        input: PathBuf,
+        out: PathBuf,
+        /// Pages to replace (1-based), e.g. `2-3`.
+        #[arg(long)]
+        pages: String,
+        /// The file to take the new pages from.
+        #[arg(long)]
+        with: PathBuf,
+        /// Its pages (1-based), as many as are replaced; from its first page if not given.
+        #[arg(long)]
+        with_pages: Option<String>,
+    },
+    /// Split into files in `folder`, named as the app names them ("report - part 2.pdf"):
+    /// every `--every` pages, at the top-level bookmarks, or at the pages `--at` gives.
+    /// The input is not changed.
+    Split {
+        input: PathBuf,
+        folder: PathBuf,
+        #[arg(long)]
+        every: Option<usize>,
+        #[arg(long)]
+        bookmarks: bool,
+        /// Pages that start a part (1-based), e.g. `4,9`.
+        #[arg(long)]
+        at: Option<String>,
+        /// Parts of at most this many megabytes (of 1,048,576 bytes).
+        #[arg(long)]
+        max_mb: Option<f64>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2141,6 +2197,160 @@ fn run(command: Command) -> Result<()> {
             println!("wrote {} ({} pages)", out.display(), report.pages);
             print_report(&report);
         }
+        Command::Pages {
+            action:
+                PagesAction::Crop {
+                    input,
+                    out,
+                    pages,
+                    margins,
+                },
+        } => {
+            let count = usize::try_from(open(&input)?.page_count()?).unwrap_or(0);
+            let pages = parse_page_list(&pages, count)?;
+            let sides: Vec<f32> = margins
+                .split(',')
+                .map(|v| v.trim().parse::<f32>())
+                .collect::<std::result::Result<_, _>>()
+                .map_err(|_| Error::InvalidArgument(format!("--margins {margins}")))?;
+            let [top, right, bottom, left] = sides[..] else {
+                return Err(Error::InvalidArgument(
+                    "--margins takes four numbers: top,right,bottom,left".into(),
+                ));
+            };
+            let margins = pdf_core::crop::Margins {
+                top,
+                right,
+                bottom,
+                left,
+            };
+            edit_in_session(&input, &out, vec![Operation::CropPages { pages, margins }])?;
+        }
+        Command::Pages {
+            action:
+                PagesAction::Blank {
+                    input,
+                    out,
+                    before,
+                    count,
+                    width,
+                    height,
+                },
+        } => {
+            let pages = usize::try_from(open(&input)?.page_count()?).unwrap_or(0);
+            if before == 0 || before > pages + 1 {
+                return Err(Error::InvalidArgument(format!(
+                    "--before {before}: the document has {pages} pages"
+                )));
+            }
+            let op = Operation::InsertBlankPages {
+                at: before - 1,
+                count,
+                width,
+                height,
+            };
+            edit_in_session(&input, &out, vec![op])?;
+        }
+        Command::Pages {
+            action:
+                PagesAction::Replace {
+                    input,
+                    out,
+                    pages,
+                    with,
+                    with_pages,
+                },
+        } => {
+            let count = usize::try_from(open(&input)?.page_count()?).unwrap_or(0);
+            let pages = parse_page_list(&pages, count)?;
+            let available = usize::try_from(open(&with)?.page_count()?).unwrap_or(0);
+            let with_pages = match with_pages {
+                Some(list) => parse_page_list(&list, available)?,
+                None => (0..pages.len()).collect(),
+            };
+            let op = Operation::ReplacePages {
+                pages,
+                source: pdf_core::ops::InsertSource {
+                    path: with,
+                    password: None,
+                    pages: with_pages,
+                    picture: false,
+                },
+            };
+            edit_in_session(&input, &out, vec![op])?;
+        }
+        Command::Pages {
+            action:
+                PagesAction::Split {
+                    input,
+                    folder,
+                    every,
+                    bookmarks,
+                    at,
+                    max_mb,
+                },
+        } => {
+            use pdf_core::organize::{SplitBy, part_name, split_parts};
+            let (session, info) = Session::open(&input, None)?;
+            let count = info.pages.len();
+            let stem = input
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            std::fs::create_dir_all(&folder)?;
+            if let (None, false, None, Some(mb)) = (every, bookmarks, &at, max_mb) {
+                let limit = (mb * 1024.0 * 1024.0) as u64;
+                let (mut start, mut part) = (0, 0);
+                let result = (|| {
+                    while start < count {
+                        let path = folder.join(format!("{}.pdf", part_name(&stem, part, None)));
+                        let guess = start.checked_div(part).unwrap_or(1);
+                        let sized = session.extract_sized(start, limit, guess, &path, |_| true)?;
+                        println!(
+                            "wrote {} ({} pages, {} bytes{})",
+                            path.display(),
+                            sized.end - start,
+                            sized.size,
+                            if sized.over {
+                                ", larger than the limit"
+                            } else {
+                                ""
+                            }
+                        );
+                        start = sized.end;
+                        part += 1;
+                    }
+                    Ok::<(), Error>(())
+                })();
+                session.close();
+                result?;
+                return Ok(());
+            }
+            let by = match (every, bookmarks, at, max_mb) {
+                (Some(n), false, None, None) => SplitBy::PageCount(n),
+                (None, true, None, None) => SplitBy::TopBookmarks,
+                (None, false, Some(list), None) => SplitBy::AtPages(parse_page_list(&list, count)?),
+                _ => {
+                    session.close();
+                    return Err(Error::InvalidArgument(
+                        "give one of --every, --bookmarks, --at or --max-mb".into(),
+                    ));
+                }
+            };
+            let result = split_parts(count, &by, &info.outline.items).and_then(|parts| {
+                for (i, part) in parts.iter().enumerate() {
+                    let path = folder.join(format!(
+                        "{}.pdf",
+                        part_name(&stem, i, part.title.as_deref())
+                    ));
+                    session.extract(part.pages.clone(), &path, |_| true)?;
+                    println!("wrote {} ({} pages)", path.display(), part.pages.len());
+                }
+                Ok(())
+            });
+            session.close();
+            result?;
+        }
         Command::Pages { action } => {
             let (input, out, pages, before) = match action {
                 PagesAction::Move {
@@ -2151,7 +2361,11 @@ fn run(command: Command) -> Result<()> {
                 } => (input, out, pages, Some(before)),
                 PagesAction::Delete { input, out, pages } => (input, out, pages, None),
                 // Handled above.
-                PagesAction::Extract { .. } => return Ok(()),
+                PagesAction::Extract { .. }
+                | PagesAction::Blank { .. }
+                | PagesAction::Crop { .. }
+                | PagesAction::Replace { .. }
+                | PagesAction::Split { .. } => return Ok(()),
             };
             let count = usize::try_from(open(&input)?.page_count()?).unwrap_or(0);
             let pages = parse_page_list(&pages, count)?;

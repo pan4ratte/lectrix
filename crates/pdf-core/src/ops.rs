@@ -9,11 +9,13 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 
 use crate::annot::repair::RepairChange;
 use crate::annot::{self, AnnotationEdit, Kind, NewAnnotation};
+use crate::crop::{self, Margins};
 use crate::error::{Error, Result};
 use crate::forms::{self, FieldValue};
 use crate::geometry::normalize_rotation;
 use crate::labels::{self, LabelRule};
 use crate::merge::{self, InsertOptions, MergeReport, MergeSource};
+use crate::organize;
 use crate::outline::{ViewDest, edit};
 use crate::pages::{self, DeleteReport};
 use crate::properties::{self, Description};
@@ -124,6 +126,12 @@ pub enum Operation {
         pages: Vec<usize>,
         degrees: i32,
     },
+    /// Crops pages: their CropBox becomes their MediaBox less `margins`, as each page
+    /// shows it (`crop::crop_pages`); margins of zero take the crop away.
+    CropPages {
+        pages: Vec<usize>,
+        margins: Margins,
+    },
     /// Moves pages (they keep their order in the document) into the gap `to` of the
     /// current order: 0 is before the first page, the page count after the last. Page
     /// labels stay with the positions. Pages that end up where they were change nothing.
@@ -180,6 +188,20 @@ pub enum Operation {
         sources: Vec<InsertSource>,
         at: usize,
         options: InsertOptions,
+    },
+    /// Inserts `count` blank pages of `width` × `height` points before page `at` (the page
+    /// count appends), numbered with the pages before them.
+    InsertBlankPages {
+        at: usize,
+        count: usize,
+        width: f32,
+        height: f32,
+    },
+    /// Puts pages of another file (`source.pages`, one for each) over `pages`, which keep
+    /// their places, labels, annotations and what leads to them (`organize::replace_pages`).
+    ReplacePages {
+        pages: Vec<usize>,
+        source: InsertSource,
     },
     /// Creates an annotation to the write profile (section 5.1).
     AddAnnotation {
@@ -262,6 +284,8 @@ impl Operation {
         match self {
             Operation::RotatePages { pages, .. } if pages.len() == 1 => "Rotate page".into(),
             Operation::RotatePages { .. } => "Rotate pages".into(),
+            Operation::CropPages { pages, .. } if pages.len() == 1 => "Crop page".into(),
+            Operation::CropPages { .. } => "Crop pages".into(),
             Operation::MovePages { pages, .. } if pages.len() == 1 => "Move page".into(),
             Operation::MovePages { .. } => "Move pages".into(),
             Operation::DeletePages { pages } if pages.len() == 1 => "Delete page".into(),
@@ -278,6 +302,10 @@ impl Operation {
                 "Insert page".into()
             }
             Operation::InsertPages { .. } => "Insert pages".into(),
+            Operation::InsertBlankPages { count: 1, .. } => "Insert blank page".into(),
+            Operation::InsertBlankPages { .. } => "Insert blank pages".into(),
+            Operation::ReplacePages { pages, .. } if pages.len() == 1 => "Replace page".into(),
+            Operation::ReplacePages { .. } => "Replace pages".into(),
             Operation::AddAnnotation { annotation } => {
                 format!("Add {}", annotation.body.kind().label())
             }
@@ -391,7 +419,9 @@ impl Operation {
             || self.needs_fill()
             || matches!(
                 self,
-                Operation::InsertPages { .. } | Operation::DeletePages { .. }
+                Operation::InsertPages { .. }
+                    | Operation::ReplacePages { .. }
+                    | Operation::DeletePages { .. }
             )
     }
 
@@ -401,6 +431,7 @@ impl Operation {
     pub(crate) fn needs_assemble(&self) -> bool {
         match self {
             Operation::RotatePages { .. }
+            | Operation::CropPages { .. }
             | Operation::MovePages { .. }
             | Operation::DeletePages { .. }
             | Operation::AddBookmark { .. }
@@ -411,6 +442,8 @@ impl Operation {
             | Operation::SetBookmarkColor { .. }
             | Operation::SetPageLabels { .. }
             | Operation::InsertPages { .. }
+            | Operation::InsertBlankPages { .. }
+            | Operation::ReplacePages { .. }
             | Operation::SetDescription { .. } => true,
             Operation::AddAnnotation { .. }
             | Operation::AddAnnotations { .. }
@@ -432,11 +465,15 @@ impl Operation {
     /// What the operation can do to the bookmarks as the panel shows them.
     pub(crate) fn outline_effect(&self) -> OutlineEffect {
         match self {
-            Operation::RotatePages { .. } => OutlineEffect::PageGeometry,
+            Operation::RotatePages { .. } | Operation::CropPages { .. } => {
+                OutlineEffect::PageGeometry
+            }
             Operation::MovePages { .. } => OutlineEffect::PageOrder,
             // Deleted pages take bookmarks with them, and inserted ones bring theirs.
             Operation::DeletePages { .. }
             | Operation::InsertPages { .. }
+            | Operation::InsertBlankPages { .. }
+            | Operation::ReplacePages { .. }
             | Operation::AddBookmark { .. }
             | Operation::RenameBookmark { .. }
             | Operation::MoveBookmark { .. }
@@ -479,6 +516,7 @@ impl Operation {
                 }
                 Ok(())
             }
+            Operation::CropPages { pages, margins } => crop::check_crop(pages, margins, page_count),
             Operation::MovePages { pages, to } => {
                 check_pages(pages, page_count)?;
                 if *to > page_count {
@@ -521,6 +559,20 @@ impl Operation {
                     return Err(Error::PageOutOfRange(*at));
                 }
                 Ok(())
+            }
+            Operation::InsertBlankPages {
+                at,
+                count,
+                width,
+                height,
+            } => {
+                if *at > page_count {
+                    return Err(Error::PageOutOfRange(*at));
+                }
+                organize::check_blank(*count, *width, *height)
+            }
+            Operation::ReplacePages { pages, source } => {
+                organize::check_replace(pages, source.pages.len(), page_count)
             }
             Operation::AddAnnotation { annotation } => {
                 if annotation.page >= page_count {
@@ -648,6 +700,30 @@ impl Operation {
                 ..Applied::default()
             });
         }
+        if let Operation::InsertBlankPages {
+            at,
+            count,
+            width,
+            height,
+        } = self
+        {
+            organize::insert_blank_pages(doc, *at, *count, *width, *height)?;
+            return Ok(Applied {
+                // Blank pages bring none, and the merge engine leaves the others as they
+                // are (the same as for pages from a file).
+                numbered_dests: NumberedDests::Unknown,
+                ..Applied::default()
+            });
+        }
+        if let Operation::ReplacePages { pages, source } = self {
+            let mut from = MergeSource::open(&source.path, source.password.as_deref())?;
+            from.picture = source.picture;
+            organize::replace_pages(doc, pages, &from, &source.pages)?;
+            return Ok(Applied {
+                numbered_dests: NumberedDests::Unknown,
+                ..Applied::default()
+            });
+        }
         if let Operation::DeletePages { pages } = self {
             return Ok(Applied {
                 deleted: Some(pages::delete_pages(doc, pages)?),
@@ -744,6 +820,9 @@ impl Operation {
                 }
                 Ok(None)
             }
+            Operation::CropPages { pages, margins } => {
+                crop::crop_pages(doc, pages, margins).map(|()| None)
+            }
             Operation::AddBookmark {
                 parent,
                 index,
@@ -811,6 +890,8 @@ impl Operation {
             }
             // Handled by `apply`.
             Operation::InsertPages { .. }
+            | Operation::InsertBlankPages { .. }
+            | Operation::ReplacePages { .. }
             | Operation::MovePages { .. }
             | Operation::DeletePages { .. }
             | Operation::RepairAnnotations

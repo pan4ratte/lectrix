@@ -18,6 +18,7 @@ import {
 	moveDocument,
 	onCloseDeclined,
 	openInsertSources,
+	insertPictureSettings,
 	prepareInsertPictures,
 	stopReading,
 	openRecent,
@@ -87,6 +88,8 @@ import { FilesReading } from '#lib/features/merge/reading.svelte.ts';
 import { droppedText } from '#lib/features/create/books.ts';
 import { CreateState } from '#lib/features/create/create.svelte.ts';
 import { reportDetail, signedWarning } from '#lib/features/merge/pages.ts';
+import { defaultSettings } from '#lib/features/create/options.ts';
+import { replacedMessage } from '#lib/features/organize/pages.ts';
 import { clampThumbWidth, DEFAULT_THUMB_WIDTH } from '#lib/features/viewer/thumbs.ts';
 import { pdfaName } from '#lib/format.ts';
 import { discardQuestion, recoveryQuestion } from '#lib/features/recovery/recovery.ts';
@@ -208,6 +211,30 @@ export interface InsertRequest {
 	at: number;
 	/** Run when the insertion is given up: what was started for it is ended. */
 	back?: () => void;
+	/** The pages the file's pages are to replace (0-based, in order), for Replace pages
+	 * (section 6.7); not set for an insertion. */
+	replace?: number[];
+}
+
+/** The Blank pages dialog, open for a document whose pages are being organized. */
+export interface BlankRequest {
+	tabId: number;
+	/** The pages go before this page (0-based; the page count appends). */
+	at: number;
+}
+
+/** The Crop dialog, open for a document: over the grid of its pages, or while it is read. */
+export interface CropRequest {
+	tabId: number;
+	/** The pages selected (0-based, in order), or the page the document is at. */
+	pages: number[];
+}
+
+/** The Split dialog, open for a document whose pages are being organized. */
+export interface SplitRequest {
+	tabId: number;
+	/** The pages selected in the grid (0-based, in order), where a part may start. */
+	selected: number[];
 }
 
 /** The Page labels dialog, open for a document whose pages are being organized (section
@@ -357,6 +384,9 @@ class AppStore {
 			this.whatsNewOpen ||
 			this.annotationPropertiesOpen ||
 			this.labelsRequest !== null ||
+			this.blankRequest !== null ||
+			this.splitRequest !== null ||
+			this.cropRequest !== null ||
 			this.insertRequest !== null ||
 			this.insertReading.progress !== null ||
 			this.protectRequest !== null ||
@@ -374,6 +404,12 @@ class AppStore {
 	private adopting: Promise<void> = Promise.resolve();
 	/** The Page labels dialog is open, over the grid of a document's pages (section 6.3). */
 	labelsRequest = $state<LabelsRequest | null>(null);
+	/** The Blank pages dialog is open, over the grid of a document's pages (section 6.7). */
+	blankRequest = $state<BlankRequest | null>(null);
+	/** The Split dialog is open, over the grid of a document's pages (section 6.7). */
+	splitRequest = $state<SplitRequest | null>(null);
+	/** The Crop dialog is open (section 6.7). */
+	cropRequest = $state<CropRequest | null>(null);
 	/** The Protect dialog is open (section 6.9). */
 	protectRequest = $state<ProtectRequest | null>(null);
 	/** The Compress dialog is open (section 6.11). */
@@ -411,6 +447,7 @@ class AppStore {
 		tabId: number;
 		at: number;
 		back?: () => void;
+		replace?: number[];
 		slots: (InsertFile | null)[];
 		waiting: Map<number, number>;
 	} | null = null;
@@ -1184,7 +1221,8 @@ class AppStore {
 	/** Tells Rust where dropped files go: opened as sources for the view on screen, or as tabs. */
 	syncDropTarget() {
 		const grid = this.dropGrid;
-		const target = grid === 'create' ? 'create' : grid === 'organize' ? 'insert' : grid === null ? 'tabs' : 'sources';
+		const target =
+			grid === 'create' ? 'create' : grid === 'combine' ? 'combine' : grid === 'organize' ? 'insert' : grid === null ? 'tabs' : 'sources';
 		void setDropTarget(target).catch(() => {});
 	}
 
@@ -1249,6 +1287,16 @@ class AppStore {
 
 	// ----- inserting pages from files (section 6.4) -----
 
+	/** Whether the pages of `tab` can be changed (cropped); says why not. */
+	canChangePages(tab: DocTab): boolean {
+		if (this.refuseReadOnly(tab)) return false;
+		if (tab.flags.canAssemble) return true;
+		void import('#lib/features/unprotect/actions.ts').then((m) =>
+			m.refuseRestricted(tab, 'This document’s security settings don’t allow changing its pages.')
+		);
+		return false;
+	}
+
 	/** Whether pages can be inserted into `tab`; says why not. */
 	canInsert(tab: DocTab): boolean {
 		if (this.refuseReadOnly(tab)) return false;
@@ -1265,18 +1313,19 @@ class AppStore {
 	}
 
 	/** Asks for files and then for the options; their pages go before page `at`, in the
-	 * order of the files. `back` runs if the insertion is given up on the way. */
-	async insertFromFile(tab: DocTab, at: number, back?: () => void) {
+	 * order of the files. `back` runs if the insertion is given up on the way. With
+	 * `replace`, asks for one file whose pages are to replace those pages (section 6.7). */
+	async insertFromFile(tab: DocTab, at: number, back?: () => void, replace?: number[]) {
 		if (this.inserting || !this.canInsert(tab)) {
 			back?.();
 			return;
 		}
-		this.pendingInsert = { tabId: tab.id, at: Math.min(at, tab.pageCount), back, slots: [], waiting: new Map() };
+		this.pendingInsert = { tabId: tab.id, at: Math.min(at, tab.pageCount), back, replace, slots: [], waiting: new Map() };
 		try {
 			let reading = true;
 			const opened = await openInsertSources((p) => {
 				if (reading) this.insertReading.report(p);
-			}).finally(() => (reading = false));
+			}, replace !== undefined).finally(() => (reading = false));
 			if (!this.insertReading.end()) {
 				this.insertSourcesOpened(opened);
 				return;
@@ -1377,7 +1426,7 @@ class AppStore {
 		this.pendingInsert = null;
 		const sources = pending.slots.filter((source) => source !== null);
 		if (sources.length > 0 && this.tabs.some((t) => t.id === pending.tabId)) {
-			this.insertRequest = { tabId: pending.tabId, sources, at: pending.at, back: pending.back };
+			this.insertRequest = { tabId: pending.tabId, sources, at: pending.at, back: pending.back, replace: pending.replace };
 			return;
 		}
 		// (Or the document was closed meanwhile.)
@@ -1474,6 +1523,50 @@ class AppStore {
 			},
 			detail ? 15000 : 6000
 		);
+		return true;
+	}
+
+	/**
+	 * Replace pages (section 6.7): puts pages `with` (0-based, one for each) of the file
+	 * asked for over the pages the request names, in one step to undo. A picture is made a
+	 * page of the size of the first page it replaces, filled to its edges.
+	 */
+	async replacePages(withPages: number[]): Promise<boolean> {
+		const request = this.insertRequest;
+		const tab = request && this.tabs.find((t) => t.id === request.tabId);
+		const source = request?.sources[0];
+		const pages = request?.replace;
+		if (!request || !tab || !source || !pages?.length) {
+			this.cancelInsert();
+			return false;
+		}
+		if (source.flags.signed && (await this.ask(signedWarning([source.name], true))) !== 'go') return false;
+		let id = source.id;
+		if (source.kind === 'picture') {
+			const size = tab.pages[pages[0]!];
+			try {
+				const stored = await insertPictureSettings().catch(() => null);
+				const settings = { ...(stored ?? defaultSettings(navigator.language)), pageSize: 'paper' as const, margin: 0 };
+				[id = source.id] = await prepareInsertPictures([source.id], settings, size ? [size.width, size.height] : null, (p) => {
+					this.insertProgress = p;
+				});
+			} catch (e) {
+				const error = toAppError(e);
+				if (error.code === 'cancelled') this.notify({ kind: 'info', message: error.message });
+				else this.showError(error);
+				return false;
+			} finally {
+				this.insertProgress = null;
+			}
+		}
+		const change = await this.apply(tab, { kind: 'replacePages', pages, source: id, with: withPages });
+		if (id !== source.id) void closeDocument(id).catch(() => {});
+		if (!change) return false;
+		this.insertRequest = null;
+		void closeDocument(source.id).catch(() => {});
+		this.activate(tab.id);
+		tab.organize?.showPages(pages);
+		this.notify({ kind: 'info', message: replacedMessage(pages, withPages, source.name, tab.displayLabels) });
 		return true;
 	}
 

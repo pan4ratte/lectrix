@@ -233,6 +233,29 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       a grid. Press **Larger pages** until it is disabled: one page fills the window, in
       the middle, and the pages come one under another. Make the window smaller: the
       page shrinks to fit. Step back down to several columns: they stay centered.
+- [ ] In a book's grid, select a page and choose **Insert > Blank pages…**: the size offered
+      is that page's. Insert three as A4 landscape: they come after it, selected, numbered
+      with the pages before them. Save, and open the file in Acrobat Reader and Edge.
+- [ ] Select two pages that have highlights and bookmarks leading to them, choose
+      **Replace**, and pick a two-page PDF with a comment on one page: the dialog offers
+      pages 1-2. Replace: the pages show the new content in their places, keep their labels,
+      highlights and bookmarks, and gain the comment; one Undo brings the old pages back.
+      Replace a page with a phone photo: it fills the page, upright. Save, and open the
+      file in Acrobat Reader, Edge and Firefox: the same there.
+- [ ] Choose **Split** on a book with chapters as top-level bookmarks, pick **At each
+      top-level bookmark** and a folder: a file for each chapter, named after it, opens in
+      Acrobat Reader with its pages, bookmarks and links. Split again into the same folder:
+      the new files get numbers, nothing is overwritten. Split a long file every page and
+      press **Stop**: no file stays.
+- [ ] Split a scanned book of about 100 MB into files of at most 10 MB: each file in the
+      folder is at most 10 MB as File Explorer shows it, and the notification counts them.
+- [ ] Select two pages of a scanned book and choose **Crop**: the page shows whole, the
+      frame's edges and corners drag, and the fields follow. **Remove white margins**
+      hugs the text; crop **Pages 1, 3, 5…**: the odd pages are smaller in the grid, the
+      even ones not. Open **Crop** again on a cropped page: the part cut away shows dimmed
+      around the frame; **No crop**, then **Crop**: the page is whole again. Undo, redo,
+      save, and open the file in Acrobat Reader, Edge and Firefox: the pages are cropped
+      the same, and Acrobat's Crop Pages dialog shows the same margins.
 - [ ] Select a chapter's pages and choose **Extract**: a new document opens in a tab of
       its own, named "Pages from …", marked unsaved, with its pages as a grid and their
       bookmarks, annotations and page labels. Move a page in it, then press Ctrl+S: the
@@ -429,8 +452,12 @@ multi-page TIFF, a CMYK JPEG if you have one.
 - [ ] A labelled PDF (roman front matter) and pictures after it: the pictures' pages go on
       with its numbering in Acrobat's page box; the PDF's bookmarks are there, nested under
       its name, and the pictures have none.
-- [ ] Drop pictures on the window and on **Combine files**: a note offers **Create PDF**,
-      which opens the view with them. Drop them on the Create view: they are added.
+- [ ] Drop pictures on the window: a note offers **Create PDF**, which opens the view with
+      them. Drop them on the Create view: they are added.
+- [ ] Drop two photos and an EPUB book on **Combine files** among PDFs: they are added, the
+      book's pages counted as it is read, and the pane says to use Create PDF for their
+      pages' options. Combine: the Save dialog starts in the photos' folder, the photos are
+      pages their own size with no bookmark of their own, the book's bookmarks are there.
 - [ ] **One PDF per file**: a tab for each file, named after it; the Save dialog starts in
       its folder.
 - [ ] Add an EPUB, an FB2 and a MOBI book of your own, one of them in Russian: each opens on

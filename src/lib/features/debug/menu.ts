@@ -18,6 +18,7 @@ import {
 	rehearseInfo,
 	rehearseLookupShortened,
 	rehearsePagesDeleted,
+	rehearsePagesReplaced,
 	rehearsePdfa,
 	rehearsePdfaRemoved,
 	rehearsePicturesDropped,
@@ -27,6 +28,7 @@ import {
 	rehearseUpdateError,
 	rehearseUpToDate,
 	rehearseScripts,
+	rehearseSplit,
 	rehearseXfa
 } from './rehearse.ts';
 
@@ -74,6 +76,9 @@ export function debugMenu(): AppMenu {
 				item('pdfa-removed', 'PDF/A claim removed', rehearsePdfaRemoved),
 				item('full-screen', 'Full screen started', rehearseFullScreen),
 				item('pages-deleted', 'Pages deleted', rehearsePagesDeleted),
+				item('pages-replaced', 'Pages replaced', rehearsePagesReplaced),
+				item('split', 'Document split', () => rehearseSplit(false)),
+				item('split-notes', 'Document split, with notes on names, links and large pages', () => rehearseSplit(true)),
 				item('picture-dropped', 'Picture dropped where only PDFs go', () => rehearsePicturesDropped(['IMG_0412.jpg'])),
 				item('ebook-dropped', 'E-book dropped where only PDFs go', () => rehearsePicturesDropped(['War and Peace.epub'])),
 				item('files-dropped', 'Pictures and an e-book dropped where only PDFs go', () =>
