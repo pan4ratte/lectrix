@@ -40,6 +40,10 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 - **Crop** trims the margins of pages. Drag the frame over the page or type the margins, or let **Remove white margins** find them, and crop the selected pages, all of them, or only the odd or even ones. Nothing is deleted: **No crop** brings the whole page back.
 - The **Document** menu has **Insert blank pages…**, **Replace pages…**, **Crop pages…** and **Split document…** too, and a page's right-click menu offers blank pages, **Crop** and **Replace**.
 
+### Forms
+
+- Filling in a form while another document's form is being filled in or flattened no longer closes Lectrix now and then.
+
 ### Creating PDFs
 
 - Make a PDF of pictures, e-books and PDFs with **File > Create PDF…** or **Ctrl+N**: add JPEG, PNG, TIFF, BMP, GIF and JPEG 2000 pictures, EPUB, FB2 and MOBI books and PDFs, put their pages in order, turn or remove them, and create. The new PDF opens in a tab, ready to save.

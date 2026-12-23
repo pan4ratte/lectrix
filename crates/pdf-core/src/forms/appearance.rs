@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use mupdf::Buffer;
 use mupdf::pdf::{PdfDocument, PdfObject};
@@ -154,7 +154,16 @@ fn standard_font(doc: &PdfDocument, look: Look) -> Result<(PdfObject, Option<Sim
     font.dict_put("Subtype", PdfObject::new_name("Type1")?)?;
     font.dict_put("BaseFont", PdfObject::new_name(base)?)?;
     font.dict_put("Encoding", PdfObject::new_name("WinAnsiEncoding")?)?;
+    // The map is the same in every document, so it is read once for the process instead
+    // of loading the font again for each field. (Until ADR 0049 MuPDF also gave each
+    // document's copy of this dictionary one font, used by several threads at once.)
+    static MAPS: Mutex<Vec<(Look, Option<SimpleFontMap>)>> = Mutex::new(Vec::new());
+    let mut maps = MAPS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, map)) = maps.iter().find(|(l, _)| *l == look) {
+        return Ok((font, map.clone()));
+    }
     let map = simple_font_map(doc, &font)?;
+    maps.push((look, map.clone()));
     Ok((font, map))
 }
 

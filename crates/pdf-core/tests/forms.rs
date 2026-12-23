@@ -223,30 +223,39 @@ fn text_in_other_scripts_is_written_with_fonts_that_have_it() {
         ("notes", "Łódź żółć Řeřicha Tiếng Việt €"),
         ("address", "東京都千代田区"),
     ];
+    let mut cjk = true;
     for (name, value) in values {
-        session
-            .apply(Operation::SetFieldValue {
-                page: 0,
-                id: id(0, name),
-                value: text(value),
-            })
-            .unwrap();
+        let filled = session.apply(Operation::SetFieldValue {
+            page: 0,
+            id: id(0, name),
+            value: text(value),
+        });
+        match filled {
+            // No CJK font installed (a minimal CI image): then only that fill is refused.
+            Err(Error::UnwritableText(chars)) if name == "address" => {
+                assert_eq!(chars, value);
+                cjk = false;
+            }
+            filled => {
+                filled.unwrap();
+            }
+        }
     }
     // The page's text, appearances included, reads back as typed: the fonts map to
     // Unicode.
     let (page_text, _) = session.page_text(0).unwrap();
     let plain = page_text.plain_text();
     for (name, value) in values {
-        if name == "address" && !plain.contains(value) {
-            // No CJK font installed (a minimal CI image): then the fill is refused, which
-            // the next assertion would have shown.
+        if name == "address" && !cjk {
             continue;
         }
         assert!(plain.contains(value), "{value} in {plain}");
     }
     // The address shows on page 2 too, from the same value.
-    let (page2, _) = session.page_fields(1).unwrap();
-    assert_eq!(field(&page2, "address").text, "東京都千代田区");
+    if cjk {
+        let (page2, _) = session.page_fields(1).unwrap();
+        assert_eq!(field(&page2, "address").text, "東京都千代田区");
+    }
     let out = dir.join("scripts.pdf");
     writing(|| session.save(SaveKind::Incremental, Some(out.clone()))).unwrap();
     session.close();
