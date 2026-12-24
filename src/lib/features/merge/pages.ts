@@ -48,16 +48,16 @@ export function removePages(pages: CombinePage[], keys: ReadonlySet<number>): Co
 }
 
 /**
- * `items` with the one at `from` dropped into gap `gap` of the list as it is: 0 is before
- * the first, `items.length` after the last. The gaps on either side of it leave it where it
- * is.
+ * `items` with those at the indexes `from` dropped together, in their order, into gap `gap`
+ * of the list as it is: 0 is before the first, `items.length` after the last. The gaps on
+ * either side of a single one leave it where it is.
  */
-export function moveItem<T>(items: readonly T[], from: number, gap: number): T[] {
-	const item = items[from];
-	if (item === undefined) return [...items];
-	const rest = items.filter((_, i) => i !== from);
-	const at = Math.max(0, Math.min(rest.length, gap > from ? gap - 1 : gap));
-	return [...rest.slice(0, at), item, ...rest.slice(at)];
+export function moveItems<T>(items: readonly T[], from: readonly number[], gap: number): T[] {
+	const moving = new Set(from);
+	const moved = items.filter((_, i) => moving.has(i));
+	const before = items.filter((_, i) => !moving.has(i) && i < gap);
+	const after = items.filter((_, i) => !moving.has(i) && i >= gap);
+	return [...before, ...moved, ...after];
 }
 
 /**
@@ -79,6 +79,15 @@ export function gatherPages(pages: CombinePage[], order: readonly number[], sour
 		}
 	}
 	return [...rest.slice(0, at), ...own, ...rest.slice(at)];
+}
+
+/** The pages file by file, the files as in `order` (their ids), each file's pages together
+ * in the order they have. */
+export function pagesByFile(pages: CombinePage[], order: readonly number[]): CombinePage[] {
+	const place = new Map(order.map((id, i) => [id, i]));
+	const at = (p: CombinePage) => place.get(p.source) ?? order.length;
+	// (Sorting is stable, so a file's pages keep their order.)
+	return [...pages].sort((a, b) => at(a) - at(b));
 }
 
 /**

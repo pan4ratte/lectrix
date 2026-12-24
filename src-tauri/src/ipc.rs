@@ -2540,10 +2540,10 @@ pub struct StartupInfo {
 
 /// The side panes (section 8): which are open, how wide they are, which panels each holds
 /// in which order, the panel each shows, and the size of page thumbnails; also how the start
-/// screen shows recent files, and how wide the Combine view's pane, the Compare view's
-/// panel and Prepare form's Fields pane are. Remembered in app
-/// data. Widths are CSS pixels;
-/// the frontend keeps them within its limits, and puts each panel in exactly one pane.
+/// screen shows recent files, and the panes of the tools' views: the files and the settings of
+/// Combine files and Create PDF, the Compare view's panel and Prepare form's Fields pane.
+/// Remembered in app data. Widths are CSS pixels; the frontend keeps them within its limits,
+/// and puts each panel in exactly one pane.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -2565,13 +2565,18 @@ pub struct PaneLayout {
     pub thumbnails_grid: bool,
     /// The start screen shows recent files as a grid of previews, rather than a table.
     pub recent_files_grid: bool,
-    /// The width of the Combine view's pane (its files and options), CSS pixels.
-    pub combine_width: u32,
-    /// The width of the Create view's pane (its files and options), CSS pixels.
-    pub create_width: u32,
-    /// The width of the Compare view's panel (its options and differences), CSS pixels.
+    /// The left pane of Combine files and Create PDF (the files) is open, and its width in
+    /// CSS pixels.
+    pub files_pane_open: bool,
+    pub files_pane_width: u32,
+    /// Their right pane (the settings), likewise.
+    pub settings_pane_open: bool,
+    pub settings_pane_width: u32,
+    /// The Compare view's panel (its options and differences), likewise.
+    pub compare_open: bool,
     pub compare_width: u32,
-    /// The width of Prepare form's Fields pane (the fields and their properties), CSS pixels.
+    /// Prepare form's Fields pane (the fields and their properties), likewise.
+    pub form_fields_open: bool,
     pub form_fields_width: u32,
 }
 
@@ -2590,9 +2595,13 @@ impl Default for PaneLayout {
             thumbnails_fit: false,
             thumbnails_grid: false,
             recent_files_grid: false,
-            combine_width: 224,
-            create_width: 264,
+            files_pane_open: true,
+            files_pane_width: 224,
+            settings_pane_open: true,
+            settings_pane_width: 288,
+            compare_open: true,
             compare_width: 320,
+            form_fields_open: true,
             form_fields_width: 300,
         }
     }

@@ -10,7 +10,7 @@ export abstract class GridSelection {
 	selectedSet = $derived(new Set(this.selected));
 	/** The page with keyboard focus, also the anchor for Shift+click and Shift+arrows. */
 	focusKey = $state<number | null>(null);
-	private anchor: number | null = null;
+	protected anchor: number | null = null;
 
 	/** The pages' keys, in the order the grid shows them. */
 	protected abstract keys(): number[];

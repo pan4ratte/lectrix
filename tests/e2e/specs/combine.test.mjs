@@ -13,7 +13,7 @@ import { test } from 'node:test';
 
 import { Key } from 'webdriverio';
 
-import { OUT, launch, statusText, waitForDocument } from '../lib/app.mjs';
+import { OUT, atRest, launch, statusText, waitForDocument } from '../lib/app.mjs';
 import { cli, outlineLines, sample } from '../lib/pdfcli.mjs';
 
 /** The cells of the Combine grid in order, as "file page". */
@@ -291,6 +291,13 @@ test('a rectangle selects the pages it touches, and a picture still drags its pa
 		const names = [1, 2, 3].map((n) => `grid-a.pdf, page ${n}`).concat([1, 2, 3, 4].map((n) => `grid-b.pdf, page ${n}`));
 		await waitForCells(browser, names, 'files added');
 		assert.deepEqual(await selectedCells(browser), []);
+		// Three pages in a row, also in CI's narrow window: without the panes.
+		await browser.keys('F4');
+		await (await browser.$('[data-pane]')).waitForExist({ reverse: true, timeoutMsg: 'F4 did not hide the panes' });
+		await browser.waitUntil(async () => (await cellBoxes(browser, 2)).cell.top === (await cellBoxes(browser, 0)).cell.top, {
+			timeoutMsg: 'the first three pages are not in one row'
+		});
+		await atRest(browser, '[data-key][role=option][aria-posinset="3"]');
 
 		// From the caption of the second page up into the picture of the third: both
 		// pictures are touched, their neighbours are not.
@@ -400,10 +407,10 @@ const fileRow = (browser, name) =>
 /** The name of the file whose row has the keyboard focus. */
 const focusedFile = (browser) => browser.execute(() => document.activeElement?.getAttribute('aria-label') ?? '');
 
-const paneWidth = (browser) => browser.execute(() => document.querySelector('[data-combine-pane]').getBoundingClientRect().width);
+const paneWidth = (browser) => browser.execute(() => document.querySelector('[data-pane=left]').getBoundingClientRect().width);
 
 /** The width of the first page's cell, which follows the size of the pictures. */
-const cellWidth = (browser) => browser.execute(() => document.querySelector('[role=option]').getBoundingClientRect().width);
+const cellWidth = (browser) => browser.execute(() => document.querySelector('[data-key][role=option]').getBoundingClientRect().width);
 
 /** Waits for the cells to rest (a glide is over) at a width that passes `check`. */
 async function waitForWidth(browser, check, message) {
@@ -433,8 +440,8 @@ test('the pane resizes, a file moves in the list with its pages, the pages chang
 		assert.deepEqual(await fileNames(browser), ['order-a.pdf', 'order-b.pdf', 'order-c.pdf']);
 
 		// ----- the pane's edge resizes it: dragged, from the keyboard, and back with a double-click
-		const edge = '[data-combine-pane] [role=separator]';
-		assert.equal(await (await browser.$(edge)).getAttribute('aria-label'), 'Resize files and options');
+		const edge = '[data-pane=left] [role=separator]';
+		assert.equal(await (await browser.$(edge)).getAttribute('aria-label'), 'Resize files');
 		assert.equal(await paneWidth(browser), 224);
 		const grip = middle(
 			await browser.execute((s) => {
@@ -513,7 +520,7 @@ test('the pane resizes, a file moves in the list with its pages, the pages chang
 		await browser.keys(['Control', '=']);
 		await waitForWidth(browser, (w) => w === larger, 'Ctrl+=');
 		await browser.execute(() => {
-			const cell = document.querySelector('[role=option]');
+			const cell = document.querySelector('[data-key][role=option]');
 			const r = cell.getBoundingClientRect();
 			const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
 			cell.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, ctrlKey: true, bubbles: true, cancelable: true, ...at }));
@@ -528,7 +535,7 @@ test('the pane resizes, a file moves in the list with its pages, the pages chang
 		const colours = async (index) => {
 			await clickCell(browser, index);
 			return browser.execute(() => {
-				const cell = document.querySelector('[role=option][aria-selected=true]');
+				const cell = document.querySelector('[data-key][role=option][aria-selected=true]');
 				const file = cell.getAttribute('aria-label').replace(/^[0-9]+ of [0-9]+: /, '').split(',')[0];
 				const row = [...document.querySelectorAll('[aria-label=Files] [data-file]')].find((r) => r.getAttribute('aria-label').startsWith(file));
 				return { file, border: getComputedStyle(cell).boxShadow, dot: getComputedStyle(row.querySelector('span')).backgroundColor };
@@ -557,6 +564,20 @@ test('the pane resizes, a file moves in the list with its pages, the pages chang
 		assert.equal(hovered.selected, 'false');
 		assert.match(hovered.edge, /1px inset$/, `the page under the pointer has no edge in its file’s colour: ${hovered.edge}`);
 		await browser.saveScreenshot(join(OUT, 'combine-colours.png'));
+
+		// ----- the panes hide, and the button that combines stays in the toolbar
+		const panes = () => browser.execute(() => [...document.querySelectorAll('[data-pane]')].map((p) => p.getAttribute('aria-label')));
+		assert.deepEqual(await panes(), ['Files', 'Settings']);
+		await browser.keys('F4');
+		await browser.waitUntil(async () => (await panes()).length === 0, { timeoutMsg: 'F4 did not hide the panes' });
+		assert.ok(await (await browser.$('[data-files-view] [role=toolbar]')).$('button=Combine…').isDisplayed());
+		await (await browser.$('button[aria-label="Show left pane"]')).click();
+		await browser.waitUntil(async () => (await panes()).join() === 'Files', { timeoutMsg: 'the files did not come back' });
+
+		// ----- the files the other way round, with their pages
+		await (await browser.$('button[aria-label="Reverse the order of the files"]')).click();
+		assert.deepEqual(await fileNames(browser), ['order-c.pdf', 'order-a.pdf', 'order-b.pdf']);
+		await waitForCells(browser, [...C, ...A, B[1], B[0]], 'the files reversed');
 	} finally {
 		await stop();
 	}

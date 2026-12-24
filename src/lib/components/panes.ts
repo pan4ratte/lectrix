@@ -15,14 +15,18 @@ export const LEFT_LIMITS: PaneLimits = { min: 180, max: 480, initial: 240 };
 /** The right pane, which holds the annotation list at first. */
 export const RIGHT_LIMITS: PaneLimits = { min: 240, max: 560, initial: 300 };
 
-/** The Combine view's pane, which holds its files and options. */
-export const COMBINE_LIMITS: PaneLimits = { min: 180, max: 480, initial: 224 };
-/** The Create view's pane (section 6.16): Combine's, a little wider for its options. */
-export const CREATE_LIMITS: PaneLimits = { min: 220, max: 480, initial: 264 };
-/** The Compare view's panel: its options and the differences (section 6.13). */
-export const COMPARE_LIMITS: PaneLimits = { min: 260, max: 560, initial: 320 };
-/** Prepare form's Fields pane: the fields and their properties (section 6.15). */
-export const FIELDS_LIMITS: PaneLimits = { min: 260, max: 560, initial: 300 };
+/** The panes of the tools' views: the files and the settings of Combine files (section 6.4)
+ * and Create PDF (section 6.16), which share them; the Compare view's panel, its options and
+ * the differences (section 6.13); and Prepare form's fields and their properties (section
+ * 6.15). */
+export type ToolPaneId = 'files' | 'settings' | 'compare' | 'fields';
+
+export const TOOL_PANE_LIMITS: Readonly<Record<ToolPaneId, PaneLimits>> = {
+	files: { min: 180, max: 480, initial: 224 },
+	settings: { min: 240, max: 480, initial: 288 },
+	compare: { min: 260, max: 560, initial: 320 },
+	fields: { min: 260, max: 560, initial: 300 }
+};
 
 /** Each pane takes at most this share of the window, so the page always keeps room. */
 export const MAX_WINDOW_SHARE = 0.4;

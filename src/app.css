@@ -1560,6 +1560,14 @@ textarea.form-input {
 	font-size: 13px;
 	transition: color 140ms ease-out;
 }
+.segmented-fill {
+	display: flex;
+}
+.segmented-fill > .segment {
+	min-width: 0;
+	flex: 1 1 0;
+	padding: 0 2px;
+}
 .segment:hover:not(:disabled, [aria-checked='true']) {
 	background: var(--lectrix-hover);
 }
@@ -1574,6 +1582,124 @@ textarea.form-input {
 }
 .segment:disabled {
 	opacity: 0.45;
+}
+/* Options in a narrow pane or a dialog (a tool's settings, section 8.2): cards
+   with an icon and a title, in them fields whose names stand over their controls, one under
+   another, or two in a row where there is room. */
+.option-cards {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 10px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding: 10px;
+}
+.option-card {
+	display: flex;
+	flex-shrink: 0;
+	flex-direction: column;
+	gap: 14px;
+	padding: 12px;
+	border: 1px solid var(--lectrix-line);
+	border-radius: 8px;
+	background: var(--lectrix-surface-raised);
+}
+.option-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--lectrix-fg-strong);
+	font-size: 13px;
+	font-weight: 600;
+}
+.option-title svg {
+	color: var(--lectrix-accent);
+}
+.option-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px 12px;
+}
+.option-field {
+	display: flex;
+	min-width: 0;
+	/* Two in a row in a dialog, one in a pane. */
+	flex: 1 1 120px;
+	flex-direction: column;
+	gap: 6px;
+	font-size: 13px;
+}
+/* A field whose choices have long names. */
+.option-long {
+	flex: 2 1 240px;
+}
+.option-wide {
+	flex: 1 1 100%;
+}
+.option-field > .dropdown {
+	width: 100%;
+	height: 32px;
+}
+.option-field .field {
+	height: 32px;
+	flex: 1 1 0;
+}
+.option-label,
+.option-detail {
+	color: var(--lectrix-fg-muted);
+	font-size: 12px;
+	line-height: 16px;
+}
+/* A choice shown as a drawing with its name under it: a radio button's label, the one
+   picked marked as the tool in use is. */
+.choice-tile {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 4px 10px;
+	border: 1px solid var(--lectrix-line);
+	border-radius: 8px;
+	color: var(--lectrix-fg-muted);
+	cursor: pointer;
+	font-size: 12px;
+	line-height: 16px;
+	text-align: center;
+	transition:
+		color 140ms ease-out,
+		background-color 140ms ease-out;
+}
+.choice-tile:hover {
+	border-color: var(--lectrix-line-strong);
+	background: var(--lectrix-hover);
+}
+.choice-tile:has(:checked) {
+	border-color: var(--lectrix-accent);
+	background: var(--lectrix-row-selected);
+	box-shadow: inset 0 0 0 1px var(--lectrix-accent);
+	color: var(--lectrix-accent);
+}
+.choice-tile:has(:focus-visible) {
+	outline: 2px solid var(--lectrix-focus);
+	outline-offset: 2px;
+}
+.choice-tile:has(:disabled) {
+	opacity: 0.45;
+}
+/* What a card has to say about what was just changed, with a button for it. */
+.option-note {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 10px;
+	border: 1px solid var(--lectrix-tint-line);
+	border-radius: var(--radius-control);
+	background: var(--lectrix-tint);
+	font-size: 12px;
+	line-height: 16px;
 }
 /* Settings > Shortcuts (ShortcutsPanel.svelte): a command per row, its shortcuts as chips,
    then the button that adds one. A chip's key is a button that changes it; one that was
@@ -4132,6 +4258,9 @@ aside[data-pane].pane-overlay > .pane-resizer {
 /* A file in the list: its focus ring inside the row, which the list would clip. */
 .combine-file:focus-visible {
 	outline-offset: -2px;
+}
+.combine-file[aria-selected='true'] {
+	background: var(--lectrix-row-selected);
 }
 /* Where a dragged file would go. */
 .combine-file-drop-line {

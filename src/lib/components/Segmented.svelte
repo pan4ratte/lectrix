@@ -21,9 +21,11 @@
 		labelledby?: string;
 		describedby?: string;
 		disabled?: boolean;
+		/** As wide as its container, in equal segments. */
+		fill?: boolean;
 	}
 
-	let { value, options, onchange, id, labelledby, describedby, disabled = false }: Props = $props();
+	let { value, options, onchange, id, labelledby, describedby, disabled = false, fill = false }: Props = $props();
 
 	let group = $state<HTMLElement | null>(null);
 
@@ -51,7 +53,7 @@
 <div
 	bind:this={group}
 	{id}
-	class="segmented tool-group"
+	class={['segmented tool-group', fill && 'segmented-fill']}
 	role="radiogroup"
 	aria-labelledby={labelledby}
 	aria-describedby={describedby}

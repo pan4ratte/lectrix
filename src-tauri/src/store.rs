@@ -99,7 +99,8 @@ fn or_none<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
 }
 
 /// The pane layout, reading files from before panels could move, which named the left
-/// pane the sidebar and the right one the annotation pane, and files that name a panel
+/// pane the sidebar and the right one the annotation pane, files from before Create PDF
+/// shared the Combine view's pane, and files that name a panel
 /// this version does not have (the Page labels panel of versions up to 1.1), which is
 /// left out. A layout that cannot be read gives the default.
 fn panes_with_old_names<'de, D: serde::Deserializer<'de>>(
@@ -112,6 +113,7 @@ fn panes_with_old_names<'de, D: serde::Deserializer<'de>>(
             ("sidebarWidth", "leftWidth"),
             ("annotationsOpen", "rightOpen"),
             ("annotationsWidth", "rightWidth"),
+            ("combineWidth", "filesPaneWidth"),
         ] {
             if let Some(v) = map.remove(old) {
                 map.entry(new).or_insert(v);
@@ -1136,9 +1138,13 @@ mod tests {
             thumbnails_fit: true,
             thumbnails_grid: true,
             recent_files_grid: true,
-            combine_width: 300,
-            create_width: 310,
+            files_pane_open: false,
+            files_pane_width: 310,
+            settings_pane_open: false,
+            settings_pane_width: 330,
+            compare_open: false,
             compare_width: 360,
+            form_fields_open: false,
             form_fields_width: 340,
         };
         store.set_panes(panes.clone());
@@ -1158,9 +1164,19 @@ mod tests {
         assert_eq!(partial.thumbnail_width, 112);
         assert!(!partial.thumbnails_fit);
         assert!(!partial.thumbnails_grid);
-        assert_eq!(partial.combine_width, 224);
-        assert_eq!(partial.create_width, 264);
+        assert!(partial.files_pane_open);
+        assert_eq!(partial.files_pane_width, 224);
+        assert!(partial.settings_pane_open);
+        assert_eq!(partial.settings_pane_width, 288);
+        assert!(partial.compare_open);
         assert_eq!(partial.compare_width, 320);
+        assert!(partial.form_fields_open);
+        // The Combine view's pane, which held its files and options up to 1.6.
+        fs::write(&file, br#"{"panes":{"combineWidth":300}}"#).unwrap();
+        assert_eq!(
+            Store::load(Some(file.clone())).panes().files_pane_width,
+            300
+        );
         // From before panels could move: the sidebar and annotation pane's names.
         fs::write(
             &file,

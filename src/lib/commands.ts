@@ -267,9 +267,10 @@ export const commands = {
 	presentation: () => void togglePresentation(),
 	/** The other theme, light or dark, from the one on screen. */
 	toggleTheme: () => void toggleTheme(),
-	toggleLeftPane: reading(() => app.togglePane('left')),
-	toggleRightPane: reading(() => app.togglePane('right')),
-	toggleSidePanes: reading(() => app.toggleSidePanes()),
+	// The side panes, or the panes of the tool on screen (section 8.1).
+	toggleLeftPane: () => (app.viewPanes ? app.toggleViewPane('left') : reading(() => app.togglePane('left'))()),
+	toggleRightPane: () => (app.viewPanes ? app.toggleViewPane('right') : reading(() => app.togglePane('right'))()),
+	toggleSidePanes: () => (app.viewPanes ? app.toggleViewPanes() : reading(() => app.toggleSidePanes())()),
 	goToPage: () => {
 		const box = document.querySelector<HTMLInputElement>('[data-page-box]');
 		box?.focus();

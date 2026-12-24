@@ -122,6 +122,7 @@
 						<span aria-hidden="true">Size</span>
 						<Dropdown class="h-7 min-w-0" bind:value={paper} label="Size of the pages" options={papers} />
 						{#if paper === 'custom'}
+							<span aria-hidden="true">Size</span>
 							<SizeFields
 								width={custom[0]}
 								height={custom[1]}

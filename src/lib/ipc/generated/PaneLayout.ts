@@ -4,10 +4,10 @@ import type { PanelId } from "./PanelId";
 /**
  * The side panes (section 8): which are open, how wide they are, which panels each holds
  * in which order, the panel each shows, and the size of page thumbnails; also how the start
- * screen shows recent files, and how wide the Combine view's pane, the Compare view's
- * panel and Prepare form's Fields pane are. Remembered in app
- * data. Widths are CSS pixels;
- * the frontend keeps them within its limits, and puts each panel in exactly one pane.
+ * screen shows recent files, and the panes of the tools' views: the files and the settings of
+ * Combine files and Create PDF, the Compare view's panel and Prepare form's Fields pane.
+ * Remembered in app data. Widths are CSS pixels; the frontend keeps them within its limits,
+ * and puts each panel in exactly one pane.
  */
 export type PaneLayout = { leftOpen: boolean, leftWidth: number, rightOpen: boolean, rightWidth: number, leftPanels: Array<PanelId>, rightPanels: Array<PanelId>, 
 /**
@@ -31,18 +31,19 @@ thumbnailsGrid: boolean,
  */
 recentFilesGrid: boolean, 
 /**
- * The width of the Combine view's pane (its files and options), CSS pixels.
+ * The left pane of Combine files and Create PDF (the files) is open, and its width in
+ * CSS pixels.
  */
-combineWidth: number, 
+filesPaneOpen: boolean, filesPaneWidth: number, 
 /**
- * The width of the Create view's pane (its files and options), CSS pixels.
+ * Their right pane (the settings), likewise.
  */
-createWidth: number, 
+settingsPaneOpen: boolean, settingsPaneWidth: number, 
 /**
- * The width of the Compare view's panel (its options and differences), CSS pixels.
+ * The Compare view's panel (its options and differences), likewise.
  */
-compareWidth: number, 
+compareOpen: boolean, compareWidth: number, 
 /**
- * The width of Prepare form's Fields pane (the fields and their properties), CSS pixels.
+ * Prepare form's Fields pane (the fields and their properties), likewise.
  */
-formFieldsWidth: number, };
+formFieldsOpen: boolean, formFieldsWidth: number, };

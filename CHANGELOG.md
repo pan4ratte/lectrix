@@ -31,6 +31,9 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 - **Insert pages from file** takes pictures too: add a photo, a scan or a screenshot to a document, on its own or together with PDFs, or drop it between two pages in **Organize pages**. **Fit on paper** offers the size of the page before it first, so a scan added to a Letter document comes as a Letter page. **Undo** takes everything you inserted with a picture back in one step.
 - It takes e-books too (EPUB, FB2 and MOBI), laid out on pages of the size you pick, with their bookmarks and links.
 - **Combine files** takes pictures and e-books along with PDFs. A picture becomes a page its own size, and an e-book is laid out as **Create PDF** last laid one out. To choose their paper, margins and quality, use **Create PDF**.
+- **Combine files** and **Create PDF** share one layout: the files in a pane at the left, the settings in one at the right, and **Combine…** or **Create** at the end of the toolbar. Close the view from its tab.
+- Hold **Ctrl** or **Shift** and click to select several files in the list, then drag them to another place or press **Delete** to leave them out.
+- Added the files the wrong way round? The button at the top of the list reverses them, pages and all.
 
 ### Organizing pages
 
@@ -59,6 +62,7 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 
 ### General
 
+- The panes of **Combine files** and **Create PDF** can be hidden, as the side panes can: each with the button at its corner, or all with **F4**. Lectrix remembers which you keep open.
 - The check marks in menus are drawn as the app's other icons are, so they look the same in every menu.
 
 ## 1.6.0

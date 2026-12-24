@@ -9,7 +9,7 @@
 	import { untrack } from 'svelte';
 
 	import PaneResizer from '#lib/components/PaneResizer.svelte';
-	import { COMPARE_LIMITS, shownWidth } from '#lib/components/panes.ts';
+	import { TOOL_PANE_LIMITS, shownWidth } from '#lib/components/panes.ts';
 	import Viewer from '#lib/features/viewer/Viewer.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
 
@@ -25,7 +25,7 @@
 	] as const;
 
 	let windowWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
-	const panelWidth = $derived(shownWidth(app.compareWidth, COMPARE_LIMITS, windowWidth));
+	const panelWidth = $derived(shownWidth(app.toolPanes.compare.width, TOOL_PANE_LIMITS.compare, windowWidth));
 
 	/** The pane the zoom buttons act on: the one pressed last. */
 	let focus = $state<Side>('old');
@@ -225,6 +225,6 @@
 		data-compare-panel
 	>
 		<ComparePanel {compare} />
-		<PaneResizer side="right" bind:width={app.compareWidth} shown={panelWidth} limits={COMPARE_LIMITS} label="Compare options and differences" />
+		<PaneResizer side="right" bind:width={app.toolPanes.compare.width} shown={panelWidth} limits={TOOL_PANE_LIMITS.compare} label="Compare options and differences" />
 	</aside>
 </div>

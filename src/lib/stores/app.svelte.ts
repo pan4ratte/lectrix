@@ -67,11 +67,7 @@ import {
 	type StartupInfo
 } from '#lib/ipc/index.ts';
 import {
-	COMBINE_LIMITS,
-	CREATE_LIMITS,
-	COMPARE_LIMITS,
 	DEFAULT_ARRANGEMENT,
-	FIELDS_LIMITS,
 	LEFT_LIMITS,
 	RIGHT_LIMITS,
 	clampWidth,
@@ -79,7 +75,9 @@ import {
 	normalizeArrangement,
 	paneOf,
 	type PaneSide,
-	type PanelArrangement
+	type PanelArrangement,
+	TOOL_PANE_LIMITS,
+	type ToolPaneId
 } from '#lib/components/panes.ts';
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { CompareState } from '#lib/features/compare/compare.svelte.ts';
@@ -299,13 +297,13 @@ class AppStore {
 	thumbnailsGrid = $state(false);
 	/** The start screen shows recent files as a grid of previews, rather than a table. */
 	recentFilesGrid = $state(false);
-	/** The width of the Combine view's pane (its files and options). */
-	combineWidth = $state(COMBINE_LIMITS.initial);
-	/** The width of the Create view's pane (its files and options). */
-	createWidth = $state(CREATE_LIMITS.initial);
-	compareWidth = $state(COMPARE_LIMITS.initial);
-	/** The width of Prepare form's Fields pane (section 6.15). */
-	formFieldsWidth = $state(FIELDS_LIMITS.initial);
+	/** The panes of the tools' views (section 8.1): open, and their widths. */
+	toolPanes = $state<Record<ToolPaneId, { open: boolean; width: number }>>({
+		files: { open: true, width: TOOL_PANE_LIMITS.files.initial },
+		settings: { open: true, width: TOOL_PANE_LIMITS.settings.initial },
+		compare: { open: true, width: TOOL_PANE_LIMITS.compare.initial },
+		fields: { open: true, width: TOOL_PANE_LIMITS.fields.initial }
+	});
 	#leftActive = $state<PanelId | null>(null);
 	#rightActive = $state<PanelId | null>(null);
 	/** The remembered pane layout is in; until then panes neither animate nor are saved. */
@@ -530,10 +528,13 @@ class AppStore {
 		this.thumbnailsFit = panes.thumbnailsFit;
 		this.thumbnailsGrid = panes.thumbnailsGrid;
 		this.recentFilesGrid = panes.recentFilesGrid;
-		this.combineWidth = clampWidth(panes.combineWidth, COMBINE_LIMITS);
-		this.createWidth = clampWidth(panes.createWidth, CREATE_LIMITS);
-		this.compareWidth = clampWidth(panes.compareWidth, COMPARE_LIMITS);
-		this.formFieldsWidth = clampWidth(panes.formFieldsWidth, FIELDS_LIMITS);
+		const pane = (id: ToolPaneId, open: boolean, width: number) => ({ open, width: clampWidth(width, TOOL_PANE_LIMITS[id]) });
+		this.toolPanes = {
+			files: pane('files', panes.filesPaneOpen, panes.filesPaneWidth),
+			settings: pane('settings', panes.settingsPaneOpen, panes.settingsPaneWidth),
+			compare: pane('compare', panes.compareOpen, panes.compareWidth),
+			fields: pane('fields', panes.formFieldsOpen, panes.formFieldsWidth)
+		};
 		this.panesRestored = true;
 	}
 
@@ -551,10 +552,14 @@ class AppStore {
 			thumbnailsFit: this.thumbnailsFit,
 			thumbnailsGrid: this.thumbnailsGrid,
 			recentFilesGrid: this.recentFilesGrid,
-			combineWidth: this.combineWidth,
-			createWidth: this.createWidth,
-			compareWidth: this.compareWidth,
-			formFieldsWidth: this.formFieldsWidth
+			filesPaneOpen: this.toolPanes.files.open,
+			filesPaneWidth: this.toolPanes.files.width,
+			settingsPaneOpen: this.toolPanes.settings.open,
+			settingsPaneWidth: this.toolPanes.settings.width,
+			compareOpen: this.toolPanes.compare.open,
+			compareWidth: this.toolPanes.compare.width,
+			formFieldsOpen: this.toolPanes.fields.open,
+			formFieldsWidth: this.toolPanes.fields.width
 		};
 	}
 
@@ -582,6 +587,36 @@ class AppStore {
 		const open = !this.isOpen('left') && !this.isOpen('right');
 		this.setOpen('left', open && this.panels.left.length > 0);
 		this.setOpen('right', open && this.panels.right.length > 0);
+	}
+
+	/** The panes the tool on screen has in place of the side panes; null while there is none. */
+	get viewPanes(): { left: ToolPaneId | null; right: ToolPaneId | null } | null {
+		if (this.combineActive || this.createActive) return { left: 'files', right: 'settings' };
+		return null;
+	}
+
+	toggleToolPane(pane: ToolPaneId) {
+		this.toolPanes[pane].open = !this.toolPanes[pane].open;
+	}
+
+	/** Whether the tool on screen has a pane at that side, open; without one, whether it has
+	 * any. */
+	viewPaneOpen(side?: PaneSide): boolean {
+		const panes = this.viewPanes;
+		const open = (pane: ToolPaneId | null | undefined) => (pane ? this.toolPanes[pane].open : false);
+		return side ? open(panes?.[side]) : open(panes?.left) || open(panes?.right);
+	}
+
+	/** Opens or closes the pane of the tool on screen at that side, if it has one. */
+	toggleViewPane(side: PaneSide) {
+		const pane = this.viewPanes?.[side];
+		if (pane) this.toggleToolPane(pane);
+	}
+
+	/** All panes of the tool on screen at once: with any open, closes them. */
+	toggleViewPanes() {
+		const open = !this.viewPaneOpen();
+		for (const pane of [this.viewPanes?.left, this.viewPanes?.right]) if (pane) this.toolPanes[pane].open = open;
 	}
 
 	/** The panel a pane shows: the one last picked there, or its first. */

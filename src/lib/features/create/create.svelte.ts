@@ -223,7 +223,9 @@ export class CreateState extends CombineState {
 						const source = [...renamed.values()].find((s) => s.id === p.source);
 						return !source || p.page < source.pages.length;
 					});
-			const mapOrder = (order: number[]) => order.map((id) => renamed.get(id)?.id ?? id);
+			const newId = (id: number) => renamed.get(id)?.id ?? id;
+			const mapOrder = (order: number[]) => order.map(newId);
+			this.files.rename(newId);
 			this.sources = this.sources.map((s) => renamed.get(s.id) ?? s);
 			this.pages = mapPages(this.pages);
 			this.history.map((s: Snapshot) => ({ ...s, pages: mapPages(s.pages), order: mapOrder(s.order) }));

@@ -38,9 +38,9 @@ async function activeTab(browser) {
 	return browser.execute(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '');
 }
 
-/** Picks `label` from the Create pane's dropdown named `name`. */
+/** Picks `label` from the dropdown named `name` in the Create view's settings. */
 async function choose(browser, name, label) {
-	await (await browser.$(`[data-create-pane] button[aria-label="${name}"]`)).click();
+	await (await browser.$(`[data-view-settings] button[aria-label="${name}"]`)).click();
 	await (await browser.$(`[role="option"]=${label}`)).click();
 }
 
@@ -135,6 +135,125 @@ test('make a PDF of pictures and a PDF, then save it', async () => {
 	assert.match(report, /^first page sizes \(pt\): 612x792 612x792 595.28x841.89 595.28x841.89 595.28x841.89$/m);
 	assert.match(report, /rotated pages \(page:degrees\): 3:90$/m);
 	assert.match(report, /first labels: i ii iii iv v$/m);
+});
+
+test('the files and the settings are in panes that hide, by their buttons and the side panes’ key', async () => {
+	const { png, tif } = pictures();
+	const { browser, stop } = await launch([], { dialogs: [[png, tif]] });
+	const panes = () => browser.execute(() => [...document.querySelectorAll('[data-pane]')].map((p) => `${p.dataset.pane}: ${p.getAttribute('aria-label')}`));
+	const waitForPanes = (expected, message) =>
+		browser.waitUntil(async () => JSON.stringify(await panes()) === JSON.stringify(expected), { timeoutMsg: message });
+	try {
+		await browser.keys(['Control', 'n']);
+		await (await browser.$('button*=Add files')).click();
+		await waitForCells(
+			browser,
+			['create-quad.png', 'create-pages.tif (1)', 'create-pages.tif (2)', 'create-pages.tif (3)'],
+			'pictures added'
+		);
+		const both = ['left: Files', 'right: Settings'];
+		await waitForPanes(both, 'the two panes are not there at first');
+		// The files have no colours here, as they have in the Combine view.
+		assert.equal(await browser.execute(() => document.querySelector('[data-files-view]').innerHTML.includes('--lectrix-source-')), false);
+		await browser.saveScreenshot(join(OUT, 'create-panes.png'));
+
+		// The files the other way round, with their pages, and back in one step.
+		await (await browser.$('button[aria-label="Reverse the order of the files"]')).click();
+		await waitForCells(
+			browser,
+			['create-pages.tif (1)', 'create-pages.tif (2)', 'create-pages.tif (3)', 'create-quad.png'],
+			'files reversed'
+		);
+		const listed = () => browser.execute(() => [...document.querySelectorAll('[data-file]')].map((f) => f.getAttribute('aria-label')));
+		assert.deepEqual(await listed(), ['create-pages.tif, 3 pages', 'create-quad.png, 1 page']);
+		await browser.keys(['Control', 'z']);
+		await waitForCells(
+			browser,
+			['create-quad.png', 'create-pages.tif (1)', 'create-pages.tif (2)', 'create-pages.tif (3)'],
+			'reversing undone'
+		);
+		assert.deepEqual(await listed(), ['create-quad.png, 1 page', 'create-pages.tif, 3 pages']);
+
+		await (await browser.$('button[aria-label="Hide right pane"]')).click();
+		await waitForPanes(['left: Files'], 'the settings did not hide');
+		await (await browser.$('button[aria-label="Hide left pane"]')).click();
+		await waitForPanes([], 'the files did not hide');
+		// Create stays, in the toolbar.
+		assert.ok(await (await browser.$('[data-files-view] [role=toolbar]')).$('button=Create').isDisplayed());
+		await browser.saveScreenshot(join(OUT, 'create-panes-hidden.png'));
+		await browser.keys('F4');
+		await waitForPanes(both, 'F4 did not show both panes');
+		await browser.keys('F4');
+		await waitForPanes([], 'F4 did not hide both panes');
+		await (await browser.$('button[aria-label="Show right pane"]')).click();
+		await waitForPanes(['right: Settings'], 'the settings did not come back');
+	} finally {
+		await stop();
+	}
+});
+
+test('several files are selected with Ctrl and Shift, and move and go together', async () => {
+	const names = ['a', 'b', 'c', 'd'].map((n) => `create-${n}.png`);
+	const files = names.map((n) => join(OUT, n));
+	for (const file of files) copyFileSync(join(PICTURES, 'quad.png'), file);
+	const { browser, stop } = await launch([], { dialogs: [files] });
+	const [a, b, c, d] = names;
+	const row = (name) => browser.$(`[data-file][aria-label^="${name}"]`);
+	const selected = () =>
+		browser.execute(() => [...document.querySelectorAll('[data-file][aria-selected=true]')].map((f) => f.getAttribute('aria-label').split(',')[0]));
+	/** Clicks a file with a key held. */
+	const click = async (name, key) => {
+		const actions = browser.action('pointer').move({ origin: await row(name) }).down().up();
+		if (!key) return actions.perform();
+		await browser.action('key').down(key).perform(true);
+		await actions.perform(true);
+		await browser.action('key').up(key).perform();
+	};
+	try {
+		await browser.keys(['Control', 'n']);
+		await (await browser.$('button*=Add files')).click();
+		await waitForCells(browser, names, 'pictures added');
+
+		await click(a);
+		assert.deepEqual(await selected(), [a]);
+		await click(c, '\uE009');
+		assert.deepEqual(await selected(), [a, c]);
+		await click(c, '\uE009');
+		assert.deepEqual(await selected(), [a]);
+		// (Shift extends from the file clicked last.)
+		await click(a);
+		await click(c, '\uE008');
+		assert.deepEqual(await selected(), [a, b, c]);
+		await browser.saveScreenshot(join(OUT, 'create-files-selected.png'));
+
+		// Dragged by one of them, they go to the end together.
+		await browser
+			.action('pointer')
+			.move({ origin: await row(b) })
+			.down()
+			.move({ origin: await row(b), y: 12 })
+			.move({ origin: await row(d), y: 16, duration: 100 })
+			.up()
+			.perform();
+		await waitForCells(browser, [d, a, b, c], 'the selected files did not move together');
+		assert.deepEqual(await selected(), [a, b, c]);
+		// Back up by the keyboard, as a block.
+		await browser.keys(['Alt', 'Shift', 'ArrowUp']);
+		await waitForCells(browser, [a, b, c, d], 'the selected files did not go up together');
+
+		// A click on one of them selects it alone; Shift and the arrows extend; Delete leaves
+		// all of them out, in one step.
+		await click(b);
+		assert.deepEqual(await selected(), [b]);
+		await browser.keys(['Shift', 'ArrowDown']);
+		assert.deepEqual(await selected(), [b, c]);
+		await browser.keys('Delete');
+		await waitForCells(browser, [a, d], 'the selected files were not left out');
+		await browser.keys(['Control', 'z']);
+		await waitForCells(browser, names, 'leaving out was not undone');
+	} finally {
+		await stop();
+	}
 });
 
 test('one PDF per file', async () => {
@@ -325,7 +444,7 @@ test('make a PDF of an e-book, laid out again with larger text', async () => {
 	rmSync(out, { force: true });
 	const { browser, stop } = await launch([], { dialogs: [[epub, shop], out] });
 	const count = async () => (await cells(browser)).length;
-	const again = () => browser.$('[data-create-pane]').$('button=Lay out again');
+	const again = () => browser.$('[data-view-settings]').$('button=Lay out again');
 	try {
 		await browser.keys(['Control', 'n']);
 		await (await browser.$('button*=Add files')).click();
@@ -336,7 +455,7 @@ test('make a PDF of an e-book, laid out again with larger text', async () => {
 			timeoutMsg: 'the protected e-book was not refused'
 		});
 		// Only an e-book's options are there, and those of its bookmarks.
-		let pane = await browser.execute(() => document.querySelector('[data-create-pane]').innerText);
+		let pane = await browser.execute(() => document.querySelector('[data-view-settings]').innerText);
 		assert.match(pane, /E-book pages/);
 		assert.doesNotMatch(pane, /Picture pages|Lay out again/);
 		assert.match(pane, /One bookmark per e-book/);

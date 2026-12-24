@@ -8,7 +8,7 @@
 	// command's.
 	import Dropdown from '#lib/components/Dropdown.svelte';
 	import PaneResizer from '#lib/components/PaneResizer.svelte';
-	import { FIELDS_LIMITS, shownWidth } from '#lib/components/panes.ts';
+	import { TOOL_PANE_LIMITS, shownWidth } from '#lib/components/panes.ts';
 	import type { DesignWidget, TabOrder } from '#lib/ipc/index.ts';
 	import { isTextInput } from '#lib/shortcuts.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
@@ -23,7 +23,7 @@
 	let { tab, prepare }: { tab: DocTab; prepare: PrepareState } = $props();
 
 	let windowWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
-	const paneWidth = $derived(shownWidth(app.formFieldsWidth, FIELDS_LIMITS, windowWidth));
+	const paneWidth = $derived(shownWidth(app.toolPanes.fields.width, TOOL_PANE_LIMITS.fields, windowWidth));
 
 	const SORTS = [
 		{ value: 'tab' as const, label: 'In Tab order' },
@@ -194,7 +194,7 @@
 	aria-label="Fields"
 	data-fields-pane
 >
-	<PaneResizer side="right" bind:width={app.formFieldsWidth} shown={paneWidth} limits={FIELDS_LIMITS} label="Fields" />
+	<PaneResizer side="right" bind:width={app.toolPanes.fields.width} shown={paneWidth} limits={TOOL_PANE_LIMITS.fields} label="Fields" />
 	<div class="flex min-h-0 flex-[2] flex-col">
 		<div class="flex items-center gap-2 px-3 pt-3 pb-2">
 			<h2 class="flex-1 text-sm font-semibold">Fields</h2>

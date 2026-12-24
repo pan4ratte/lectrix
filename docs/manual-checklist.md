@@ -439,7 +439,15 @@ multi-page TIFF, a CMYK JPEG if you have one.
 
 - [ ] **Create PDF** on the start screen, then **Add files**: every picture shows as a page,
       upright, each TIFF page as a page of its own. A WebP or HEIC file is refused by name.
-- [ ] Create with **Same as the picture**, save, and open the file in Acrobat Reader, Edge,
+- [ ] Hide the files at the left and the settings at the right with the buttons at the ends
+      of the toolbar's row, and with F4; drag their edges. Close Lectrix and open the view
+      again: they are as you left them. **Create** is at the end of the toolbar, also in a
+      narrow window, where it wraps. **Combine files** has the same panes, as you left them
+      here.
+- [ ] The settings in both themes, with a picture and an e-book in the list: nothing is cut
+      off at the pane's narrowest. The button at the top of the Files panel
+      reverses the files and their pages.
+- [ ] Create with **Same as picture**, save, and open the file in Acrobat Reader, Edge,
       Firefox and Foxit: every page upright, the size Acrobat's **Create PDF** gives the
       same picture, the colours the same (the CMYK one not inverted), transparent PNGs
       transparent. Print a page from Acrobat Reader.
@@ -455,7 +463,7 @@ multi-page TIFF, a CMYK JPEG if you have one.
 - [ ] Drop pictures on the window: a note offers **Create PDF**, which opens the view with
       them. Drop them on the Create view: they are added.
 - [ ] Drop two photos and an EPUB book on **Combine files** among PDFs: they are added, the
-      book's pages counted as it is read, and the pane says to use Create PDF for their
+      book's pages counted as it is read, and the settings say to use Create PDF for their
       pages' options. Combine: the Save dialog starts in the photos' folder, the photos are
       pages their own size with no bookmark of their own, the book's bookmarks are there.
 - [ ] **One PDF per file**: a tab for each file, named after it; the Save dialog starts in

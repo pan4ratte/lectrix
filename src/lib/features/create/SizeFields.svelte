@@ -71,13 +71,14 @@
 	{/key}
 {/snippet}
 
-<span aria-hidden="true">Size</span>
-<div class="flex min-w-0 items-center gap-1.5">
-	{@render sideField('width', width)}
-	<span aria-hidden="true">×</span>
-	{@render sideField('height', height)}
-	<span>{sizeUnit(locale)}</span>
+<div class="flex min-w-0 flex-col gap-[6px]">
+	<div class="flex min-w-0 items-center gap-1.5">
+		{@render sideField('width', width)}
+		<span aria-hidden="true">×</span>
+		{@render sideField('height', height)}
+		<span>{sizeUnit(locale)}</span>
+	</div>
+	{#if wrong}
+		<p id="{id}-problem" class="text-xs text-danger" role="alert">{sizeLimitsText(locale)}</p>
+	{/if}
 </div>
-{#if wrong}
-	<p id="{id}-problem" class="col-start-2 text-xs text-danger" role="alert">{sizeLimitsText(locale)}</p>
-{/if}

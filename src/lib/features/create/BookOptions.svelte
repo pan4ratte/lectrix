@@ -1,7 +1,7 @@
 <script lang="ts">
 	// How e-books are laid out (section 6.16): the page, its margins and the size of the text.
-	// In the Create view's pane, and in the dialog that inserts files into a document (section
-	// 6.7). The text has the size of what is around it.
+	// In the Create view's settings, and in the dialog that inserts files into a document
+	// (section 6.7).
 	import Dropdown from '#lib/components/Dropdown.svelte';
 	import type { BookPage, CreateSettings } from '#lib/ipc/index.ts';
 
@@ -22,40 +22,46 @@
 	const sizes = $derived(textSizeOptions(settings.textSize));
 </script>
 
-<div class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
-	<span aria-hidden="true">Page</span>
-	<Dropdown
-		class="h-7 min-w-0"
-		value={settings.bookPage}
-		label="E-book page"
-		options={BOOK_PAGES}
-		onchange={(bookPage: BookPage) =>
-			onchange({ bookPage, bookMargin: marginForPage(settings.bookPage, bookPage, settings.bookMargin) })}
-	/>
-	{#if settings.bookPage === 'custom'}
-		<SizeFields
-			width={settings.bookWidth}
-			height={settings.bookHeight}
-			of="E-book page"
-			field="book"
-			bind:bad={badSize}
-			onchange={(side, points) => onchange(side === 'width' ? { bookWidth: points } : { bookHeight: points })}
+<div class="option-fields">
+	<div class="option-field option-wide">
+		<span class="option-label" aria-hidden="true">Page</span>
+		<Dropdown
+			value={settings.bookPage}
+			label="E-book page"
+			options={BOOK_PAGES}
+			onchange={(bookPage: BookPage) =>
+				onchange({ bookPage, bookMargin: marginForPage(settings.bookPage, bookPage, settings.bookMargin) })}
 		/>
+	</div>
+	{#if settings.bookPage === 'custom'}
+		<div class="option-field option-wide">
+			<span class="option-label" aria-hidden="true">Size</span>
+			<SizeFields
+				width={settings.bookWidth}
+				height={settings.bookHeight}
+				of="E-book page"
+				field="book"
+				bind:bad={badSize}
+				onchange={(side, points) => onchange(side === 'width' ? { bookWidth: points } : { bookHeight: points })}
+			/>
+		</div>
 	{/if}
-	<span aria-hidden="true">Margins</span>
-	<Dropdown
-		class="h-7 min-w-0"
-		value={margins.value}
-		label="E-book margins"
-		options={margins.options}
-		onchange={(bookMargin: number) => onchange({ bookMargin })}
-	/>
-	<span aria-hidden="true">Text size</span>
-	<Dropdown
-		class="h-7 min-w-0"
-		value={sizes.value}
-		label="E-book text size"
-		options={sizes.options}
-		onchange={(textSize: number) => onchange({ textSize })}
-	/>
+	<div class="option-field">
+		<span class="option-label" aria-hidden="true">Margins</span>
+		<Dropdown
+			value={margins.value}
+			label="E-book margins"
+			options={margins.options}
+			onchange={(bookMargin: number) => onchange({ bookMargin })}
+		/>
+	</div>
+	<div class="option-field">
+		<span class="option-label" aria-hidden="true">Text size</span>
+		<Dropdown
+			value={sizes.value}
+			label="E-book text size"
+			options={sizes.options}
+			onchange={(textSize: number) => onchange({ textSize })}
+		/>
+	</div>
 </div>

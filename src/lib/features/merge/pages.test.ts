@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	History,
 	gatherPages,
-	moveItem,
+	moveItems,
 	movePages,
 	nudgePages,
+	pagesByFile,
 	removePages,
 	reportDetail,
 	rotatePages,
@@ -45,16 +46,20 @@ describe('moving pages', () => {
 describe('moving files', () => {
 	it('drops an item into a gap of the list as it is', () => {
 		const list = ['a', 'b', 'c', 'd'];
-		expect(moveItem(list, 0, 2)).toEqual(['b', 'a', 'c', 'd']);
-		expect(moveItem(list, 0, 4)).toEqual(['b', 'c', 'd', 'a']);
-		expect(moveItem(list, 3, 0)).toEqual(['d', 'a', 'b', 'c']);
-		expect(moveItem(list, 2, 1)).toEqual(['a', 'c', 'b', 'd']);
+		expect(moveItems(list, [0], 2)).toEqual(['b', 'a', 'c', 'd']);
+		expect(moveItems(list, [0], 4)).toEqual(['b', 'c', 'd', 'a']);
+		expect(moveItems(list, [3], 0)).toEqual(['d', 'a', 'b', 'c']);
+		expect(moveItems(list, [2], 1)).toEqual(['a', 'c', 'b', 'd']);
 		// The gaps beside it leave it where it is.
-		expect(moveItem(list, 1, 1)).toEqual(list);
-		expect(moveItem(list, 1, 2)).toEqual(list);
+		expect(moveItems(list, [1], 1)).toEqual(list);
+		expect(moveItems(list, [1], 2)).toEqual(list);
 		// Past the ends is the ends; an item that is not there moves nothing.
-		expect(moveItem(list, 1, 99)).toEqual(['a', 'c', 'd', 'b']);
-		expect(moveItem(list, 9, 0)).toEqual(list);
+		expect(moveItems(list, [1], 99)).toEqual(['a', 'c', 'd', 'b']);
+		expect(moveItems(list, [9], 0)).toEqual(list);
+		// Several go together, in their order, also from places apart.
+		expect(moveItems(list, [0, 2], 4)).toEqual(['b', 'd', 'a', 'c']);
+		expect(moveItems(list, [1, 3], 0)).toEqual(['b', 'd', 'a', 'c']);
+		expect(moveItems(list, [0, 2], 2)).toEqual(['b', 'a', 'c', 'd']);
 	});
 
 	const from = (sources: number[]): CombinePage[] => sources.map((source, i) => ({ key: i + 1, source, page: i, rotation: 0 }));
@@ -76,6 +81,12 @@ describe('moving files', () => {
 		expect(keysOf(gatherPages(mixed, [20, 10, 30], 20))).toEqual([2, 4, 1, 3, 5]);
 		// 30 before 20: before 20's first page; 10's and 20's pages keep their order.
 		expect(keysOf(gatherPages(mixed, [10, 30, 20], 30))).toEqual([1, 5, 2, 3, 4]);
+	});
+
+	it('puts files in another order, each with its pages together as they were', () => {
+		const list = from([10, 10, 20, 30]);
+		expect(keysOf(pagesByFile(list, [30, 20, 10]))).toEqual([4, 3, 1, 2]);
+		expect(keysOf(pagesByFile(from([10, 20, 10, 20]), [20, 10]))).toEqual([2, 4, 1, 3]);
 	});
 
 	it('skips files without pages in the list, and moves nothing for one of them', () => {

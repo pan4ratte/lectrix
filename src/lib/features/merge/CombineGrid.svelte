@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Every page of the result in one grid (section 6.4): the shared page grid, with each
 	// page's label under it. Under the pointer, the label has the buttons that turn or
-	// remove its page after it, in a bar in the label's place. A selected page has the colour
-	// of its file, which the list of files shows beside the file's name. Selecting, dragging,
-	// the keys and the size of the pictures are the grid's (`PageGrid.svelte`).
+	// remove its page after it, in a bar in the label's place. Its tooltip names its
+	// file; with `colors`, a selected page and the one under the pointer have the file's
+	// colour, which the list of files shows beside its name. Selecting, dragging, the keys and the size of the pictures are the grid's (`PageGrid.svelte`).
 	import { RotateCcw, RotateCw, X } from '@lucide/svelte';
 
 	import PageGrid from '#lib/components/PageGrid.svelte';
@@ -13,7 +13,7 @@
 	import type { CombineState } from './combine.svelte.ts';
 	import type { CombinePage } from './pages.ts';
 
-	let { combine, label = 'Pages of the combined file' }: { combine: CombineState; label?: string } = $props();
+	let { combine, label, colors }: { combine: CombineState; label: string; colors: boolean } = $props();
 
 	function picture(page: CombinePage): GridPicture | null {
 		const source = combine.source(page.source);
@@ -68,7 +68,7 @@
 	onzoom={(factor, notch) => (notch ? combine.zoom.zoomNotch(factor) : combine.zoom.zoomPinch(factor))}
 	onlargest={(size) => combine.zoom.setLargest(size)}
 	captionHeight={CAPTION_HEIGHT}
-	accent={colorOf}
+	accent={colors ? colorOf : undefined}
 	tip={(page) => combine.source(page.source)?.name ?? null}
 >
 	{#snippet tools(page: CombinePage)}

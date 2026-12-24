@@ -31,9 +31,10 @@ import { FilesReading } from './reading.svelte.ts';
 import {
 	History,
 	gatherPages,
-	moveItem,
+	moveItems,
 	movePages,
 	nudgePages,
+	pagesByFile,
 	removePages,
 	reportDetail,
 	rotatePages,
@@ -42,7 +43,7 @@ import {
 	type CombinePage
 } from './pages.ts';
 
-/** Distinct colors that tell files apart in the grid (`--lectrix-source-N` tokens). */
+/** Distinct colors that tell files apart in the Combine view (`--lectrix-source-N` tokens). */
 export const SOURCE_COLORS = 6;
 
 export interface CombineSource {
@@ -85,8 +86,28 @@ export interface Snapshot {
 	order: number[];
 }
 
+/** The files selected in the list, by their ids. */
+class FileSelection extends GridSelection {
+	constructor(private readonly ids: () => number[]) {
+		super();
+	}
+
+	protected keys(): number[] {
+		return this.ids();
+	}
+
+	/** Files were made again under other ids. */
+	rename(to: (id: number) => number) {
+		this.selected = this.selected.map(to);
+		if (this.focusKey !== null) this.focusKey = to(this.focusKey);
+		if (this.anchor !== null) this.anchor = to(this.anchor);
+	}
+}
+
 export class CombineState extends GridSelection {
 	sources = $state<CombineSource[]>([]);
+	/** Which files are selected, apart from the pages. */
+	readonly files = new FileSelection(() => this.sources.map((s) => s.id));
 	/** Files being read as they are added: how far, once it takes a moment. */
 	readonly reading = new FilesReading(() => void stopReading().catch(() => {}));
 	/** The view has closed: files that arrive now are closed again. */
@@ -254,36 +275,61 @@ export class CombineState extends GridSelection {
 		return pages.map((page) => ({ key: this.nextKey++, source, page, rotation: 0 }));
 	}
 
-	/** Puts a file's pages that are not in the list back, at the end, in their order. */
-	restoreFile(id: number) {
-		const source = this.source(id);
-		if (!source) return;
-		const present = new Set(this.pages.filter((p) => p.source === id).map((p) => p.page));
-		const missing = source.pages.map((_, i) => i).filter((i) => !present.has(i));
-		if (missing.length) this.change({ pages: [...this.pages, ...this.newPages(id, missing)] });
+	/** Puts the files' pages that are not in the list back, at the end, in their order. */
+	restoreFiles(ids: readonly number[]) {
+		const missing = ids.flatMap((id) => {
+			const present = new Set(this.pages.filter((p) => p.source === id).map((p) => p.page));
+			const pages = this.source(id)?.pages.map((_, i) => i) ?? [];
+			return this.newPages(
+				id,
+				pages.filter((i) => !present.has(i))
+			);
+		});
+		if (missing.length) this.change({ pages: [...this.pages, ...missing] });
 	}
 
-	removeFile(id: number) {
-		this.remove(new Set(this.pages.filter((p) => p.source === id).map((p) => p.key)));
+	/** Leaves the files out: takes their pages out of the list. */
+	removeFiles(ids: readonly number[]) {
+		this.remove(new Set(this.pages.filter((p) => ids.includes(p.source)).map((p) => p.key)));
+	}
+
+	/** The files' ids as listed once `ids` went into gap `gap` of the list as it is (0 is
+	 * before the first file), together and in their order; null if that changes nothing. */
+	orderWith(ids: readonly number[], gap: number): number[] | null {
+		const from = this.sources.flatMap((s, i) => (ids.includes(s.id) ? [i] : []));
+		const order = moveItems(this.sources, from, gap).map((s) => s.id);
+		return order.every((id, i) => id === this.sources[i]?.id) ? null : order;
 	}
 
 	/**
-	 * Puts a file at another place in the list: into gap `gap` of the list as it is (0 is
-	 * before the first file). Its pages go with it: they come together before the pages of
-	 * the file listed after it (`gatherPages`). One undo step.
+	 * Puts files at another place in the list (`orderWith`). Their pages go with them: each
+	 * file's come together before the pages of the file listed after it (`gatherPages`).
+	 * One undo step.
 	 */
-	moveFile(id: number, gap: number) {
-		const from = this.sources.findIndex((s) => s.id === id);
-		const sources = moveItem(this.sources, from, gap);
-		if (sources.every((s, i) => s === this.sources[i])) return;
-		const order = sources.map((s) => s.id);
-		this.change({ pages: gatherPages(this.pages, order, id), order });
+	moveFiles(ids: readonly number[], gap: number) {
+		const order = this.orderWith(ids, gap);
+		if (!order) return;
+		// From the last to the first, so each finds the pages of the one after it in place.
+		const pages = order.filter((id) => ids.includes(id)).reduceRight((all, id) => gatherPages(all, order, id), this.pages);
+		this.change({ pages, order });
 	}
 
-	/** Moves a file one place up (`-1`) or down (`1`) the list. */
-	nudgeFile(id: number, direction: 1 | -1) {
-		const from = this.sources.findIndex((s) => s.id === id);
-		if (from >= 0) this.moveFile(id, direction < 0 ? from - 1 : from + 2);
+	/** Moves files one place up (`-1`) or down (`1`) the list, as a block. */
+	nudgeFiles(ids: readonly number[], direction: 1 | -1) {
+		const indexes = this.sources.flatMap((s, i) => (ids.includes(s.id) ? [i] : []));
+		const first = indexes[0];
+		const last = indexes[indexes.length - 1];
+		if (first === undefined || last === undefined) return;
+		if (direction < 0 ? first === 0 : last === this.sources.length - 1) return;
+		this.moveFiles(ids, direction < 0 ? first - 1 : last + 2);
+	}
+
+	/** Lists the files the other way round; their pages go with them, each file's together
+	 * in the order they have. */
+	reverseFiles() {
+		if (this.running || this.sources.length < 2) return;
+		const order = this.sources.map((s) => s.id).reverse();
+		this.change({ order, pages: pagesByFile(this.pages, order) });
 	}
 
 	// ----- editing the list (undoable) -----
