@@ -79,6 +79,12 @@ test('fields are made, changed and deleted in Prepare form, and fill in after', 
 		await (await browser.$('div*=Prepare form')).click();
 		await (await browser.$('[data-prepare-bar]')).waitForDisplayed({ timeoutMsg: 'the Prepare form bar did not show' });
 		assert.ok(await (await browser.$('[data-fields-pane]')).isDisplayed(), 'the Fields pane shows');
+		// It hides and comes back, by its button and the side panes' key.
+		await (await browser.$('button[aria-label="Hide right pane"]')).click();
+		await (await browser.$('[data-fields-pane]')).waitForExist({ reverse: true, timeoutMsg: 'the Fields pane did not hide' });
+		await browser.keys('F4');
+		await (await browser.$('[data-fields-pane]')).waitForExist({ timeoutMsg: 'F4 did not bring the Fields pane back' });
+		await browser.saveScreenshot(join(OUT, 'prepare-form-pane.png'));
 
 		// A text field with a click: the box under it asks for its name.
 		await (await browser.$('[data-prepare-tool="text"]')).click();

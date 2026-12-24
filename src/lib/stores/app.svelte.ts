@@ -593,6 +593,7 @@ class AppStore {
 	get viewPanes(): { left: ToolPaneId | null; right: ToolPaneId | null } | null {
 		if (this.combineActive || this.createActive) return { left: 'files', right: 'settings' };
 		if (this.compareActive) return { left: null, right: 'compare' };
+		if (this.active?.prepare) return { left: null, right: 'fields' };
 		return null;
 	}
 

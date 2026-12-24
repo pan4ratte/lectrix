@@ -66,7 +66,7 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 
 ### General
 
-- The panes of **Combine files**, **Create PDF** and **Compare** can be hidden, as the side panes can: each with the button at its corner, or all with **F4**. Lectrix remembers which you keep open.
+- The panes of **Combine files**, **Create PDF**, **Compare** and **Prepare form** can be hidden, as the side panes can: each with the button at its corner, or all with **F4**. Lectrix remembers which you keep open.
 - The check marks in menus are drawn as the app's other icons are, so they look the same in every menu.
 
 ## 1.6.0

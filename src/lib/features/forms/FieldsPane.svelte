@@ -1,14 +1,18 @@
 <script lang="ts">
-	// The Fields pane of Prepare form (section 6.15), at the right of the pages, resizable: the
+	// The Fields pane of Prepare form (section 6.15), at the right of the pages, which hides and
+	// resizes as the side panes do: the
 	// form's fields, page by page in Tab order (dragged, or moved with Alt+Shift+Up and Down,
 	// to change it), by name as a tree of their dotted names, or those that calculate in the
 	// calculation order (changed the same way); how Tab goes through them; and under the list
 	// the properties of the fields picked. It also takes the mode's keys:
 	// Delete, the arrows (Shift: 10 points), Ctrl+A, Ctrl+X and Ctrl+V; Ctrl+C is the Copy
 	// command's.
+	import { TextCursorInput } from '@lucide/svelte';
+	import { tick, untrack } from 'svelte';
+
 	import Dropdown from '#lib/components/Dropdown.svelte';
-	import PaneResizer from '#lib/components/PaneResizer.svelte';
-	import { TOOL_PANE_LIMITS, shownWidth } from '#lib/components/panes.ts';
+	import PanelEmpty from '#lib/components/PanelEmpty.svelte';
+	import ToolPane from '#lib/components/ToolPane.svelte';
 	import type { DesignWidget, TabOrder } from '#lib/ipc/index.ts';
 	import { isTextInput } from '#lib/shortcuts.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
@@ -22,8 +26,20 @@
 
 	let { tab, prepare }: { tab: DocTab; prepare: PrepareState } = $props();
 
-	let windowWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
-	const paneWidth = $derived(shownWidth(app.toolPanes.fields.width, TOOL_PANE_LIMITS.fields, windowWidth));
+	const TABS = [{ id: 'fields', label: 'Fields', icon: TextCursorInput }];
+
+	// The properties asked for while the pane is hidden: it opens, and then they take the focus.
+	let seenFocus = untrack(() => prepare.propertiesFocus);
+	$effect(() => {
+		const asked = prepare.propertiesFocus;
+		if (asked === seenFocus) return;
+		seenFocus = asked;
+		untrack(() => {
+			if (app.toolPanes.fields.open) return;
+			app.toolPanes.fields.open = true;
+			void tick().then(() => prepare.focusProperties());
+		});
+	});
 
 	const SORTS = [
 		{ value: 'tab' as const, label: 'In Tab order' },
@@ -186,24 +202,18 @@
 	}
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} onkeydowncapture={onKey} />
+<svelte:window onkeydowncapture={onKey} />
 
-<aside
-	class="relative flex shrink-0 flex-col border-l border-line bg-chrome"
-	style:width="{paneWidth}px"
-	aria-label="Fields"
-	data-fields-pane
->
-	<PaneResizer side="right" bind:width={app.toolPanes.fields.width} shown={paneWidth} limits={TOOL_PANE_LIMITS.fields} label="Fields" />
-	<div class="flex min-h-0 flex-[2] flex-col">
-		<div class="flex items-center gap-2 px-3 pt-3 pb-2">
-			<h2 class="flex-1 text-sm font-semibold">Fields</h2>
-			<Dropdown class="h-7 text-sm" label="List the fields" value={prepare.sort} options={SORTS} onchange={(v) => (prepare.sort = v)} />
+<ToolPane pane="fields" side="right" label="Fields" tabs={TABS} active="fields">
+	<div class="flex min-h-0 flex-[2] flex-col" data-fields-pane>
+		<div class="mb-1 flex shrink-0 items-center gap-1 border-b border-line px-2 py-[6px]">
+			<h2 class="flex-1 px-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">Fields</h2>
+			<Dropdown class="h-[28px] text-sm" label="List the fields" value={prepare.sort} options={SORTS} onchange={(v) => (prepare.sort = v)} />
 		</div>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
 			bind:this={list}
-			class="fields-list min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pb-2"
+			class={['fields-list min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pb-2', rows.length === 0 && 'flex flex-col']}
 			role="listbox"
 			aria-label="Fields"
 			aria-multiselectable="true"
@@ -255,13 +265,11 @@
 					</div>
 				{/if}
 			{:else}
-				<p class="px-2 py-1 text-sm text-fg-muted">
-					{#if prepare.sort === 'calc'}
-						No field calculates its value. Give a text field a calculation in its properties.
-					{:else}
-						No fields yet. Pick a field tool in the bar, then click on a page.
-					{/if}
-				</p>
+				{#if prepare.sort === 'calc'}
+					<PanelEmpty icon={TextCursorInput} heading="No calculations">Give a text field a calculation in its properties.</PanelEmpty>
+				{:else}
+					<PanelEmpty icon={TextCursorInput} heading="No fields yet">Pick a field tool in the bar, then click on a page.</PanelEmpty>
+				{/if}
 			{/each}
 		</div>
 		{#if prepare.sort === 'calc'}
@@ -285,7 +293,7 @@
 	<div class="min-h-0 flex-[3] overflow-x-hidden overflow-y-auto border-t border-line">
 		<FieldProperties {tab} {prepare} />
 	</div>
-</aside>
+</ToolPane>
 
 <DuplicateDialog {tab} {prepare} />
 <CopiesDialog {tab} {prepare} />

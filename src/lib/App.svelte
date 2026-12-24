@@ -500,7 +500,10 @@
      (paneButton). A pane without panels has none; while a panel is dragged, a place to drop
      it shows there instead. -->
 {#snippet paneEnd(side: PaneSide)}
-	{#if !panesAway() && (app.panels[side].length > 0 ? !app.isOpen(side) : draggedPanel() !== null)}
+	{#if side === 'right' && app.active?.prepare && !app.toolPanes.fields.open}
+		<!-- (Prepare form's own pane, closed.) -->
+		<div class="w-[40px] shrink-0 border-b border-line bg-chrome"></div>
+	{:else if !panesAway() && (app.panels[side].length > 0 ? !app.isOpen(side) : draggedPanel() !== null)}
 		<div class="flex border-b border-line bg-chrome px-[4px]">
 			<div class="flex h-[40px] w-[32px] items-center">
 				{#if app.panels[side].length === 0}
