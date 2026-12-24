@@ -1,9 +1,9 @@
-// The README's Download button and its two donation buttons (docs/images/button-*.svg):
+// The README's Download button (docs/images/button-download.svg):
 //
 //     node tests/readme/buttons.mjs
 //
-// shieldcn.dev draws them (its text as outlines, so they look the same everywhere), and
-// this gives them Lectrix's gradient in place of its one colour, which shieldcn can't do:
+// shieldcn.dev draws it (its text as outlines, so it looks the same everywhere), and
+// this gives it Lectrix's gradient in place of its one colour, which shieldcn can't do:
 // from the deep blue of the app icon's lower corner to the brand's accent (ADR 0010). Run it
 // again after changing a button's text.
 
@@ -17,10 +17,7 @@ const GRADIENT = ['#4d84e1', '#2f5daa'];
 const FLAT = '2F5DAA';
 
 const BUTTONS = {
-	download: { text: 'download for-Windows, macOS, Linux', icon: 'ri:TbDownload' },
-	support: { text: 'Поддержать-(RU карты)', icon: 'ri:FaHeart' },
-	// (Two hyphens are one in the text; one parts the two shades.)
-	kofi: { text: 'Support on-Ko--fi', icon: 'ri:SiKofi' }
+	download: { text: 'download for-Windows, macOS, Linux', icon: 'ri:TbDownload' }
 };
 
 for (const [name, { text, icon }] of Object.entries(BUTTONS)) {

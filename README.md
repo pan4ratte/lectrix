@@ -1,16 +1,16 @@
 <div align="center">
-   <img src="src-tauri/icons/128x128@2x.png" alt="Lectrix logo" width="128" height="128">
-   <h2>Lectrix</h2>
-   <p>Free, open-source PDF editor for Windows, macOS and Linux:<br>lightweight, fast, and designed with care</p>
+<img src="src-tauri/icons/128x128@2x.png" alt="Lectrix logo" width="96" height="96">
+<summary><h1>Lectrix</h1></summary>
+<p>Free, open-source PDF editor for Windows, macOS and Linux:<br>lightweight, fast, and designed with care</p>
+<p><a href="https://github.com/pan4ratte/lectrix/releases/latest"><img alt="Download for Windows, macOS and Linux" src="docs/images/button-download.svg"></a></p>
+<p>
+<a href="#features">Features</a> &nbsp;·&nbsp;
+<a href="#how-lectrix-compares">How it compares</a> &nbsp;·&nbsp;
+<a href="CHANGELOG.md">What’s new</a> &nbsp;·&nbsp;
+<a href="https://ko-fi.com/pan4ratte">Support on Ko-fi</a> &nbsp;·&nbsp;
+<a href="https://pay.cloudtips.ru/p/c0e8eac4">Поддержать (RU карты)</a>
+</p>
 </div>
-<br>
-<div align="center">
-<a href="https://github.com/pan4ratte/lectrix/releases/latest"><img alt="Download for Windows, macOS and Linux" src="docs/images/button-download.svg"></a>
-<br><br>
-<a href="https://ko-fi.com/pan4ratte"><img alt="Support Lectrix on Ko-fi" src="docs/images/button-kofi.svg"></a>
-<a href="https://pay.cloudtips.ru/p/c0e8eac4"><img alt="Поддержать Lectrix (российские карты)" src="docs/images/button-support.svg"></a>
-</div>
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
@@ -25,6 +25,16 @@
 - **Lightweight and fast.** The Windows installer is about 9 MB. On a mid-range laptop the window is up in a tenth of a second, and the first page of a 1,000-page book is on screen within about 0.7 seconds of launch.
 - **Designed with care.** A modern, well thought-out interface that takes the pain out of the part of a PDF app you meet most: everyday use. Choose a light or a dark theme, dock the annotation toolbar or let it float at any edge of the pages, pick the quick tools offered for selected text, move the side panels between the two panes, and change any keyboard shortcut.
 - **Careful with your files.** Saving never leaves a half-written file behind, and a copy of your unsaved changes, kept every two minutes, is offered back after a crash.
+
+
+## What Lectrix is not
+
+- **Not a copy of Acrobat.** Lectrix has its own ideas about how a PDF app should look and feel, and aims to be better to use than Acrobat and apps like it. What it shares with them is the file format, so your documents open in all of them.
+- **Not a reverse-engineered replacement.** It is written from scratch, on the open-source MuPDF engine and the published PDF standard.
+- **Not an enterprise app.** It has no accounts to manage, no admin console and no cloud to sign in to.
+- **Not a commercial product.** There is nothing to buy and nothing to upgrade to.
+
+Lectrix is an app for ordinary people, made with care for comfortable reading and everyday use by someone who uses it every day.
 
 
 ## Features
@@ -220,7 +230,7 @@ Pull requests are welcome too. [CONTRIBUTING.md](CONTRIBUTING.md) explains how t
 
 My name is Mark Ingrem. I build various tools for scientific research, and add-ons that make life easier for people using Obsidian and other programs. More of my projects can be found on my [GitHub](https://github.com/pan4ratte) page.
 
-If Lectrix is useful to you, you can [support its development](https://pay.cloudtips.ru/p/c0e8eac4). The page takes cards issued in Russia.
+If Lectrix is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/pan4ratte), or with a card issued in Russia on [CloudTips](https://pay.cloudtips.ru/p/c0e8eac4).
 
 
 ## Licence and third-party software
