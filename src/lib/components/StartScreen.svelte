@@ -9,8 +9,8 @@
 	// on a row or card opens the file; the folder is in the name's tooltip. A star pins a file
 	// to the top of the list, and a right-click offers opening it, pinning it, showing it in
 	// its folder and removing it. Dragged onto a tool, a file is what the tool works on
-	// (recentDrag.svelte.ts). After an update, a block beside the app's name links to
-	// What's new. Also shown over open documents, from the title bar's icon and name.
+	// (recentDrag.svelte.ts). After an update, a block beside the app's name says what it
+	// brings and opens What's new. Also shown over open documents, from the title bar's icon and name.
 	import { ArrowUpRight, FileImage, FolderOpen, GitCompareArrows, ImagePlus, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Signature, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
 	import type { Component } from 'svelte';
@@ -258,18 +258,25 @@
 			</div>
 			{#if app.updatedTo !== null}
 				<div class="start-update" role="status" transition:updateNoteMotion>
-					<span class="shrink-0 text-accent"><Sparkles size={18} aria-hidden="true" /></span>
-					<p class="min-w-0 flex-1 truncate font-medium">{app.updatedTo ? `Updated to ${app.updatedTo}` : 'Updated'}</p>
-					<button type="button" class="start-update-dismiss" onclick={() => (app.updatedTo = null)}>Dismiss</button>
+					<!-- The whole block, but the close button over its end. -->
 					<button
 						type="button"
-						class="button start-update-open"
+						class="start-update-open"
 						onclick={() => {
 							app.updatedTo = null;
 							openWhatsNew();
 						}}
 					>
-						See what’s new
+						<span class="shrink-0 text-accent"><Sparkles size={18} aria-hidden="true" /></span>
+						<span class="start-update-text">
+							<span class="start-update-title truncate">{app.updatedTo.version ? `What’s new in ${app.updatedTo.version}` : 'What’s new'}</span>
+							{#if app.updatedTo.headline}
+								<span class="start-update-headline truncate">{app.updatedTo.headline}</span>
+							{/if}
+						</span>
+					</button>
+					<button type="button" class="icon-button start-update-dismiss" aria-label="Dismiss" onclick={() => (app.updatedTo = null)}>
+						<X size={14} aria-hidden="true" />
 					</button>
 				</div>
 			{/if}

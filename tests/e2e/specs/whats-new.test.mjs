@@ -19,6 +19,10 @@ const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const newest = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').split(/^## /m)[1];
 const SECTIONS = [...newest.matchAll(/^### (.+?)\r?$/gm)].map((m) => m[1]);
 
+/** The running version's headline: the paragraph under its heading. */
+const running = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').split(`\n## ${version}`)[1];
+const HEADLINE = running.split(/\r?\n/).slice(1).find((l) => l.trim());
+
 /** A state file left by an older version. */
 function updatedState() {
 	rmSync(STATE, { force: true });
@@ -48,7 +52,7 @@ test('on the start screen, the update is told beside the name, once', async () =
 	let run = await launch([], { env });
 	try {
 		const { browser } = run;
-		const block = await browser.$(`//*[@role="status"][contains(., "Updated to ${version}")]`);
+		const block = await browser.$(`//*[@role="status"][contains(., "What’s new in ${version}")]`);
 		await block.waitForDisplayed({ timeout: 15000, timeoutMsg: 'no note beside the name after the update' });
 		await browser.saveScreenshot(join(OUT, 'whats-new-start-screen.png'));
 		const beside = await browser.execute(() => {
@@ -69,9 +73,17 @@ test('on the start screen, the update is told beside the name, once', async () =
 		assert.deepEqual(beside, { right: true, level: true, left: 0, end: 0 }, 'the note is over the second and third columns, as wide as both');
 		const toolsTop = () => browser.execute(() => document.querySelector('.start-tool')?.getBoundingClientRect().top);
 		const topWithNote = await toolsTop();
-		assert.equal(await (await browser.$('//*[@role="status"][contains(., "was updated")]')).isExisting(), false, 'no notification as well');
+		assert.equal(await (await browser.$('//*[@role="status"][contains(., "was updated to")]')).isExisting(), false, 'no notification as well');
+		assert.equal(await browser.execute(() => document.querySelector('.start-update-headline')?.textContent), HEADLINE, 'the note gives the headline');
+		// All of it is the button, but the close button.
+		const hits = await browser.execute(() => {
+			const r = document.querySelector('.start-update').getBoundingClientRect();
+			const at = (x, y) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? document.elementFromPoint(x, y)?.closest('button')?.className;
+			return [at(r.left + 3, r.top + r.height / 2), at(r.left + r.width / 2, r.top + 3), at(r.right - 3, r.top + r.height / 2), at(r.right - 22, r.top + r.height / 2)];
+		});
+		assert.deepEqual(hits, ['start-update-open', 'start-update-open', 'start-update-open', 'Dismiss']);
 
-		await (await block.$('button=See what’s new')).click();
+		await (await block.$('.start-update-open')).click();
 		const shown = await waitForChanges(browser, 'What’s new');
 		await browser.saveScreenshot(join(OUT, 'whats-new.png'));
 		assert.ok(shown.versions.includes(`Version ${version}`), `versions shown: ${shown.versions.join(', ')}`);
@@ -129,7 +141,27 @@ test('with a document open, a notification tells the update', async () => {
 		const notice = await browser.$(`//*[@role="status"][contains(., "Lectrix was updated to ${version}")]`);
 		await notice.waitForDisplayed({ timeout: 15000, timeoutMsg: 'no notification after the update' });
 		await browser.saveScreenshot(join(OUT, 'whats-new-notification.png'));
-		await (await notice.$('button=What’s new')).click();
+		// One row across the notification, its words in full, the headline under it, as wide,
+		// and the link last.
+		const row = await browser.execute(() => {
+			const box = document.querySelector('.notice-news').getBoundingClientRect();
+			const detail = document.querySelector('.notice-news-detail');
+			const parts = [...document.querySelector('.notice-news').children].slice(0, 3).map((e) => e.getBoundingClientRect());
+			const link = document.querySelector('.notice-news .notice-link').getBoundingClientRect();
+			const text = document.querySelector('.notice-news p');
+			const under = detail.getBoundingClientRect();
+			return {
+				inOrder: parts.every((r, i) => i === 0 || r.left >= parts[i - 1].right),
+				level: parts.every((r) => Math.abs(r.top + r.height / 2 - parts[0].top - parts[0].height / 2) < 1),
+				ends: box.right - parts.at(-1).right < 18 && parts[0].left - box.left < 18,
+				whole: text.scrollWidth <= text.clientWidth,
+				under: under.top >= parts[2].bottom && under.left - box.left < 18 && box.right - under.right < 18,
+				link: link.top >= under.bottom && Math.abs(link.left - under.left) < 1,
+				headline: detail.textContent
+			};
+		});
+		assert.deepEqual(row, { inOrder: true, level: true, ends: true, whole: true, under: true, link: true, headline: HEADLINE });
+		await (await notice.$('button=See what’s new')).click();
 		await waitForChanges(browser, 'What’s new');
 		// (It takes a moment to go: it sinks out of its place.)
 		await notice.waitForExist({ reverse: true, timeout: 2000, timeoutMsg: 'the button did not dismiss the notification' });

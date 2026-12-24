@@ -176,10 +176,12 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       Lectrix closes, the installer shows its progress window (Windows; an administrator
       answers a UAC prompt first, ADR 0015) and Lectrix opens again; Help > About shows
       the new version, and it is still in the same folder. It started on the start screen:
-      "Updated to <version>" sits to the right of the name; See what's new opens the
-      changelog. The next start doesn't show it.
+      "What's new in <version>" with the version's headline sits to the right of the name;
+      a click anywhere on it opens the changelog, and its close button puts it away. The
+      next start doesn't show it.
 - [ ] After an update, open a PDF from File Explorer as the first start: a notification
-      "Lectrix was updated to <version>" with What's new, instead of the start screen's.
+      "Lectrix was updated to <version>" with the version's headline and See what's new,
+      instead of the start screen's.
 - [ ] Windows: Update, then Later, then close Lectrix: the installer runs and does not
       reopen Lectrix. The next start is the new version.
 - [ ] If Lectrix was installed without "Open PDF files with Lectrix", it is still not

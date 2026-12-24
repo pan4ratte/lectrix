@@ -105,7 +105,7 @@ export function rehearseUpdateError(what: 'check' | 'download') {
 }
 
 export async function rehearseUpdated(where: 'start screen' | 'notification') {
-	showUpdated(await runningVersion(), where);
+	await showUpdated(await runningVersion(), where);
 }
 
 export function rehearseInfo() {

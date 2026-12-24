@@ -147,6 +147,12 @@ export function changesSince(notes: string | null, current: string): Release[] {
 	);
 }
 
+/** The headline of `version` as plain text; '' if the changelog lacks it. */
+export function headlineOf(releases: readonly Release[], version: string): string {
+	const intro = releases.find((r) => r.version === version)?.intro ?? [];
+	return intro.map((line) => line.map((s) => s.text).join('')).join(' ');
+}
+
 /** True if `release` lists anything (an empty "Unreleased" doesn't). */
 export function hasChanges(release: Release): boolean {
 	return release.intro.length > 0 || release.sections.some((s) => s.items.length > 0);

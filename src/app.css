@@ -3514,43 +3514,61 @@ button.shortcut-key:hover,
 .text-link:hover {
 	color: var(--lectrix-accent);
 }
-/* The start screen's note after an update, beside the app's name (at the right; under it
-   in a narrow window), with its close button at the right end, centred. As wide as its
-   words, so it fits beside the name over the tools' three cards. */
-/* The update's note: the third tool column's place and width, beside the heading. */
-/* The update's note on the start screen: as tall as the heading's row, its button 6 px
-   clear of its edges. */
+/* The start screen's note after an update, beside the app's name: over the tools' second and
+   third columns, as tall as the heading's row. All of it is one button, which reacts to the
+   pointer as the tools' cards do, with the close button over its right end. */
 .start-update {
-	display: flex;
+	position: relative;
 	height: var(--start-head-h);
 	min-width: 0;
+}
+.start-update-open {
+	display: flex;
+	width: 100%;
+	height: 100%;
 	align-items: center;
-	gap: 10px;
-	padding: 0 6px 0 14px;
+	gap: 12px;
+	padding: 0 42px 0 14px;
 	border: 1px solid var(--lectrix-line);
 	border-radius: var(--radius-panel);
 	background: var(--lectrix-surface-raised);
+	box-shadow: var(--lectrix-shadow-rest);
+	text-align: left;
+	transition:
+		border-color var(--lectrix-duration-base),
+		background-color var(--lectrix-duration-base);
 }
-.start-update-open {
+.start-update-open:is(:hover, :focus-visible) {
+	border-color: var(--lectrix-card-hover-line);
+	background: var(--lectrix-tint);
+}
+.start-update-open:active {
+	background: var(--lectrix-tint-strong);
+}
+.start-update-text {
+	display: flex;
 	min-width: 0;
-	flex-shrink: 0;
-	white-space: nowrap;
+	flex: 1;
+	flex-direction: column;
+	line-height: 1.3;
 }
-/* Dismiss: a button of text alone, as tall as See what's new, filled under the pointer. */
-.start-update-dismiss {
-	height: 32px;
-	flex-shrink: 0;
-	padding: 0 10px;
-	border-radius: var(--radius-control);
+.start-update-title {
+	color: var(--lectrix-fg-strong);
+	font-size: 13.5px;
+	font-weight: 600;
+}
+/* One line: What's new has the rest. */
+.start-update-headline {
 	color: var(--lectrix-fg-muted);
-	white-space: nowrap;
+	font-size: 12px;
 }
-.start-update-dismiss:hover {
-	background: var(--lectrix-hover);
-	color: var(--lectrix-fg);
-}
-.start-update-dismiss:active {
-	background: var(--lectrix-pressed);
+.start-update-dismiss {
+	position: absolute;
+	top: 50%;
+	right: 10px;
+	width: 24px;
+	height: 24px;
+	margin-top: -12px;
 }
 /* A link in a dialog's text (the update's "See what's new"): the accent, underlined
    under the pointer. A button, since a real link would navigate the webview. */
@@ -3564,6 +3582,32 @@ button.shortcut-key:hover,
 .notice {
 	flex-shrink: 0;
 	box-shadow: 0 4px 12px var(--lectrix-page-shadow);
+}
+/* News of the app itself (an update): its icon, words and close button in one row, what it
+   says more under them, both as wide as the notification, and a link last. The icon's rounded
+   square is 28 px (the image has a margin round it). */
+.notice-news {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	padding: 16px;
+}
+/* The close button's cross, not its box, ends where the words do. */
+.notice-news .icon-button {
+	margin-right: -5px;
+}
+.notice-news-detail {
+	flex-basis: 100%;
+	color: var(--lectrix-fg-muted);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+.notice-news-icon {
+	width: 35px;
+	height: 35px;
+	flex-shrink: 0;
+	margin: -3.5px;
 }
 /* The place of a notification in their column, which opens and closes as one comes and
    goes (`noticeMotion`): the space above it is its own, so that it closes with it. The

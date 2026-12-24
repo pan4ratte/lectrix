@@ -9,6 +9,7 @@ import {
 	changesSince,
 	compareVersions,
 	hasChanges,
+	headlineOf,
 	loadChangelog,
 	localize,
 	parseChangelog,
@@ -83,6 +84,12 @@ describe('parseChangelog', () => {
 			],
 			[{ text: 'Faster.', bold: false }]
 		]);
+	});
+
+	it('gives a version’s headline as plain text', () => {
+		expect(headlineOf(releases, '1.1.0')).toBe('A short intro over two lines.');
+		expect(headlineOf(releases, '1.0.0')).toBe('');
+		expect(headlineOf(releases, '9.9.9')).toBe('');
 	});
 
 	it('leaves out comments and the title', () => {

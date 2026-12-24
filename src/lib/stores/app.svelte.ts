@@ -247,6 +247,9 @@ export interface Toast {
 	message: string;
 	suggestion?: string | null;
 	action?: { label: string; run: () => void };
+	/** News of the app itself (an update): the app's icon and the message in one row, and under
+	 * it, as wide as the notification, the suggestion and the action as a link. */
+	news?: boolean;
 }
 
 let toastSeq = 0;
@@ -366,9 +369,10 @@ class AppStore {
 	/** What's new shows the changes an update brings, before updating, rather than the
 	 * changelog of the version running. */
 	whatsNewUpdate = $state<UpdateInfo | null>(null);
-	/** The version Lectrix was updated to, when it started on the start screen: shown there,
-	 * beside the app's name, until dismissed or followed (section 6.6). */
-	updatedTo = $state<string | null>(null);
+	/** The version Lectrix was updated to ('' if unknown) and its headline in the changelog,
+	 * when it started on the start screen: shown there, beside the app's name, until
+	 * dismissed or followed (section 6.6). */
+	updatedTo = $state<{ version: string; headline: string } | null>(null);
 	dialog = $state<DialogRequest | null>(null);
 	passwordPrompts = $state<PasswordRequest[]>([]);
 	/** A dialog is open. The system's menu bar on macOS, which a dialog does not cover as it

@@ -6,6 +6,18 @@ shows this file, and each GitHub release is written from it. How to write it (th
 the wording, translations): docs/releasing.md, "The changelog".
 -->
 
+## Unreleased
+
+After an update, Lectrix tells you at a glance what the new version brings.
+
+### Start screen
+
+- Changed: After an update, the note beside Lectrix's name sums up what the new version brings. Click anywhere on it to see all the changes.
+
+### Installation and updates
+
+- Changed: With a document open, the notification after an update sums up what the new version brings too.
+
 ## 1.7.0
 
 Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and split documents, crop, replace and add blank pages in Organize pages.
