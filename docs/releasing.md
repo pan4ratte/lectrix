@@ -76,11 +76,12 @@ Documents side by side, and pages that appear sooner.
 ### Viewer and tabs
 
 - **View > Page display** can show two pages side by side.
-- Pages appear sooner while scrolling.
+- Changed: Pages appear sooner while scrolling.
+- Fixed: The search bar's counter shows the match number in full.
 
 ### General
 
-- Lectrix starts faster.
+- Changed: Lectrix starts faster.
 ```
 
 Under each version, the sections with changes, in this order (`SECTIONS` in
@@ -113,8 +114,8 @@ table.
 - One line per change, saying what people can do or see now, not how it was done: "Pages
   appear sooner while scrolling", not "Cached display lists per page".
 - Plain, short sentences. Name controls as the app shows them, menu paths in bold:
-  **Help > What's new**. A fix says what works now: "Undo restores a deleted bookmark's
-  children."
+  **Help > What's new**. A fix says what works now: "Fixed: Undo restores a deleted
+  bookmark's children."
 - Bold is the only formatting, and only in the changes, not in the headline: no links,
   code, images, sub-headings or nested lists (the app shows none of them; CI checks it).
   No issue numbers or internal names.
@@ -130,6 +131,11 @@ table.
    `## Unreleased` gets one with its first change; keep it up to date as changes are
    added, so it is ready at release time. What's new and the GitHub release show it first,
    and it is all What's new shows of an older version until it is opened.
+3. In each section, what is new comes first, then the changes to what was already there,
+   then the bug fixes. A change to an existing feature or part of the interface starts
+   with `Changed:`, a bug fix with `Fixed:`, in plain text, with a capital after the
+   colon; something people could not do before has neither, even in an existing tool. A
+   translation has its own words for the two.
 
 To read the next release's notes as users will, run the app in development (`npx tauri
 dev`) and pick **Debug > Update > Update available**, then See what's new: it

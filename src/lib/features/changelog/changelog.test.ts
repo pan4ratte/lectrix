@@ -194,6 +194,16 @@ function sentences(text: string): number {
 	return text.trim().match(/[.!?…]["”»’)]*(?=\s+["“«]*\p{Lu}|\s*$)/gu)?.length ?? 0;
 }
 
+/** Where a change belongs in its section: 0 what is new, 1 "Changed:", 2 "Fixed:". Null if
+ * it starts with something like a label but not written as one ("Fix:", "**Changed:**"). */
+function labelRank(item: Release['sections'][number]['items'][number]): 0 | 1 | 2 | null {
+	const text = item.map((s) => s.text).join('');
+	if (!/^(fix(e[sd])?|bug ?fix|change[sd]?)\s*:/i.test(text)) return 0;
+	if (item[0]!.bold) return null;
+	if (/^Changed: \S/.test(text)) return 1;
+	return /^Fixed: \S/.test(text) ? 2 : null;
+}
+
 /** The changes that break the rules in docs/releasing.md ("Rules"). */
 function ruleProblems(releases: Release[]): string[] {
 	const problems: string[] = [];
@@ -215,6 +225,17 @@ function ruleProblems(releases: Release[]): string[] {
 				const n = sentences(text);
 				if (n > 3) problems.push(`${name}, ${section.title}: ${n} sentences, at most 3: ${text}`);
 			}
+		// 3. What is new, then "Changed:", then "Fixed:".
+		for (const section of release.sections) {
+			let last = 0;
+			for (const item of section.items) {
+				const text = item.map((s) => s.text).join('');
+				const rank = labelRank(item);
+				if (rank === null) problems.push(`${name}, ${section.title}: write the label "Changed: " or "Fixed: ": ${text}`);
+				else if (rank < last) problems.push(`${name}, ${section.title}: new, then Changed, then Fixed: ${text}`);
+				else last = rank;
+			}
+		}
 	}
 	return problems;
 }
@@ -243,6 +264,17 @@ describe('rules', () => {
 		expect(ruleProblems(version('A new **Shapes** tool.', 'A **bold** change.'))).toEqual(['9.0.0: bold in the headline']);
 		for (const headline of ['A new *Shapes* tool.', 'A new _Shapes_ tool.'])
 			expect(formattingProblems(`## 9.0.0\n\n${headline}\n`), headline).toHaveLength(1);
+	});
+
+	it('puts changes, then fixes, at the end of a section', () => {
+		const section = (title: string, ...items: string[]) =>
+			ruleProblems(parseChangelog(`## ${title}\n\nNews.\n\n### General\n\n${items.map((i) => `- ${i}\n`).join('')}`));
+		expect(section('9.0.0', 'New.', 'Changed: Other.', 'Changed: More.', 'Fixed: Works.')).toEqual([]);
+		expect(section('Unreleased', 'Changed: Other.', 'New.')).toHaveLength(1);
+		expect(section('9.0.0', 'Fixed: Works.', 'Changed: Other.')).toHaveLength(1);
+		expect(section('9.0.0', 'Fixed: Works.', 'New.')).toHaveLength(1);
+		for (const label of ['Fix: Works.', 'fixed: Works.', '**Fixed:** Works.', 'Changes: Other.'])
+			expect(section('9.0.0', label), label).toHaveLength(1);
 	});
 
 	it('starts a version with a one-sentence headline, Unreleased once it has changes', () => {
