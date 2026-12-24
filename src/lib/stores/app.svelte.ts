@@ -592,6 +592,7 @@ class AppStore {
 	/** The panes the tool on screen has in place of the side panes; null while there is none. */
 	get viewPanes(): { left: ToolPaneId | null; right: ToolPaneId | null } | null {
 		if (this.combineActive || this.createActive) return { left: 'files', right: 'settings' };
+		if (this.compareActive) return { left: null, right: 'compare' };
 		return null;
 	}
 

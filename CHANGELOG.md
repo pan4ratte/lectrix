@@ -43,6 +43,10 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 - **Crop** trims the margins of pages. Drag the frame over the page or type the margins, or let **Remove white margins** find them, and crop the selected pages, all of them, or only the odd or even ones. Nothing is deleted: **No crop** brings the whole page back.
 - The **Document** menu has **Insert blank pages…**, **Replace pages…**, **Crop pages…** and **Split document…** too, and a page's right-click menu offers blank pages, **Crop** and **Replace**.
 
+### Comparing documents
+
+- **Compare** is in the toolbar, with its progress, so it is at hand while you look through the differences, and the options are easier to take in.
+
 ### Forms
 
 - Filling in a form while another document's form is being filled in or flattened no longer closes Lectrix now and then.
@@ -62,7 +66,7 @@ Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and s
 
 ### General
 
-- The panes of **Combine files** and **Create PDF** can be hidden, as the side panes can: each with the button at its corner, or all with **F4**. Lectrix remembers which you keep open.
+- The panes of **Combine files**, **Create PDF** and **Compare** can be hidden, as the side panes can: each with the button at its corner, or all with **F4**. Lectrix remembers which you keep open.
 - The check marks in menus are drawn as the app's other icons are, so they look the same in every menu.
 
 ## 1.6.0

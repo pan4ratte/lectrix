@@ -443,7 +443,7 @@ multi-page TIFF, a CMYK JPEG if you have one.
       of the toolbar's row, and with F4; drag their edges. Close Lectrix and open the view
       again: they are as you left them. **Create** is at the end of the toolbar, also in a
       narrow window, where it wraps. **Combine files** has the same panes, as you left them
-      here.
+      here; Compare's pane hides and comes back the same way.
 - [ ] The settings in both themes, with a picture and an e-book in the list: nothing is cut
       off at the pane's narrowest. The button at the top of the Files panel
       reverses the files and their pages.

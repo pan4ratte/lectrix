@@ -84,7 +84,7 @@ test('Compare opens two documents, lists and marks their differences, and saves 
 		await browser.saveScreenshot(join(OUT, 'compare-opened.png'));
 
 		// Nothing to list yet: the Differences tab is unavailable.
-		assert.equal(await (await browser.$('[data-compare-panel-tab="differences"]')).isEnabled(), false, 'Differences opens before comparing');
+		assert.equal(await (await browser.$('[data-tool-tab="differences"]')).isEnabled(), false, 'Differences opens before comparing');
 
 		await (await browser.$('[data-compare-run]')).click();
 		await browser.waitUntil(async () => (await rows(browser)).length > 0, {
@@ -137,23 +137,37 @@ test('Compare opens two documents, lists and marks their differences, and saves 
 
 		// The panel's tabs are the side panes' kind: icons with tooltips, the arrow keys
 		// moving between them.
-		const differencesTab = await browser.$('[data-compare-panel-tab="differences"]');
+		const differencesTab = await browser.$('[data-tool-tab="differences"]');
 		assert.equal(await differencesTab.getAttribute('aria-label'), 'Differences');
 		await differencesTab.click();
 		await keys(browser, ['ArrowLeft']);
 		await browser.waitUntil(async () => (await browser.$('#compare-options')).isExisting(), { timeoutMsg: 'ArrowLeft did not show the Compare tab' });
-		assert.equal(await browser.execute(() => document.activeElement?.getAttribute('data-compare-panel-tab')), 'compare');
+		assert.equal(await browser.execute(() => document.activeElement?.getAttribute('data-tool-tab')), 'compare');
 		await keys(browser, ['ArrowRight']);
 		await browser.waitUntil(async () => (await browser.$('#compare-differences')).isExisting(), { timeoutMsg: 'ArrowRight did not show Differences' });
 
-		// The bar's contents are centered, as the view bar's.
+		// The bar's contents are centered, as the view bar's: each row of them, where it wraps.
 		const off = await browser.execute(() => {
 			const bar = document.querySelector('[role="toolbar"][aria-label="Compare"]');
 			const items = [...bar.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
 			const b = bar.getBoundingClientRect();
-			return Math.abs((items[0].left + items.at(-1).right) / 2 - (b.left + b.right) / 2);
+			const rows = [];
+			for (const r of items) {
+				const row = rows.at(-1);
+				if (row && r.left >= row.right) row.right = r.right;
+				else rows.push({ left: r.left, right: r.right });
+			}
+			return Math.max(...rows.map((r) => Math.abs((r.left + r.right) / 2 - (b.left + b.right) / 2)));
 		});
 		assert.ok(off <= 1, `the bar's contents are ${off} px off its centre`);
+
+		// The pane hides and comes back as it was, by its button.
+		await (await browser.$('button[aria-label="Hide right pane"]')).click();
+		await (await browser.$('[data-pane=right]')).waitForExist({ reverse: true, timeoutMsg: 'the pane did not hide' });
+		assert.ok(await (await browser.$('[data-compare-run]')).isDisplayed(), 'Compare went with the pane');
+		await browser.saveScreenshot(join(OUT, 'compare-pane-hidden.png'));
+		await (await browser.$('button[aria-label="Show right pane"]')).click();
+		await (await browser.$('#compare-differences')).waitForExist({ timeoutMsg: 'the pane did not come back as it was' });
 
 		assert.deepEqual(await unnamedControls(browser), [], 'controls without an accessible name');
 

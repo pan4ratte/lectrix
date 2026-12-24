@@ -1,33 +1,34 @@
 <script lang="ts">
-	// The Compare view's panel (section 6.13), as FineReader's right-hand pane: a Compare tab
-	// with the options and the Compare button (and the progress while it runs), and a
-	// Differences tab listing what was found, in FineReader's groups, to step through,
+	// The Compare view's panels (section 6.13), as FineReader's right-hand pane: Compare, with
+	// the options, and Differences, listing what was found, in FineReader's groups, to step through,
 	// ignore, copy, and save as a report.
-	import { ChevronDown, ChevronUp, FileDiff, FileText, ListFilter, ListTree, Minus, Pencil, Plus, SlidersHorizontal, Undo2, X } from '@lucide/svelte';
+	import { ChevronDown, ChevronUp, FileDiff, Files, FileText, FunnelX, ListFilter, ListTree, Minus, Pencil, Plus, Search, Undo2, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
 	import { tick } from 'svelte';
 	import { slide } from 'svelte/transition';
 
-	import Dropdown from '#lib/components/Dropdown.svelte';
+	import PanelEmpty from '#lib/components/PanelEmpty.svelte';
 	import { motionMs } from '#lib/components/panes.ts';
-	import ProgressBar from '#lib/components/ProgressBar.svelte';
-	import { toolMark } from '#lib/features/annotations/toolMark.ts';
+	import Segmented from '#lib/components/Segmented.svelte';
+	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import type { CompareMode, Difference, DifferenceKind } from '#lib/ipc/index.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
-	import { KIND_NAMES, countText, pageName, progressText, sideText } from './compare.ts';
+	import { KIND_NAMES, countText, pageName, sideText } from './compare.ts';
 	import type { CompareState } from './compare.svelte.ts';
 
 	let { compare }: { compare: CompareState } = $props();
 
-	const MODES: { value: CompareMode; label: string }[] = [
-		{ value: 'automatic', label: 'Text and images (automatic)' },
-		{ value: 'text', label: 'Text only' },
-		{ value: 'visual', label: 'Images only' }
+	const MODES: { value: CompareMode; label: string; detail: string }[] = [
+		{ value: 'automatic', label: 'Automatic', detail: 'The text, and pages without text as images.' },
+		{ value: 'text', label: 'Text', detail: 'The words alone.' },
+		{ value: 'visual', label: 'Images', detail: 'Each page as a picture.' }
 	];
+	const modeDetail = $derived(MODES.find((m) => m.value === compare.settings.mode)?.detail ?? '');
+	/** The options wait while comparing; what to find is about text. */
+	const findable = $derived(!compare.running && compare.settings.mode !== 'visual');
 
 	const result = $derived(compare.result);
-	const progress = $derived(progressText(compare.progress));
 	const counts = $derived.by(() => {
 		const r = compare.result;
 		const out = { inserted: 0, deleted: 0, changed: 0 };
@@ -38,33 +39,6 @@
 		return out;
 	});
 	const shownCount = $derived(result ? result.differences.length - compare.ignored.size : 0);
-
-	const TABS = [
-		{ id: 'compare', label: 'Compare', panel: 'compare-options', icon: SlidersHorizontal },
-		{ id: 'differences', label: 'Differences', panel: 'compare-differences', icon: FileDiff }
-	] as const;
-
-	/** The arrow keys, Home and End move between the tabs and show the one they reach. */
-	function onTabKey(event: KeyboardEvent, index: number) {
-		const last = TABS.length - 1;
-		const to: Record<string, number> = {
-			ArrowRight: index === last ? 0 : index + 1,
-			ArrowLeft: index === 0 ? last : index - 1,
-			Home: 0,
-			End: last
-		};
-		const next = to[event.key];
-		if (next === undefined) return;
-		event.preventDefault();
-		const tab = TABS[next]!;
-		if (tab.id === 'differences' && !compared) return;
-		compare.panel = tab.id;
-		document.querySelector<HTMLElement>(`[data-compare-panel-tab="${tab.id}"]`)?.focus();
-	}
-
-	/** The Differences tab opens once there are differences to list: not before the documents
-	 * are compared, nor while they are compared again. */
-	const compared = $derived(compare.result !== null);
 
 	function setOption(key: 'punctuation' | 'oneLetter' | 'margins', on: boolean) {
 		compare.settings = { ...compare.settings, [key]: on };
@@ -152,118 +126,59 @@
 	}
 </script>
 
+{#snippet clearFilters()}
+	<button type="button" class="button h-7 gap-1 text-xs" onclick={() => compare.filter(new Set())}>
+		<X size={14} aria-hidden="true" />Clear filters
+	</button>
+{/snippet}
+
 <div class="flex h-full min-h-0 flex-col">
-	<!-- The tabs, as the side panes' are: icons with tooltips, the one shown under the
-	     active tool's mark. -->
-	<div class="flex h-[40px] shrink-0 items-center border-b border-line px-[4px] select-none">
-		<div class="tool-group flex items-center gap-0.5" role="tablist" aria-label="Compare panel" {@attach toolMark}>
-			<span class="tool-mark" aria-hidden="true" hidden></span>
-			{#each TABS as t, i (t.id)}
-				<button
-					type="button"
-					role="tab"
-					class="icon-button tool-button"
-					aria-selected={compare.panel === t.id}
-					aria-controls={t.panel}
-					aria-label={t.label}
-					data-tip={t.label}
-					data-compare-panel-tab={t.id}
-					tabindex={compare.panel === t.id ? 0 : -1}
-					disabled={t.id === 'differences' && !compared}
-					onclick={() => (compare.panel = t.id)}
-					onkeydown={(event) => onTabKey(event, i)}
-				>
-					<t.icon size={18} aria-hidden="true" />
-				</button>
-			{/each}
-		</div>
-	</div>
-
 	{#if compare.panel === 'compare'}
-		<div id="compare-options" class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3" role="tabpanel">
-			<div class="flex flex-col gap-1.5">
-				<span class="text-sm font-semibold" id="compare-mode-label">Compare pages by</span>
-				<Dropdown
-					value={compare.settings.mode}
-					options={MODES}
-					class="h-8 w-full text-[13px]"
-					label="Compare pages by"
-					disabled={compare.running}
-					onchange={(mode) => (compare.settings = { ...compare.settings, mode })}
-				/>
-			</div>
-			<fieldset class="flex flex-col gap-2.5" disabled={compare.running || compare.settings.mode === 'visual'}>
-				<legend class="mb-1 text-sm font-semibold">Find</legend>
-				<label class="flex items-start gap-2">
-					<input
-						type="checkbox"
-						class="mt-1"
-						checked={compare.settings.punctuation}
-						onchange={(e) => setOption('punctuation', e.currentTarget.checked)}
-					/>
-					<span class="flex flex-col">
-						<span>Differences in punctuation</span>
-						<span class="text-sm text-fg-muted">Commas, full stops, quotes and hyphens</span>
-					</span>
-				</label>
-				<label class="flex items-start gap-2">
-					<input
-						type="checkbox"
-						class="mt-1"
-						checked={compare.settings.oneLetter}
-						onchange={(e) => setOption('oneLetter', e.currentTarget.checked)}
-					/>
-					<span class="flex flex-col">
-						<span>One-letter differences</span>
-						<span class="text-sm text-fg-muted">A word spelled differently by one letter</span>
-					</span>
-				</label>
-				<label class="flex items-start gap-2">
-					<input
-						type="checkbox"
-						class="mt-1"
-						checked={compare.settings.margins}
-						onchange={(e) => setOption('margins', e.currentTarget.checked)}
-					/>
-					<span class="flex flex-col">
-						<span>Headers and footers</span>
-						<span class="text-sm text-fg-muted">Running titles and page numbers, listed apart from the text</span>
-					</span>
-				</label>
-			</fieldset>
-
-			<div class="mt-auto flex flex-col gap-2 border-t border-line pt-3">
-				{#if compare.running}
-					<ProgressBar value={progress.share === null ? null : progress.share * 100} label="Comparing" />
-					<div class="flex items-center gap-2">
-						<span class="min-w-0 flex-1 truncate text-sm text-fg-muted" aria-live="polite">
-							{compare.stopping ? 'Stopping…' : progress.text}
-						</span>
-						<button type="button" class="button" disabled={compare.stopping} onclick={() => compare.stop()}>Stop</button>
+		<div id="compare-options" class="option-cards">
+			<section class="option-card" aria-labelledby="compare-mode-title">
+				<h3 class="option-title" id="compare-mode-title"><Files size={16} aria-hidden="true" />Compare pages by</h3>
+				<div class="option-fields">
+					<div class="option-field option-wide">
+						<Segmented
+							fill
+							value={compare.settings.mode}
+							options={MODES}
+							labelledby="compare-mode-title"
+							describedby="compare-mode-detail"
+							disabled={compare.running}
+							onchange={(mode) => (compare.settings = { ...compare.settings, mode: mode as CompareMode })}
+						/>
+						<p class="option-detail" id="compare-mode-detail">{modeDetail}</p>
 					</div>
-				{:else}
-					{#if result}
-						<p class="text-sm text-fg-muted">
-							{countText(shownCount)} found.
-							<button type="button" class="link-button" onclick={() => (compare.panel = 'differences')}>Show them</button>
-						</p>
-					{:else if !compare.ready}
-						<p class="text-sm text-fg-muted">Open both documents to compare them.</p>
-					{/if}
-					<button
-						type="button"
-						class="button button-primary w-full"
-						disabled={!compare.ready}
-						data-compare-run
-						onclick={() => void compare.run()}
-					>
-						{result ? 'Compare again' : 'Compare'}
-					</button>
-				{/if}
-			</div>
+				</div>
+			</section>
+			<section class="option-card" aria-labelledby="compare-find-title">
+				<h3 class="option-title" id="compare-find-title"><Search size={16} aria-hidden="true" />Find</h3>
+				<SwitchRow
+					label="Differences in punctuation"
+					detail="Commas, full stops, quotes and hyphens"
+					checked={compare.settings.punctuation}
+					disabled={!findable}
+					onchange={(on) => setOption('punctuation', on)}
+				/>
+				<SwitchRow
+					label="One-letter differences"
+					detail="A word spelled differently by one letter"
+					checked={compare.settings.oneLetter}
+					disabled={!findable}
+					onchange={(on) => setOption('oneLetter', on)}
+				/>
+				<SwitchRow
+					label="Headers and footers"
+					detail="Running titles and page numbers, listed apart from the text"
+					checked={compare.settings.margins}
+					disabled={!findable}
+					onchange={(on) => setOption('margins', on)}
+				/>
+			</section>
 		</div>
 	{:else}
-		<div id="compare-differences" class="flex min-h-0 flex-1 flex-col" role="tabpanel">
+		<div id="compare-differences" class="flex min-h-0 flex-1 flex-col">
 			<div class="flex h-[40px] shrink-0 items-center gap-1 border-b border-line px-2" role="toolbar" aria-label="Differences">
 				<span class="min-w-0 flex-1 truncate pl-1 text-sm" aria-live="polite">
 					{#if result}
@@ -361,21 +276,13 @@
 			{/if}
 
 			{#if !result}
-				<div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-fg-muted">
-					<p>Compare the documents to see their differences here.</p>
-				</div>
+				<PanelEmpty icon={FileDiff} heading="Not compared yet">Compare the documents to see their differences here.</PanelEmpty>
 			{:else if result.differences.length === 0}
-				<div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-					<p class="font-semibold">No differences found</p>
-					<p class="text-sm text-fg-muted">The documents’ text is the same, with the options chosen.</p>
-				</div>
+				<PanelEmpty icon={FileDiff} heading="No differences found">
+					The documents’ text is the same, with the options chosen.
+				</PanelEmpty>
 			{:else if compare.listed.length === 0 && compare.kinds.size > 0 && !compare.showIgnored}
-				<div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-					<p class="text-sm text-fg-muted">No differences match the filters.</p>
-					<button type="button" class="button h-7 gap-1 text-xs" onclick={() => compare.filter(new Set())}>
-						<X size={14} aria-hidden="true" />Clear filters
-					</button>
-				</div>
+				<PanelEmpty icon={FunnelX} heading="No matches" action={clearFilters}>No differences match the filters.</PanelEmpty>
 			{:else}
 				<ContextMenu.Root>
 					<ContextMenu.Trigger>

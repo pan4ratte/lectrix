@@ -2,18 +2,19 @@
 	// The Compare view (section 6.13), as ABBYY FineReader's Compare Documents lays it out:
 	// the two documents side by side, each in a pane of its own (empty until a file is
 	// opened or dropped there, or a document open in a tab is picked), read only, with the
-	// differences marked on their pages; a bar to step through the differences and zoom;
-	// and at the right the panel with the options and the list of differences, which
-	// resizes from its edge and keeps its width. The panes scroll and zoom together.
-	import { ArrowLeftRight, ChevronDown, ChevronUp, FileText, FolderOpen, Link2, Link2Off, Save, X, ZoomIn, ZoomOut } from '@lucide/svelte';
+	// differences marked on their pages; a bar to step through the differences, zoom and
+	// compare; and at the right the pane with the options and the list of differences, which
+	// hides and resizes as the side panes do. The panes scroll and zoom together.
+	import { ArrowLeftRight, ChevronDown, ChevronUp, FileDiff, FileText, FolderOpen, Link2, Link2Off, Save, SlidersHorizontal, X, ZoomIn, ZoomOut } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 
-	import PaneResizer from '#lib/components/PaneResizer.svelte';
-	import { TOOL_PANE_LIMITS, shownWidth } from '#lib/components/panes.ts';
+	import ProgressBar from '#lib/components/ProgressBar.svelte';
+	import ToolPane from '#lib/components/ToolPane.svelte';
+	import ViewToolbar from '#lib/components/ViewToolbar.svelte';
 	import Viewer from '#lib/features/viewer/Viewer.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
 
-	import type { Side } from './compare.ts';
+	import { progressText, type Side } from './compare.ts';
 	import type { CompareState } from './compare.svelte.ts';
 	import ComparePanel from './ComparePanel.svelte';
 
@@ -24,8 +25,13 @@
 		{ slot: 1, side: 'new', title: 'Second document', hint: 'The later version, compared with the first.' }
 	] as const;
 
-	let windowWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
-	const panelWidth = $derived(shownWidth(app.toolPanes.compare.width, TOOL_PANE_LIMITS.compare, windowWidth));
+	const progress = $derived(progressText(compare.progress));
+	/** The panels. Differences opens once there are differences to list: not before the
+	 * documents are compared, nor while they are compared again. */
+	const tabs = $derived([
+		{ id: 'compare', label: 'Compare', icon: SlidersHorizontal },
+		{ id: 'differences', label: 'Differences', icon: FileDiff, disabled: compare.result === null }
+	]);
 
 	/** The pane the zoom buttons act on: the one pressed last. */
 	let focus = $state<Side>('old');
@@ -41,15 +47,9 @@
 	});
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} />
-
-<div class="flex min-h-0 flex-1">
+<div class="relative flex min-h-0 flex-1">
 	<section class="flex min-w-0 flex-1 flex-col" aria-label="Compare documents">
-		<div
-			class="flex min-h-[40px] shrink-0 flex-wrap items-center justify-center gap-1 border-b border-line bg-chrome px-2 py-1"
-			role="toolbar"
-			aria-label="Compare"
-		>
+		<ViewToolbar label="Compare" right="compare">
 			<button
 				type="button"
 				class="icon-button"
@@ -121,7 +121,25 @@
 				<ArrowLeftRight size={16} aria-hidden="true" />
 				Swap documents
 			</button>
-		</div>
+			<!-- (No line before it, which would hang at the end of the first row where the bar wraps.) -->
+			<div class="flex min-w-0 items-center gap-2 px-[6px]">
+				{#if compare.running}
+					<ProgressBar class="w-[96px]" value={progress.share === null ? null : progress.share * 100} label="Comparing" />
+					<span class="min-w-0 truncate tabular-nums" aria-live="polite">{compare.stopping ? 'Stopping…' : progress.text}</span>
+					<button type="button" class="button h-[28px]" disabled={compare.stopping} onclick={() => compare.stop()}>Stop</button>
+				{:else}
+					<button
+						type="button"
+						class="button button-primary h-[28px]"
+						disabled={!compare.ready}
+						data-compare-run
+						onclick={() => void compare.run()}
+					>
+						{compare.result ? 'Compare again' : 'Compare'}
+					</button>
+				{/if}
+			</div>
+		</ViewToolbar>
 
 		<div class="flex min-h-0 flex-1" data-compare-panes>
 			{#each SLOTS as s (s.slot)}
@@ -218,13 +236,14 @@
 		</div>
 	</section>
 
-	<aside
-		class="relative flex shrink-0 flex-col border-l border-line bg-chrome"
-		style:width="{panelWidth}px"
-		aria-label="Compare options and differences"
-		data-compare-panel
+	<ToolPane
+		pane="compare"
+		side="right"
+		label="Compare options and differences"
+		{tabs}
+		active={compare.panel}
+		onpick={(id) => (compare.panel = id === 'differences' ? 'differences' : 'compare')}
 	>
 		<ComparePanel {compare} />
-		<PaneResizer side="right" bind:width={app.toolPanes.compare.width} shown={panelWidth} limits={TOOL_PANE_LIMITS.compare} label="Compare options and differences" />
-	</aside>
+	</ToolPane>
 </div>
