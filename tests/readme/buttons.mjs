@@ -1,4 +1,4 @@
-// The README's Download and Support buttons (docs/images/button-*.svg):
+// The README's Download button and its two donation buttons (docs/images/button-*.svg):
 //
 //     node tests/readme/buttons.mjs
 //
@@ -18,7 +18,9 @@ const FLAT = '2F5DAA';
 
 const BUTTONS = {
 	download: { text: 'download for-Windows, macOS, Linux', icon: 'ri:TbDownload' },
-	support: { text: 'Поддержать разработку-(RU карты)', icon: 'ri:FaHeart' }
+	support: { text: 'Поддержать-(RU карты)', icon: 'ri:FaHeart' },
+	// (Two hyphens are one in the text; one parts the two shades.)
+	kofi: { text: 'Support on-Ko--fi', icon: 'ri:SiKofi' }
 };
 
 for (const [name, { text, icon }] of Object.entries(BUTTONS)) {

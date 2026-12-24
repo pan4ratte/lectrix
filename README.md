@@ -6,7 +6,9 @@
 <br>
 <div align="center">
 <a href="https://github.com/pan4ratte/lectrix/releases/latest"><img alt="Download for Windows, macOS and Linux" src="docs/images/button-download.svg"></a>
-<a href="https://pay.cloudtips.ru/p/c0e8eac4"><img alt="Support development" src="docs/images/button-support.svg"></a>
+<br><br>
+<a href="https://ko-fi.com/pan4ratte"><img alt="Support Lectrix on Ko-fi" src="docs/images/button-kofi.svg"></a>
+<a href="https://pay.cloudtips.ru/p/c0e8eac4"><img alt="Поддержать Lectrix (российские карты)" src="docs/images/button-support.svg"></a>
 </div>
 <br>
 
