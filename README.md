@@ -1,6 +1,6 @@
 <div align="center">
 <img src="src-tauri/icons/128x128@2x.png" alt="Lectrix logo" width="96" height="96">
-<summary><h1>Lectrix</h1></summary>
+<h3>Lectrix</h3>
 <p>Free, open-source PDF editor for Windows, macOS and Linux:<br>lightweight, fast, and designed with care</p>
 <p><a href="https://github.com/pan4ratte/lectrix/releases/latest"><img alt="Download for Windows, macOS and Linux" src="docs/images/button-download.svg"></a></p>
 <p>
