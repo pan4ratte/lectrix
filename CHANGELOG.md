@@ -6,7 +6,7 @@ shows this file, and each GitHub release is written from it. How to write it (th
 the wording, translations): docs/releasing.md, "The changelog".
 -->
 
-## Unreleased
+## 1.7.0
 
 Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and split documents, crop, replace and add blank pages in Organize pages.
 
