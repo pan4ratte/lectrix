@@ -21,6 +21,7 @@ export async function organizePages(tab: DocTab) {
 	// Prepare form and Fill & Sign are left for it (section 6.15).
 	tab.prepare = null;
 	tab.fillSign = null;
+	tab.signing = false;
 	tools.tool = 'select';
 	tab.draft = null;
 	tab.selection = null;

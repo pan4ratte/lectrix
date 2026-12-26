@@ -1071,6 +1071,123 @@ pub(crate) fn text_run(
     Ok((resources, lines))
 }
 
+/// Text for a drawing that fits it to its boxes (a digital signature's look): its lines
+/// one after another, each wrapped to a width and set at a size as asked, all in the same
+/// fonts, which are chosen as a form field's are.
+pub(crate) struct FittedText {
+    shaped: Shaped,
+    new_ids: Vec<HashMap<u16, u16>>,
+    /// A resource dictionary's `/Font`.
+    pub fonts: PdfObject,
+}
+
+/// Lines set at one size ([`FittedText::fit`]).
+pub(crate) struct Fitted {
+    pub size: f64,
+    lines: Vec<Vec<Glyph>>,
+}
+
+impl Fitted {
+    pub fn height(&self) -> f64 {
+        self.lines.len() as f64 * self.size * LINE_HEIGHT
+    }
+}
+
+impl FittedText {
+    pub fn new(doc: &mut PdfDocument, text: &str) -> Result<FittedText> {
+        let shaped = shape(doc, None, Some("Helvetica"), &clean(text))?;
+        let (fonts, new_ids) = font_resources(doc, &shaped)?;
+        Ok(FittedText {
+            shaped,
+            new_ids,
+            fonts,
+        })
+    }
+
+    /// The lines of the text from number `from` up to `to`, wrapped to `width` at the
+    /// largest size up to `most` at which they fit in `height` without a word broken; at
+    /// the smallest, as many lines as fit.
+    pub fn fit(&self, from: usize, to: usize, width: f64, height: f64, most: f64) -> Fitted {
+        let paragraphs: Vec<&[Option<Glyph>]> = self
+            .shaped
+            .items
+            .split(Option::is_none)
+            .skip(from)
+            .take(to.saturating_sub(from))
+            .collect();
+        let longest = paragraphs
+            .iter()
+            .flat_map(|p| p.split(|g| g.is_none_or(|g| g.ch == ' ' || is_cjk(g.ch))))
+            .map(|word| word.iter().flatten().map(|g| g.width).sum())
+            .fold(0.0, f64::max);
+        let mut size = most.max(MIN_AUTO_SIZE);
+        loop {
+            let lines: Vec<Vec<Glyph>> = paragraphs
+                .iter()
+                .flat_map(|p| wrap(p, width / size))
+                .collect();
+            let smallest = size <= MIN_AUTO_SIZE;
+            let fits = lines.len() as f64 * size * LINE_HEIGHT <= height;
+            if smallest || fits && longest * size <= width {
+                let room = (height / (size * LINE_HEIGHT)).floor().max(1.0) as usize;
+                return Fitted {
+                    size,
+                    lines: lines.into_iter().take(room).collect(),
+                };
+            }
+            size = (size - 0.25).max(MIN_AUTO_SIZE);
+        }
+    }
+
+    /// The operators that draw `text` with its top-left corner at (`x`, `top`).
+    pub fn draw(&self, text: Fitted, x: f64, top: f64, color: Rgb) -> String {
+        let step = text.size * LINE_HEIGHT;
+        let lines: Vec<Line> = text
+            .lines
+            .into_iter()
+            .enumerate()
+            .map(|(i, glyphs)| Line {
+                x,
+                y: top - step * (i + 1) as f64 + DESCENT * text.size + (step - text.size) / 2.0,
+                glyphs,
+            })
+            .collect();
+        text_ops(&lines, &self.shaped.fonts, text.size, color, &self.new_ids)
+    }
+}
+
+/// Writes the appearance of a widget with what `draw` draws over its background and
+/// border: given the width and height inside them, upright, it returns the content, from
+/// the bottom-left corner there, and its resources.
+pub(crate) fn write_drawn(
+    doc: &mut PdfDocument,
+    widget: &mut PdfObject,
+    draw: impl FnOnce(&mut PdfDocument, f64, f64) -> Result<(String, PdfObject)>,
+) -> Result<()> {
+    let (frame, rotate) = widget_frame(widget)?;
+    let pad = frame.border.max(1.0);
+    let (w, h) = (frame.w - 2.0 * pad, frame.h - 2.0 * pad);
+    let mut stream = decoration(widget, &frame)?;
+    let resources = if w > 0.0 && h > 0.0 {
+        let (content, resources) = draw(doc, w, h)?;
+        let (x, y) = (num(pad), num(pad));
+        let _ = write!(
+            stream,
+            "q\n1 0 0 1 {x} {y} cm\n0 0 {} {} re W n\n{content}Q\n",
+            num(w),
+            num(h)
+        );
+        resources
+    } else {
+        doc.new_dict()?
+    };
+    let normal = form_xobject_with(doc, &frame, rotate, resources, &stream)?;
+    let mut ap = doc.new_dict()?;
+    ap.dict_put("N", normal)?;
+    widget.dict_put("AP", ap)?;
+    Ok(())
+}
+
 /// Writes the appearance of a signature field that holds no signature: its background and
 /// border, as Acrobat draws an empty one.
 pub fn write_signature(doc: &mut PdfDocument, widget: &mut PdfObject) -> Result<()> {
@@ -1134,6 +1251,17 @@ fn form_xobject(
 ) -> Result<PdfObject> {
     let mut resources = doc.new_dict()?;
     resources.dict_put("Font", fonts)?;
+    form_xobject_with(doc, frame, rotate, resources, stream)
+}
+
+/// [`form_xobject`] with all of its resources given.
+fn form_xobject_with(
+    doc: &mut PdfDocument,
+    frame: &Frame,
+    rotate: i32,
+    resources: PdfObject,
+    stream: &str,
+) -> Result<PdfObject> {
     let mut form_dict = doc.new_dict()?;
     form_dict.dict_put("Type", PdfObject::new_name("XObject")?)?;
     form_dict.dict_put("Subtype", PdfObject::new_name("Form")?)?;

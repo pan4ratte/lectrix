@@ -3,6 +3,7 @@
 //! Each call goes through the C shim in `shim.c`, which catches MuPDF's longjmp-based
 //! errors before they can reach Rust frames.
 
+mod aes;
 mod annot;
 pub mod compress;
 mod content;
@@ -19,6 +20,7 @@ mod story;
 mod stream;
 mod xref;
 
+pub use aes::aes_cbc;
 pub use annot::{request_appearance, run_annotation, run_page_for_print, run_page_skipping};
 pub use content::q_balance;
 pub use crypt::{CryptInfo, crypt_info, file_facts};

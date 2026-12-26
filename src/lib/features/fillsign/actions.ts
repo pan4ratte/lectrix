@@ -39,6 +39,7 @@ export async function fillAndSign(tab: DocTab) {
 	if (fullscreen.on) await fullscreen.leave().catch(() => {});
 	if (tab.organize) leaveOrganize(tab);
 	if (tab.prepare) leavePrepare(tab);
+	tab.signing = false;
 	tools.tool = 'select';
 	tab.draft = null;
 	tab.selection = null;

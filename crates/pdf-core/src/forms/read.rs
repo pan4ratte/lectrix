@@ -153,6 +153,11 @@ fn read_widget(
         Some(n) if n > 0 => u32::try_from(n).ok(),
         _ => None,
     };
+    let signed = kind == FieldKind::Signature
+        && match &value {
+            Some(v) => !v.is_null()?,
+            None => false,
+        };
     Ok(Some(FormField {
         id,
         name: full_name(&field)?,
@@ -169,6 +174,7 @@ fn read_widget(
         required: f & ff::REQUIRED != 0,
         text,
         checked,
+        signed,
         can_uncheck: kind != FieldKind::Radio || f & ff::NO_TOGGLE_TO_OFF == 0,
         options,
         selected,

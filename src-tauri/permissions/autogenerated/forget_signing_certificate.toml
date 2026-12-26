@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-forget-signing-certificate"
+description = "Enables the forget_signing_certificate command without any pre-configured scope."
+commands.allow = ["forget_signing_certificate"]
+
+[[permission]]
+identifier = "deny-forget-signing-certificate"
+description = "Denies the forget_signing_certificate command without any pre-configured scope."
+commands.deny = ["forget_signing_certificate"]

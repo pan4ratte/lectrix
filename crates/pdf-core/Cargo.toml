@@ -28,6 +28,13 @@ quick-xml = { version = "=0.42.0", default-features = false }
 # Checks digital signatures: RSA, ECDSA, Ed25519 and the hashes (section 6.17, ADR 0051);
 # Apache-2.0 AND ISC. Already in the tree through the updater's rustls.
 ring = "=0.17.14"
+# Triple DES and RC2, which older certificate files (PFX) are encrypted with (section 6.17,
+# ADR 0052); MIT OR Apache-2.0. Only reads.
+des = "=0.8.1"
+rc2 = "=0.8.1"
+# Wipes keys and passwords from memory; Apache-2.0 OR MIT. Already in the tree through the
+# updater's rustls.
+zeroize = "=1.9.0"
 
 [target.'cfg(not(windows))'.dependencies]
 # The certificates the system trusts (section 6.17); Apache-2.0, ISC or MIT. Already in the

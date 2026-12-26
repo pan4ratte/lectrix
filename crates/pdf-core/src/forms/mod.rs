@@ -20,7 +20,7 @@ pub mod find;
 pub mod format;
 pub mod read;
 pub mod script;
-mod tree;
+pub(crate) mod tree;
 pub mod xfa;
 
 use mupdf::pdf::PdfObject;
@@ -105,6 +105,8 @@ pub struct FormField {
     pub text: String,
     /// A checkbox or radio button that is on.
     pub checked: bool,
+    /// A signature field that holds a signature.
+    pub signed: bool,
     /// A radio button that is on can be turned off by clicking it (no NoToggleToOff).
     pub can_uncheck: bool,
     /// A choice field's items, in their order.

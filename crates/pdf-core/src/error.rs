@@ -76,6 +76,16 @@ pub enum Error {
     /// An e-book that can't be made into pages: what is wrong, for the log.
     #[error("the e-book is damaged: {0}")]
     DamagedBook(String),
+    /// A certificate that can't be signed with, or a certificate file that can't be opened
+    /// (section 6.17).
+    #[error("{0}")]
+    SigningCertificate(crate::signature::identity::Problem),
+    /// A file too large for a signature's byte range as Lectrix writes and checks it.
+    #[error("the file is too large to sign")]
+    TooLargeToSign,
+    /// The signature field is signed already, is gone, or is not one.
+    #[error("the signature field can't be signed")]
+    FieldNotToSign,
     /// The user stopped a long operation (combining files).
     #[error("cancelled")]
     Cancelled,

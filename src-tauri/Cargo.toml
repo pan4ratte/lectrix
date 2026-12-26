@@ -28,6 +28,8 @@ tauri-plugin-updater = "=2.13.1"
 mupdf.workspace = true
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "1"
+# Wipes the passwords of certificate files from memory (section 6.17); already in the tree.
+zeroize = "=1.9.0"
 # Compares the running version with the last one (What's new). Already in the tree
 # through Tauri, whose version type it is (MIT or Apache-2.0).
 semver = "=1.0.28"

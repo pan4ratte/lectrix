@@ -13,6 +13,9 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
+	import { askToSign } from '#lib/features/signatures/sign.ts';
+	import { signable } from '#lib/features/signatures/signing.ts';
+
 	import { fieldControl, fill, focusAcrossPages } from './actions.ts';
 	import DatePicker from './DatePicker.svelte';
 	import {
@@ -44,7 +47,15 @@
 	const fields = $derived.by(() => {
 		void tab.textVersion;
 		void tab.state.revision;
-		return tab.fieldsOn(index).filter(fillable);
+		// Where a signature is being placed, only signature fields take clicks.
+		return tab.signing ? [] : tab.fieldsOn(index).filter(fillable);
+	});
+	/** Empty signature fields: a click signs in them (section 6.17), but Fill & Sign draws
+	 * over them as over the page. */
+	const toSign = $derived.by(() => {
+		void tab.textVersion;
+		void tab.state.revision;
+		return tab.fillSign ? [] : tab.fieldsOn(index).filter(signable);
 	});
 	/** Fields take the pointer with the Select tool; the other tools draw over them. */
 	const live = $derived(tools.tool === 'select');
@@ -278,6 +289,24 @@
 </script>
 
 <div class="pointer-events-none absolute inset-0" data-field-layer>
+	{#each toSign as f (f.id)}
+		{@const fr = fieldFrame(f)}
+		<button
+			type="button"
+			class="sign-field"
+			class:form-field-tint={tinted || tab.signing}
+			class:pointer-events-auto={live}
+			style:left="{f.rect[0] * k}px"
+			style:top="{f.rect[1] * k}px"
+			style:width="{(f.rect[2] - f.rect[0]) * k}px"
+			style:height="{(f.rect[3] - f.rect[1]) * k}px"
+			aria-label="Sign: {fieldLabel(f)}"
+			data-tip={f.tooltip ?? 'Sign here with a certificate'}
+			data-form-field={key(f)}
+			data-sign-field={f.id}
+			onclick={() => void askToSign(tab, { kind: 'field', page: index, id: f.id }, [fr.across, fr.down], fieldLabel(f))}
+		></button>
+	{/each}
 	{#each fields as f (f.id)}
 		{@const fr = fieldFrame(f)}
 		{@const size = editorFontSize(f, fr.down) * k}

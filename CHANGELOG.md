@@ -8,10 +8,11 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## Unreleased
 
-After an update, Lectrix tells you at a glance what the new version brings.
+Check who signed a PDF, and sign your own with a certificate.
 
 ### Start screen
 
+- A **Sign with certificate** card signs a PDF with your digital certificate, straight from the start screen.
 - Changed: After an update, the note beside Lectrix's name sums up what the new version brings. Click anywhere on it to see all the changes.
 
 ### Digital signatures
@@ -19,6 +20,10 @@ After an update, Lectrix tells you at a glance what the new version brings.
 - Open a signed PDF, and Lectrix tells you who signed it and whether it has changed since.
 - The new **Signatures** panel shows each signature's signer, time and reason, and what was changed after it. Click a change to go to its page.
 - **View signed version** opens the document exactly as it was signed.
+- **Document > Sign with certificate** signs a PDF digitally, so anyone can check that it is yours and hasn't changed since. Drag a box where the signature goes, click a signature field, or keep the signature invisible.
+- Sign with a certificate file (.pfx or .p12), or create a certificate of your own in Lectrix.
+- Choose how your signature looks: your name or your handwritten signature, with or without the date, reason and location.
+- The signed PDF is saved beside the original, which stays as it was. Signing a PDF again keeps the earlier signatures valid.
 - Trust a signer's certificate yourself, once you have compared its fingerprint with them. **Settings > Signatures** lists the ones you trust.
 - Changed: Before you edit a certified document, Lectrix tells you what its signer allows.
 

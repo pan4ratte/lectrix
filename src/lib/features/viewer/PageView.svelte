@@ -16,6 +16,7 @@
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import { capabilities, isMarkupTool } from '#lib/features/annotations/tools.ts';
 	import FillSignLayer from '#lib/features/fillsign/FillSignLayer.svelte';
+	import SignLayer from '#lib/features/signatures/SignLayer.svelte';
 	import DesignLayer from '#lib/features/forms/DesignLayer.svelte';
 	import FieldLayer from '#lib/features/forms/FieldLayer.svelte';
 	import { pageUrl, type Annotation, type PageSize } from '#lib/ipc/index.ts';
@@ -661,6 +662,9 @@
 			<!-- Fill & Sign takes the page's clicks under its fields, and its items over them. -->
 			{#if tab.fillSign}
 				<FillSignLayer {tab} fill={tab.fillSign} {index} {k} {rotation} width={size.width} height={size.height} drawn={drawnRevision} />
+			{/if}
+			{#if tab.signing}
+				<SignLayer {tab} {index} {k} {rotation} width={size.width} height={size.height} />
 			{/if}
 			{#if hasFields}
 				<FieldLayer {tab} {index} {k} />

@@ -1804,6 +1804,180 @@ pub fn check_signatures(
     Ok(state.certificates.report(found, &own))
 }
 
+/// The certificate files the user signs with (section 6.17), the one used last first.
+#[tauri::command(async)]
+pub fn list_signing_certificates(state: State<'_, AppState>) -> Vec<crate::signing::SigningFile> {
+    state.signing.list()
+}
+
+/// Asks for a certificate file and remembers where it is, first in the list returned; null
+/// if the user cancels.
+#[tauri::command(async)]
+pub fn pick_signing_certificate(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<Vec<crate::signing::SigningFile>>, AppError> {
+    let picked = match scripted_answer() {
+        Some(answer) => answer.and_then(|paths| paths.into_iter().next()),
+        None => window
+            .app_handle()
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Sign with a certificate file")
+            .add_filter("Certificates with a private key", &["pfx", "p12"])
+            .blocking_pick_file()
+            .map(picked_path)
+            .transpose()?,
+    };
+    picked.map(|path| state.signing.add(&path)).transpose()
+}
+
+/// Forgets a certificate file, which stays where it is.
+#[tauri::command(async)]
+pub fn forget_signing_certificate(
+    state: State<'_, AppState>,
+    path: String,
+) -> Vec<crate::signing::SigningFile> {
+    state.signing.forget(&path)
+}
+
+/// Makes a self-signed certificate and saves it as a certificate file where the user picks,
+/// first in the list returned; null if the user cancels.
+#[tauri::command(async)]
+pub fn create_signing_certificate(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    new: crate::signing::NewCertificateInput,
+) -> Result<Option<Vec<crate::signing::SigningFile>>, AppError> {
+    let (identity, file) = state.signing.make(new)?;
+    // A name such as "A/B" is no file name.
+    let name: String = identity
+        .certificate
+        .name()
+        .chars()
+        .map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
+        .collect();
+    let picked = match scripted_answer() {
+        Some(answer) => answer.and_then(|paths| paths.into_iter().next()),
+        None => window
+            .app_handle()
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Save your certificate")
+            .add_filter("Certificates with a private key", &["pfx"])
+            .set_file_name(format!("{name}.pfx"))
+            .blocking_save_file()
+            .map(picked_path)
+            .transpose()?,
+    };
+    let Some(mut path) = picked else {
+        return Ok(None);
+    };
+    if path.extension().is_none() {
+        path.set_extension("pfx");
+    }
+    let list = state.signing.store(&path, &file, &identity)?;
+    crate::applog::info("made a certificate to sign with");
+    Ok(Some(list))
+}
+
+/// Opens a certificate file with its password, to say whose it is; returns the files, that
+/// one first. Neither the password nor the key is kept.
+#[tauri::command(async)]
+pub fn open_signing_certificate(
+    state: State<'_, AppState>,
+    path: String,
+    password: String,
+) -> Result<Vec<crate::signing::SigningFile>, AppError> {
+    state.signing.open(&path, &password.into())?;
+    Ok(state.signing.list())
+}
+
+/// How a signature with the certificate file at `path` will look, `width` by `height`
+/// points, as a PNG in base64; null until that file was opened once.
+#[tauri::command(async)]
+pub fn preview_signature(
+    state: State<'_, AppState>,
+    path: String,
+    look: crate::signing::SignLook,
+    width: f64,
+    height: f64,
+    scale: f32,
+) -> Result<Option<String>, AppError> {
+    let Some(certificate) = state.signing.certificate(&path) else {
+        return Ok(None);
+    };
+    let request = crate::signing::request(crate::signing::SignPlace::Invisible, look)?;
+    // What the dialog shows is small: a sharp picture of it is too.
+    let most = 2000.0 / width.max(height).max(1.0);
+    let scale = f64::from(scale).min(most).max(0.01) as f32;
+    let image = pdf_core::signature::write::preview(&certificate, &request, width, height, scale)
+        .map_err(crate::signing::signing_error)?;
+    let png = pdf_core::render::encode_rgba_png(&image)?;
+    Ok(Some(crate::fillsign::base64_encode(&png)))
+}
+
+/// Signs document `id` with the certificate file at `path` and saves it, with its unsaved
+/// changes, where the user picks: the Save dialog opens beside the document, offering a name
+/// of its own ("contract-signed.pdf"). Null if the user cancels.
+#[tauri::command(async)]
+pub fn sign_document(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: u32,
+    path: String,
+    password: String,
+    place: crate::signing::SignPlace,
+    look: crate::signing::SignLook,
+) -> Result<Option<crate::signing::SignedSave>, AppError> {
+    // First what can be wrong: nobody wants to pick a name for nothing.
+    let identity = Arc::new(state.signing.open(&path, &password.into())?);
+    let (name, folder) = state.documents.save_suggestion(id)?;
+    let stem = name
+        .as_deref()
+        .and_then(|n| Path::new(n).file_stem())
+        .map_or_else(
+            || "Document".to_owned(),
+            |s| s.to_string_lossy().into_owned(),
+        );
+    let stem = stem.strip_suffix("-signed").unwrap_or(&stem);
+    let Some(target) = pick_save_target(
+        &app,
+        Some("Save the signed document"),
+        Some(format!("{stem}-signed.pdf")),
+        folder.as_deref(),
+    )?
+    else {
+        return Ok(None);
+    };
+    // The time is now, not when the dialog opened.
+    let request = crate::signing::request(place, look)?;
+    let started = Instant::now();
+    let (saved, (field, xfa_removed)) = state.documents.save_with(
+        id,
+        Some(target.clone()),
+        state.platform,
+        &state.store,
+        |session, _| {
+            let signed = session
+                .sign(identity, request, target)
+                .map_err(crate::signing::signing_error)?;
+            Ok((signed.save, (signed.field, signed.xfa_removed)))
+        },
+    )?;
+    crate::applog::info(format!(
+        "document {id}: signed and saved in {:.0} ms",
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    Ok(Some(crate::signing::SignedSave {
+        saved,
+        field,
+        xfa_removed,
+    }))
+}
+
 /// Opens the version of document `id` that a signature is over, which ends at `end` in its
 /// file, as a document of its own: for reading only, and without a file until it is saved.
 #[tauri::command(async)]

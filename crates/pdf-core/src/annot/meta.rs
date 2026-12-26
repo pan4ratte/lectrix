@@ -10,18 +10,36 @@ pub fn new_annotation_name() -> String {
 /// A PDF date string (PDF 32000-1 section 7.9.4) in UTC with an explicit time zone:
 /// `D:YYYYMMDDHHmmSS+00'00'`.
 pub fn pdf_date(time: SystemTime) -> String {
-    let secs = match time.duration_since(UNIX_EPOCH) {
+    pdf_date_at(epoch_seconds(time), 0)
+}
+
+/// Now, in seconds since the Unix epoch.
+pub fn now() -> i64 {
+    epoch_seconds(SystemTime::now())
+}
+
+fn epoch_seconds(time: SystemTime) -> i64 {
+    match time.duration_since(UNIX_EPOCH) {
         Ok(d) => i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
         Err(e) => -i64::try_from(e.duration().as_secs()).unwrap_or(i64::MAX),
-    };
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    let (y, m, d) = civil_from_days(days);
+    }
+}
+
+/// A PDF date string of `at` (seconds since the Unix epoch) in the time of a zone `offset`
+/// minutes ahead of UTC.
+pub fn pdf_date_at(at: i64, offset: i32) -> String {
+    let local = at.saturating_add(i64::from(offset) * 60);
+    let rem = local.rem_euclid(86_400);
+    let (y, m, d) = civil_from_days(local.div_euclid(86_400));
+    let ahead = offset.unsigned_abs();
     format!(
-        "D:{y:04}{m:02}{d:02}{:02}{:02}{:02}+00'00'",
+        "D:{y:04}{m:02}{d:02}{:02}{:02}{:02}{}{:02}'{:02}'",
         rem / 3600,
         (rem % 3600) / 60,
-        rem % 60
+        rem % 60,
+        if offset < 0 { '-' } else { '+' },
+        ahead / 60,
+        ahead % 60,
     )
 }
 
@@ -116,6 +134,13 @@ mod tests {
         // 2026-10-02 23:15:07 UTC
         let t = UNIX_EPOCH + Duration::from_secs(1_790_982_907);
         assert_eq!(pdf_date(t), "D:20261002231507+00'00'");
+        // The same moment elsewhere.
+        assert_eq!(pdf_date_at(1_790_982_907, 330), "D:20261003044507+05'30'");
+        assert_eq!(pdf_date_at(1_790_982_907, -150), "D:20261002204507-02'30'");
+        assert_eq!(
+            parse_pdf_date("D:20261002204507-02'30'"),
+            Some(1_790_982_907_000)
+        );
         // Leap day.
         let t = UNIX_EPOCH + Duration::from_secs(951_782_400);
         assert_eq!(pdf_date(t), "D:20000229000000+00'00'");

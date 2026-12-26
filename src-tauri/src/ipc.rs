@@ -3059,6 +3059,8 @@ pub enum ErrorCode {
     General,
     /// The target file is locked by another program.
     FileLocked,
+    /// A certificate file's password is wrong: its field says so.
+    WrongPassword,
     NotPermitted,
     NothingToUndo,
     NothingToRedo,
@@ -3227,6 +3229,15 @@ impl From<pdf_core::Error> for AppError {
             E::FieldName(reason) => AppError::new(reason, Some("Give the field another name.")),
             // The reason says what to change.
             E::Calculation(reason) => AppError::new(reason, None),
+            E::SigningCertificate(problem) => crate::signing::problem(problem),
+            E::TooLargeToSign => AppError::new(
+                "This file is too large to sign: a signed file can have 2 GB at most.",
+                Some("Compress it first (File > Compress…), or split it."),
+            ),
+            E::FieldNotToSign => AppError::new(
+                "This signature field can’t be signed: it is signed already, or gone.",
+                Some("Drag a box where the signature should go instead."),
+            ),
             E::FormData(reason) => AppError::new(
                 reason,
                 Some("Pick a file that Acrobat or another app exported as form data (.fdf or .xfdf)."),

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-signing-certificate"
+description = "Enables the pick_signing_certificate command without any pre-configured scope."
+commands.allow = ["pick_signing_certificate"]
+
+[[permission]]
+identifier = "deny-pick-signing-certificate"
+description = "Denies the pick_signing_certificate command without any pre-configured scope."
+commands.deny = ["pick_signing_certificate"]

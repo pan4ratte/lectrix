@@ -4,6 +4,8 @@
 *.icns binary
 *.woff2 binary
 *.pdf binary
+*.p12 binary
+*.der binary
 *.jp2 binary
 *.jpg binary
 *.gif binary

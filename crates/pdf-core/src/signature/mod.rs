@@ -8,7 +8,11 @@ mod asn1;
 pub mod changes;
 mod cms;
 mod crypto;
+mod der;
+pub mod identity;
+pub mod pkcs12;
 pub mod trust;
+pub mod write;
 pub mod x509;
 
 use std::fs::File;

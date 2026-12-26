@@ -862,6 +862,41 @@ input[type='color'],
 	box-shadow: 0 -2px 0 var(--lectrix-accent);
 }
 
+/* An empty signature field, to click and sign in (section 6.17). */
+.sign-field {
+	position: absolute;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+.sign-field:hover {
+	box-shadow: inset 0 0 0 1px var(--lectrix-accent);
+}
+.sign-field:focus-visible {
+	outline: 2px solid var(--lectrix-accent);
+	outline-offset: 1px;
+}
+/* How a signature will look, on paper as its page is. */
+.sign-preview {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	padding: 8px;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-control);
+	background: var(--lectrix-surface);
+	text-align: center;
+}
+.sign-preview img {
+	box-shadow: 0 0 0 1px var(--lectrix-line);
+}
+/* Tall: scrolled in a low window. */
+.sign-dialog {
+	max-height: calc(100vh - 32px);
+	overflow-x: hidden;
+	overflow-y: auto;
+}
 .form-field-tint {
 	background: var(--lectrix-field-tint);
 }

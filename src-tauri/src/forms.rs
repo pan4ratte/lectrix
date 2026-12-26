@@ -79,6 +79,8 @@ pub struct FormField {
     pub text: String,
     /// A checkbox or radio button that is on.
     pub checked: bool,
+    /// A signature field that holds a signature.
+    pub signed: bool,
     /// Clicking a radio button that is on turns it off.
     pub can_uncheck: bool,
     pub options: Vec<ChoiceOption>,
@@ -135,6 +137,7 @@ impl From<core::FormField> for FormField {
             required: f.required,
             text: f.text,
             checked: f.checked,
+            signed: f.signed,
             can_uncheck: f.can_uncheck,
             options: f
                 .options

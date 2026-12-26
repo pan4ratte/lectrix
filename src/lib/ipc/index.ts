@@ -224,6 +224,16 @@ export type { EmbeddedKind } from './generated/EmbeddedKind';
 export type { FoundImage } from './generated/FoundImage';
 export type { CertificateInfo } from './generated/CertificateInfo';
 import type { CertificateInfo } from './generated/CertificateInfo';
+export type { NewCertificateInput } from './generated/NewCertificateInput';
+import type { NewCertificateInput } from './generated/NewCertificateInput';
+export type { SignedSave } from './generated/SignedSave';
+import type { SignedSave } from './generated/SignedSave';
+export type { SigningFile } from './generated/SigningFile';
+import type { SigningFile } from './generated/SigningFile';
+export type { SignLook } from './generated/SignLook';
+import type { SignLook } from './generated/SignLook';
+export type { SignPlace } from './generated/SignPlace';
+import type { SignPlace } from './generated/SignPlace';
 export type { SignatureChange } from './generated/SignatureChange';
 export type { SignatureInfo } from './generated/SignatureInfo';
 import type { SignatureInfo } from './generated/SignatureInfo';
@@ -584,6 +594,27 @@ export const listTrustedCertificates = () => invoke<CertificateInfo[]>('list_tru
  * (`onTrustChanged`). */
 export const setCertificateTrusted = (fingerprint: string, trusted: boolean) =>
 	invoke<CertificateInfo[]>('set_certificate_trusted', { fingerprint, trusted });
+/** The certificate files the user signs with, the one used last first (section 6.17). */
+export const listSigningCertificates = () => invoke<SigningFile[]>('list_signing_certificates');
+/** The Open dialog for a certificate file; the files, that one first, or null if cancelled. */
+export const pickSigningCertificate = () => invoke<SigningFile[] | null>('pick_signing_certificate');
+/** Takes a certificate file off the list; the file stays. */
+export const forgetSigningCertificate = (path: string) => invoke<SigningFile[]>('forget_signing_certificate', { path });
+/** Makes a certificate, saved where the user picks; the files, that one first, or null if
+ * cancelled. */
+export const createSigningCertificate = (input: NewCertificateInput) =>
+	invoke<SigningFile[] | null>('create_signing_certificate', { new: input });
+/** Opens a certificate file with its password, which isn't kept, to say whose it is. */
+export const openSigningCertificate = (path: string, password: string) =>
+	invoke<SigningFile[]>('open_signing_certificate', { path, password });
+/** How a signature will look, `width` by `height` points, as a PNG in base64; null until the
+ * certificate file was opened once. */
+export const previewSignature = (path: string, look: SignLook, width: number, height: number, scale: number) =>
+	invoke<string | null>('preview_signature', { path, look, width, height, scale });
+/** Signs a document and saves it, with its unsaved changes, where the user picks; null if
+ * they cancel. */
+export const signDocument = (id: number, path: string, password: string, place: SignPlace, look: SignLook) =>
+	invoke<SignedSave | null>('sign_document', { id, path, password, place, look });
 export const onTrustChanged = (handler: () => void): Promise<UnlistenFn> => listen<null>('trust-changed', () => handler());
 
 /** Every widget of the form with its properties, as Prepare form shows them (ADR 0040). */

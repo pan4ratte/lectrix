@@ -1,7 +1,8 @@
 //! Certificates (X.509), read for what checking a signature needs.
 
 use super::asn1::{self, Reader, Tlv};
-use super::crypto::{self, Algorithm, Hash, Outcome, PublicKey};
+use super::crypto::{self, Algorithm, Hash, Outcome, PublicKey, oid};
+use super::der;
 
 /// Bits of `keyUsage`, from its first byte.
 const DIGITAL_SIGNATURE: u8 = 0x80;
@@ -242,6 +243,98 @@ impl Certificate {
     pub fn fingerprint(&self) -> Vec<u8> {
         Hash::Sha256.of(&self.der)
     }
+}
+
+/// Whom a certificate made here is for.
+pub struct Subject {
+    pub name: String,
+    pub organization: Option<String>,
+    pub email: Option<String>,
+}
+
+/// The part of a self-signed certificate that is signed: for signing documents and nothing
+/// else, with the P-256 key `public`. Times are seconds since the Unix epoch.
+pub fn self_signed(
+    subject: &Subject,
+    public: &[u8],
+    serial: &[u8],
+    not_before: i64,
+    not_after: i64,
+) -> Vec<u8> {
+    const UTF8: u8 = 0x0c;
+    const IA5: u8 = 0x16;
+    const EMAIL: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x01];
+    let part = |id: &[u8], tag: u8, text: &str| {
+        der::tlv(
+            asn1::SET,
+            &der::sequence(&[&der::oid(id), &der::tlv(tag, text.as_bytes())]),
+        )
+    };
+    let email = subject.email.as_deref().filter(|e| e.is_ascii());
+    let mut name = Vec::new();
+    if let Some(organization) = &subject.organization {
+        name.extend(part(&[0x55, 0x04, 0x0a], UTF8, organization));
+    }
+    name.extend(part(&[0x55, 0x04, 0x03], UTF8, &subject.name));
+    if let Some(email) = email {
+        name.extend(part(EMAIL, IA5, email));
+    }
+    let name = der::tlv(asn1::SEQUENCE, &name);
+
+    let extension = |id: u8, critical: bool, value: &[u8]| {
+        let critical: &[u8] = if critical { &[0x01, 0x01, 0xff] } else { &[] };
+        der::sequence(&[&der::oid(&[0x55, 0x1d, id]), critical, &der::octets(value)])
+    };
+    // A name for the key: the hash of it, as RFC 5280 suggests.
+    let key_id = &Hash::Sha256.of(public)[..20];
+    let uses: Vec<Vec<u8>> = usage::DOCUMENTS.iter().map(|u| der::oid(u)).collect();
+    let mut extensions = vec![
+        // It issues no certificates.
+        extension(0x13, true, &der::sequence(&[])),
+        extension(
+            0x0f,
+            true,
+            // (The last 6 of the 8 bits are unused.)
+            &der::tlv(asn1::BIT_STRING, &[6, DIGITAL_SIGNATURE | NON_REPUDIATION]),
+        ),
+        extension(0x25, false, &der::tlv(asn1::SEQUENCE, &uses.concat())),
+        extension(0x0e, false, &der::octets(key_id)),
+        extension(
+            0x23,
+            false,
+            &der::sequence(&[&der::tlv(asn1::context_primitive(0), key_id)]),
+        ),
+    ];
+    if let Some(email) = email {
+        extensions.push(extension(
+            0x11,
+            false,
+            &der::sequence(&[&der::tlv(asn1::context_primitive(1), email.as_bytes())]),
+        ));
+    }
+    der::sequence(&[
+        &der::tlv(asn1::context(0), &der::integer(2)),
+        &der::unsigned(serial),
+        &signature_method(),
+        &name,
+        &der::sequence(&[&der::time(not_before), &der::time(not_after)]),
+        &name,
+        &der::sequence(&[
+            &der::algorithm(oid::EC_KEY, &der::oid(oid::P256)),
+            &der::bits(public),
+        ]),
+        &der::tlv(asn1::context(3), &der::sequence(&[&extensions.concat()])),
+    ])
+}
+
+/// ECDSA with SHA-256.
+fn signature_method() -> Vec<u8> {
+    der::algorithm(&[oid::ECDSA_SHA2, &[2]].concat(), &[])
+}
+
+/// The certificate of `signed` ([`self_signed`]) with its signature.
+pub fn with_signature(signed: &[u8], signature: &[u8]) -> Vec<u8> {
+    der::sequence(&[signed, &signature_method(), &der::bits(signature)])
 }
 
 fn name_parts(name: Tlv<'_>) -> Option<Vec<NamePart>> {

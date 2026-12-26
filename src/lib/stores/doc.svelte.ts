@@ -945,6 +945,9 @@ export class DocTab {
 	/** Text, marks and a signature are put on the pages (section 6.15, Fill & Sign): its bar
 	 * is on screen, and the pages' clicks place and pick them. Null while the document is read. */
 	fillSign = $state<FillSignState | null>(null);
+	/** The user is saying where a signature with a certificate goes (section 6.17): its bar is
+	 * on screen, and the pages' clicks place it. */
+	signing = $state(false);
 
 	selection = $state<{ anchor: Caret; focus: Caret } | null>(null);
 	/** The text cursor a click with the Select tool or a markup tool put in the text (section

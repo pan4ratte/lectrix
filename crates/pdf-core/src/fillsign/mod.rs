@@ -974,6 +974,29 @@ fn shape_drawing(kind: ItemKind, w: f64, h: f64, size: f64, color: Rgb) -> Drawi
     }
 }
 
+/// A signature as a form XObject of its own, and its box (a digital signature's look).
+pub(crate) fn signature_form(
+    doc: &mut PdfDocument,
+    ink: &SignatureInk,
+) -> Result<(PdfObject, Rect)> {
+    let drawing = signature_drawing(doc, ink, 100.0, Rgb::BLACK)?;
+    let mut dict = doc.new_dict()?;
+    dict.dict_put("Type", PdfObject::new_name("XObject")?)?;
+    dict.dict_put("Subtype", PdfObject::new_name("Form")?)?;
+    dict.dict_put("BBox", objects::rect_array(doc, drawing.bbox)?)?;
+    let resources = match drawing.resources {
+        Some(resources) => resources,
+        None => doc.new_dict()?,
+    };
+    dict.dict_put("Resources", resources)?;
+    let form = doc.add_stream(
+        &Buffer::from_copied_bytes(drawing.content.as_bytes())?,
+        Some(&dict),
+        false,
+    )?;
+    Ok((form, drawing.bbox))
+}
+
 /// A signature's drawing, `height` high.
 fn signature_drawing(
     doc: &mut PdfDocument,

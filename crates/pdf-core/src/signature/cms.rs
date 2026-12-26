@@ -5,10 +5,12 @@ use std::borrow::Cow;
 
 use super::asn1::{self, Tlv};
 use super::crypto::{self, Algorithm, Hash, Outcome};
+use super::der;
 use super::x509::Certificate;
 
 mod oid {
     /// PKCS #7 and #9: `1.2.840.113549.1.7` and `.9`.
+    pub const DATA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01];
     pub const SIGNED_DATA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02];
     pub const CONTENT_TYPE: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x03];
     pub const MESSAGE_DIGEST: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04];
@@ -238,6 +240,40 @@ fn read_timestamp(info: &[u8]) -> Option<(Algorithm, Vec<u8>, i64)> {
     fields.expect(asn1::INTEGER)?;
     let time = fields.expect(asn1::GENERALIZED_TIME)?.time()?;
     Some((algorithm, hash, time))
+}
+
+/// The attributes signed for a content whose hash is `digest`, by the certificate whose
+/// SHA-256 is `certificate`.
+pub fn attributes(digest: &[u8], certificate: &[u8]) -> Vec<Vec<u8>> {
+    let attribute =
+        |id: &[u8], value: &[u8]| der::sequence(&[&der::oid(id), &der::tlv(asn1::SET, value)]);
+    // (SHA-256 is what `SigningCertificateV2` means when it names no hash.)
+    let named = der::sequence(&[&der::sequence(&[&der::sequence(&[&der::octets(
+        certificate,
+    )])])]);
+    vec![
+        attribute(oid::CONTENT_TYPE, &der::oid(oid::DATA)),
+        attribute(oid::MESSAGE_DIGEST, &der::octets(digest)),
+        attribute(oid::SIGNING_CERTIFICATE_V2, &named),
+    ]
+}
+
+/// A `SignedData` with one `signer` (a `SignerInfo`), over a content it does not hold.
+/// `hash` is the signer's hash algorithm.
+pub fn signed_data(hash: &[u8], certificates: Vec<Vec<u8>>, signer: &[u8]) -> Vec<u8> {
+    der::sequence(&[
+        &der::oid(oid::SIGNED_DATA),
+        &der::tlv(
+            asn1::context(0),
+            &der::sequence(&[
+                &der::integer(1),
+                &der::tlv(asn1::SET, hash),
+                &der::sequence(&[&der::oid(oid::DATA)]),
+                &der::set_of(asn1::context(0), certificates),
+                &der::tlv(asn1::SET, signer),
+            ]),
+        ),
+    ])
 }
 
 /// `None`: malformed.

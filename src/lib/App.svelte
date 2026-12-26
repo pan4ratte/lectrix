@@ -14,6 +14,9 @@
 	import PdfaBanner from '#lib/components/PdfaBanner.svelte';
 	import XfaBanner from '#lib/features/forms/XfaBanner.svelte';
 	import CertificateDialog from '#lib/features/signatures/CertificateDialog.svelte';
+	import { leaveSigning } from '#lib/features/signatures/sign.ts';
+	import SignBar from '#lib/features/signatures/SignBar.svelte';
+	import SignDialog from '#lib/features/signatures/SignDialog.svelte';
 	import SignatureBanner from '#lib/features/signatures/SignatureBanner.svelte';
 	import { trust } from '#lib/features/signatures/check.svelte.ts';
 	import ScriptDialog from '#lib/features/forms/ScriptDialog.svelte';
@@ -203,6 +206,11 @@
 			if (fill.tool !== 'select') fill.tool = 'select';
 			else if (fill.selected.length) fill.select([]);
 			else void leaveFillSign(tab);
+			return;
+		}
+		if (event.key === 'Escape' && !inInput && tab?.signing) {
+			if (event.target instanceof Element && event.target.closest('[role=menu], [role=dialog], [role=alertdialog]')) return;
+			leaveSigning(tab);
 			return;
 		}
 		if (event.key === 'Escape' && !inInput && tab) {
@@ -543,7 +551,7 @@
 <!-- The annotation toolbar docked at a side of the pages (Settings), from the view bar down.
      It goes as full screen starts, sliding away with the other bars, and comes back so. -->
 {#snippet toolDock(side: 'left' | 'right')}
-	{#if app.active && toolDockSide === side && !app.active.prepare && !app.active.fillSign}
+	{#if app.active && toolDockSide === side && !app.active.prepare && !app.active.fillSign && !app.active.signing}
 		<div
 			class={[
 				'tool-dock',
@@ -616,6 +624,8 @@
 											<PrepareBar tab={app.active} prepare={app.active.prepare} />
 										{:else if app.active.fillSign}
 											<FillSignBar tab={app.active} fill={app.active.fillSign} />
+										{:else if app.active.signing}
+											<SignBar tab={app.active} />
 										{/if}
 									{/if}
 								{/key}
@@ -654,7 +664,7 @@
 							{@render toolDock('left')}
 							<div class={['flex min-h-0 min-w-0 flex-1 flex-col', sliding ? 'viewer-covers' : 'relative']} {@attach dropTarget}>
 								<Viewer tab={app.active} />
-								{#if floatingTools && !app.active.prepare && !app.active.fillSign}
+								{#if floatingTools && !app.active.prepare && !app.active.fillSign && !app.active.signing}
 									<AnnotationToolbar tab={app.active} />
 								{/if}
 								<AnnotationPropertiesDialog tab={app.active} />
@@ -710,6 +720,7 @@
 <PageLabelsDialog />
 <PropertiesDialog />
 <CertificateDialog />
+<SignDialog />
 <ProtectDialog />
 <CompressDialog />
 <PrintDialog />

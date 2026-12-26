@@ -21,6 +21,7 @@ export async function prepareForm(tab: DocTab) {
 	if (tab.organize) leaveOrganize(tab);
 	// Fill & Sign is left for it (the text being typed is written first, on blur above).
 	tab.fillSign = null;
+	tab.signing = false;
 	tools.tool = 'select';
 	tab.draft = null;
 	tab.selection = null;

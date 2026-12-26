@@ -13,6 +13,7 @@ import { clearForm } from '#lib/features/forms/actions.ts';
 import { exportFormDataOf, flattenedCopy, importFormData } from '#lib/features/forms/data.ts';
 import { togglePrepare } from '#lib/features/forms/mode.ts';
 import { toggleFillSign } from '#lib/features/fillsign/actions.ts';
+import { toggleSigning } from '#lib/features/signatures/sign.ts';
 import { toggleFieldHighlight, toggleTheme } from '#lib/features/settings/apply.ts';
 import {
 	cropPages,
@@ -119,8 +120,8 @@ function zoom(direction: 1 | -1) {
 function useTool(tool: Tool) {
 	return withTab((t) => {
 		// The grid of pages being organized has no annotation tools, nor do Prepare form and
-		// Fill & Sign.
-		if (t.organize || t.prepare || t.fillSign) return;
+		// Fill & Sign, nor does placing a signature.
+		if (t.organize || t.prepare || t.fillSign || t.signing) return;
 		if (editsDocument(tool) && refuseIfLocked(t)) return;
 		tools.tool = tool;
 	});
@@ -326,6 +327,7 @@ export const commands = {
 	prepareForm: withTab((t) => togglePrepare(t)),
 	/** Text, marks and a signature put anywhere on the pages (section 6.15), and back. */
 	fillSign: withTab((t) => toggleFillSign(t)),
+	signWithCertificate: withTab((t) => toggleSigning(t)),
 	toggleFieldHighlight: () => void toggleFieldHighlight(),
 	documentProperties: withTab((t) => openProperties(t)),
 	toolSelect: useTool('select'),

@@ -62,6 +62,7 @@
 	import { copyArea, copyPage, openExport, saveArea } from '#lib/features/export/actions.ts';
 	import SnapshotBar from '#lib/features/export/SnapshotBar.svelte';
 	import { leaveFillSign } from '#lib/features/fillsign/actions.ts';
+	import { leaveSigning } from '#lib/features/signatures/sign.ts';
 	import { MAX_STRING_PX, Stabilizer, constrainEnd, shapeStrokes, type ShapeKind } from '#lib/features/annotations/pen.ts';
 	import { tools } from '#lib/features/annotations/state.svelte.ts';
 	import {
@@ -1255,6 +1256,8 @@
 			if (!target.closest('[data-fill-sign]')) tab.fillSign.select([]);
 			return;
 		}
+		// A signature's place is dragged on the pages' own layer (section 6.17).
+		if (tab.signing && !target.closest('[data-form-field]')) return;
 		if (target.closest('[data-annotation-editor], [data-floating-bar], [data-annotation-panel]')) return;
 		if (target.closest('[data-form-field]')) {
 			// A form field takes the click (section 6.15); nothing else stays selected.
@@ -1569,7 +1572,7 @@
 		}
 		// Prepare form's boxes and Fill & Sign's layer have cursors of their own, and no links or
 		// annotations to point at.
-		if (tab.prepare || tab.fillSign) return;
+		if (tab.prepare || tab.fillSign || tab.signing) return;
 		if (cursorFrame) return;
 		cursorFrame = requestAnimationFrame(() => {
 			cursorFrame = 0;
@@ -2193,7 +2196,7 @@
 			? { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop }
 			: null;
 		// Prepare form's menu is for its fields, Fill & Sign's for its items (section 6.15).
-		if (tab.prepare || tab.fillSign) return;
+		if (tab.prepare || tab.fillSign || tab.signing) return;
 		// A right-click on an annotation selects it (unless text is selected, so Copy
 		// selection still acts on the text); from the keyboard, the menu is for what is
 		// already selected. Selected so, it opens neither its comment nor (while the menu
@@ -2614,6 +2617,8 @@
 					</ContextMenu.Item>
 					<ContextMenu.Separator class="menu-separator" />
 					<ContextMenu.Item class="menu-item" onSelect={() => void leaveFillSign(tab)}>Done</ContextMenu.Item>
+				{:else if tab.signing}
+					<ContextMenu.Item class="menu-item" onSelect={() => leaveSigning(tab)}>Cancel signing</ContextMenu.Item>
 				{:else}
 				{#if contextAnnotation}
 					{@const caps = capabilities(contextAnnotation, tab.flags.canAnnotate)}
@@ -2679,7 +2684,7 @@
 				<ContextMenu.Item class="menu-item" onSelect={() => void copyPage(tab, menuPage)} data-copy-page>
 					Copy page as image{#if app.shortcut('copyPageImage')}<span class="menu-shortcut">{app.shortcut('copyPageImage')}</span>{/if}
 				</ContextMenu.Item>
-				{#if toolNow() !== 'snapshot' && !tab.prepare && !tab.fillSign && !tab.comparing}
+				{#if toolNow() !== 'snapshot' && !tab.prepare && !tab.fillSign && !tab.signing && !tab.comparing}
 					<!-- The Snapshot tool (section 6.14), which has no button in the toolbar. -->
 					<ContextMenu.Item class="menu-item" onSelect={() => (tools.tool = 'snapshot')} data-take-snapshot>
 						Take a snapshot{#if app.shortcut('toolSnapshot')}<span class="menu-shortcut">{app.shortcut('toolSnapshot')}</span>{/if}

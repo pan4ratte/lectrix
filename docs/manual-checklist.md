@@ -922,6 +922,24 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       back.
 - [ ] The banner, the panel and the certificate dialog read well in both appearances, and in
       Narrator.
+- [ ] Sign a contract of your own (**Document > Sign with certificate**, and the start
+      screen's card): drag a box, **Create…** a certificate, add a reason, **Sign and
+      save…**. The Save dialog offers the document's folder and "(name)-signed.pdf"; the
+      unsigned file stays. Acrobat Reader and Foxit show the signature as the preview did,
+      say the document was not changed since, and that the signer isn't trusted; once the
+      certificate is trusted there (Signature properties > Show Signer's Certificate >
+      Trust), Acrobat's banner turns green.
+- [ ] The same with a certificate you were issued (a PFX or P12 file of an authority or a
+      company), and with **My signature** in place of the name: Acrobat names you, and
+      trusts the certificate if it trusts its issuer.
+- [ ] Sign a signed document again, in Lectrix and then in Acrobat: Acrobat's Signature
+      panel shows every signature as valid, the first ones with the later ones after them.
+      (Acrobat's scripting calls the first of two "invalid" while it says the document is
+      intact, also for files pyHanko signed; its panel has the last word.)
+- [ ] A form with a signature field, made in Acrobat or in Prepare form: with the Select
+      tool a click on the field asks to sign in it. Then an **Invisible signature**: nothing
+      shows on the pages, and the Signatures panel lists it.
+- [ ] Sign on a page turned with `/Rotate`: the signature stands upright, in Acrobat too.
 
 ## Crash recovery
 

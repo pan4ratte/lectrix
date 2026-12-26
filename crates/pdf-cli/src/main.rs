@@ -210,6 +210,56 @@ enum Command {
         #[arg(long)]
         copying: bool,
     },
+    /// Sign a file with a certificate (section 6.17), as a file of its own or in place. The
+    /// signature is invisible unless `--box` or `--field` says where it goes.
+    Sign {
+        input: PathBuf,
+        out: PathBuf,
+        /// The certificate file (PFX or P12) and its password.
+        #[arg(long)]
+        certificate: PathBuf,
+        #[arg(long, default_value = "")]
+        certificate_password: String,
+        /// The password that opens the input.
+        #[arg(long)]
+        password: Option<String>,
+        /// PAGE:X0,Y0,X1,Y1: PAGE 1-based, the rectangle in view space.
+        #[arg(long = "box", conflicts_with = "field")]
+        place: Option<String>,
+        /// PAGE:ID: an empty signature field, by its widget's object number.
+        #[arg(long)]
+        field: Option<String>,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        location: Option<String>,
+        /// A picture file, made a signature as the app makes it.
+        #[arg(long)]
+        picture: Option<PathBuf>,
+        /// Leave out the small type (name, date, reason, location).
+        #[arg(long)]
+        no_details: bool,
+        /// When, in seconds since the Unix epoch; now if left out.
+        #[arg(long)]
+        at: Option<i64>,
+    },
+    /// Make a self-signed certificate and write it as a certificate file (PFX).
+    GenCertificate {
+        out: PathBuf,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        organization: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long, default_value_t = 5)]
+        years: u32,
+        #[arg(long)]
+        password: String,
+        /// Valid from (seconds since the Unix epoch); now if left out.
+        #[arg(long)]
+        at: Option<i64>,
+    },
     /// Print page count, PDF/A claim, page labels, outline and annotations.
     Info { input: PathBuf },
     /// Compare two documents (section 6.13): list the differences, and optionally write
@@ -2037,6 +2087,86 @@ fn run(command: Command) -> Result<()> {
                     .map_err(|e| Error::InvalidArgument(e.to_string()))?;
                 println!("{line}");
             }
+        }
+        Command::Sign {
+            input,
+            out,
+            certificate,
+            certificate_password,
+            password,
+            place,
+            field,
+            reason,
+            location,
+            picture,
+            no_details,
+            at,
+        } => {
+            use pdf_core::fillsign::{SignatureInk, image};
+            use pdf_core::signature::identity::SigningIdentity;
+            use pdf_core::signature::write::{Look, Place, Request};
+            let at = at.unwrap_or_else(annot::meta::now);
+            let identity =
+                SigningIdentity::read(&std::fs::read(certificate)?, &certificate_password, at)?;
+            let on_page = |s: &str| {
+                s.split_once(':')
+                    .and_then(|(page, rest)| {
+                        Some((page.parse::<usize>().ok()?.checked_sub(1)?, rest.to_owned()))
+                    })
+                    .ok_or_else(|| Error::InvalidArgument(format!("no page in {s}")))
+            };
+            let place = match (place, field) {
+                (Some(place), _) => {
+                    let (page, rect) = on_page(&place)?;
+                    let rect = parse_rect(&rect).map_err(Error::InvalidArgument)?;
+                    Place::Box { page, rect }
+                }
+                (None, Some(field)) => {
+                    let (page, id) = on_page(&field)?;
+                    let id = id
+                        .parse()
+                        .map_err(|_| Error::InvalidArgument(format!("no field in {field}")))?;
+                    Place::Field { page, id }
+                }
+                (None, None) => Place::Invisible,
+            };
+            let ink = picture
+                .map(|file| image::from_file(&std::fs::read(file)?).map(SignatureInk::Image))
+                .transpose()?;
+            let request = Request {
+                place,
+                reason,
+                location,
+                look: Look {
+                    ink,
+                    details: !no_details,
+                },
+                at,
+                offset: 0,
+            };
+            let session = Session::open(&input, password.as_deref())?.0;
+            let signed = session.sign(Arc::new(identity), request, out)?;
+            println!("signed {}", signed.field);
+        }
+        Command::GenCertificate {
+            out,
+            name,
+            organization,
+            email,
+            years,
+            password,
+            at,
+        } => {
+            use pdf_core::signature::identity::{NewCertificate, SigningIdentity};
+            let new = NewCertificate {
+                name,
+                organization,
+                email,
+                years,
+            };
+            let at = at.unwrap_or_else(annot::meta::now);
+            let (_, file) = SigningIdentity::create(&new, &password, at)?;
+            save::write_bytes_atomic(&out, &file)?;
         }
         Command::Signatures { action } => match action {
             SignaturesAction::List {

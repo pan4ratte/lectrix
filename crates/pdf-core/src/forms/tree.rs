@@ -136,6 +136,18 @@ pub(crate) fn check_name(name: &str) -> Result<()> {
 /// need: `/Fields`, `/DA` (Helvetica, sized to fit, black) and `/DR` with Helvetica and
 /// ZapfDingbats (an existing `/DR` kept, those two added if missing).
 pub(crate) fn ensure_form(doc: &mut PdfDocument) -> Result<PdfObject> {
+    let mut form = ensure_fields(doc)?;
+    if form.get_dict("DA")?.is_none() {
+        form.dict_put("DA", PdfObject::new_string("/Helv 0 Tf 0 g")?)?;
+    }
+    ensure_font(doc, &mut form, "Helv")?;
+    ensure_font(doc, &mut form, "ZaDb")?;
+    Ok(form)
+}
+
+/// The form dictionary, made if the document has none, with `/Fields` and nothing else (a
+/// signature needs no fonts of the form's).
+pub(crate) fn ensure_fields(doc: &mut PdfDocument) -> Result<PdfObject> {
     let mut catalog = doc.catalog()?;
     let mut form = match acro_form(doc)? {
         Some(f) => f,
@@ -148,11 +160,6 @@ pub(crate) fn ensure_form(doc: &mut PdfDocument) -> Result<PdfObject> {
         }
     };
     objects::child_array(doc, &mut form, "Fields")?;
-    if form.get_dict("DA")?.is_none() {
-        form.dict_put("DA", PdfObject::new_string("/Helv 0 Tf 0 g")?)?;
-    }
-    ensure_font(doc, &mut form, "Helv")?;
-    ensure_font(doc, &mut form, "ZaDb")?;
     Ok(form)
 }
 
@@ -265,7 +272,7 @@ pub(crate) fn detach(doc: &PdfDocument, node: &PdfObject) -> Result<Vec<u32>> {
 /// set to the last part, under the nodes the parts before name, made where missing.
 pub(crate) fn attach(doc: &mut PdfDocument, node: &PdfObject, name: &str) -> Result<()> {
     check_name(name)?;
-    let form = ensure_form(doc)?;
+    let form = ensure_fields(doc)?;
     let parts: Vec<&str> = name.split('.').collect();
     let (last, groups) = parts
         .split_last()
@@ -324,7 +331,7 @@ fn push_child(doc: &mut PdfDocument, parent: Option<&PdfObject>, node: &PdfObjec
             objects::child_array(doc, &mut p, "Kids")?
         }
         None => {
-            let mut form = ensure_form(doc)?;
+            let mut form = ensure_fields(doc)?;
             objects::child_array(doc, &mut form, "Fields")?
         }
     };

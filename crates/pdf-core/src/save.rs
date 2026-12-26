@@ -104,6 +104,23 @@ pub fn save_atomic_encrypted(
     encrypt: Encrypt<'_>,
     before_replace: &mut dyn FnMut() -> Result<()>,
 ) -> Result<SaveOutcome> {
+    save_atomic_finished(doc, kind, original, target, encrypt, &mut |_| {
+        before_replace()
+    })
+}
+
+/// Like [`save_atomic_encrypted`], but hands `finish` the new file, written and flushed,
+/// to complete (a digital signature is filled in, `signature::write`) before it replaces
+/// the target. What `finish` writes it flushes itself; if it fails, the new file is deleted
+/// and the target is left as it was.
+pub fn save_atomic_finished(
+    doc: &PdfDocument,
+    kind: SaveKind,
+    original: Option<&Path>,
+    target: &Path,
+    encrypt: Encrypt<'_>,
+    finish: &mut dyn FnMut(&Path) -> Result<()>,
+) -> Result<SaveOutcome> {
     let mut outcome = SaveOutcome {
         kind,
         fell_back_to_full: false,
@@ -129,7 +146,7 @@ pub fn save_atomic_encrypted(
         if let Encrypt::Set(settings) = encrypt {
             crate::protection::verify(&temp, settings)?;
         }
-        before_replace()?;
+        finish(&temp)?;
         replace(&temp, target)
     });
     if result.is_err() {

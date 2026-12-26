@@ -1,6 +1,8 @@
 # 6.17 Digital signatures
 
-What a digital signature says, checked: whether the document is what was signed, and who signed it. Signing with a certificate is planned ([planned-signatures.md](../status/planned-signatures.md)); Fill & Sign's signature (section 6.15) is a drawing on the page, not a digital one. Decisions: ADR 0051.
+What a digital signature says, checked: whether the document is what was signed, and who signed it. And signing a document with a certificate, from a file or made in Lectrix. Fill & Sign's signature (section 6.15) is a drawing on the page, not a digital one. Certificates in the Windows store, certifying, and going online are planned ([planned-signatures.md](../status/planned-signatures.md)). Decisions: ADR 0051 (checking), ADR 0052 (signing).
+
+## Checking
 
 - **Two answers, kept apart.** *The document:* it has not changed since it was signed; it has changed only in ways the signature allows; it has changed in ways it doesn't allow; the signature is invalid; or it can't be checked. *The signer:* confirmed by an authority the computer trusts or by the user; not confirmed; the certificate expired, was withdrawn, or isn't one for signing documents. A signature shows as valid (a green shield with a check mark) only if both are good. One that doesn't hold shows a red shield with a cross; everything in between a yellow one with an exclamation mark. The words say it too, never the colour alone. An unconfirmed signer is said to be that, not that the signature is bad.
 - **The banner,** under the view bar of a signed document (and of a document in split view): one or two sentences on all its signatures, the worst first: "Signed by Ada Example. The document has not changed since.", "This document was changed after Ada Example signed it, in ways the signature doesn't allow." **Show signatures** opens the panel; Close hides the banner for as long as the document is open. It is not shown in full screen.
@@ -10,6 +12,20 @@ What a digital signature says, checked: whether the document is what was signed,
 - **When it is checked:** as the document opens, after each save or reload, and when the trusted certificates change; on a thread of its own, so the pages don't wait. What is checked is the file: with unsaved changes the panel says so.
 - **Before the first change** of a signed document, the question of section 5.4. Of a certified one it says who certified it and what they allow. **Edit anyway** is offered whatever they allow; the change then shows in the panel once it is saved.
 
+## Signing
+
+- **Starting it:** Document > Sign with certificate, a command without a default shortcut, or the start screen's card, which asks for a file first. A bar under the view bar says "Drag a box where your signature goes, or click an empty signature field.", with **Invisible signature** and **Cancel** (Esc too). The pointer is a cross over the pages; a drag draws the box, and a click without a drag puts one of 200 × 60 points there. The empty signature fields are outlined and take a click. With the Select tool a click on an empty signature field starts signing in it at once, without the bar.
+- **The dialog,** "Sign with a certificate", says where the signature goes, then has:
+  - **Certificate:** the certificate files used before, each by its owner's name and file; **Choose…** (a .pfx or .p12 file), **Create…**, and a button that takes the one shown off the list (the file stays). A certificate that has expired or isn't valid yet can't sign, one not meant for signing documents can, and one a reader won't confirm; each is said under it.
+  - **Password of the certificate file,** tried as the field is left. A wrong one is said under it.
+  - **Reason** and **Location,** both optional.
+  - **Show:** *My name* in large type, or *My signature*, the one Fill & Sign keeps (made there and then if there is none, **Change…** after); and **Details**, a switch: the name, date, reason and location in small type. A preview shows the signature at the shape of its box, once the file has been opened with its password. An invisible signature has none of this.
+  - **Sign and save…**, after saying that signing saves the document with its unsaved changes and can't be undone.
+- **Sign and save…** opens the Save dialog in the document's folder with "contract-signed.pdf", so the unsigned file stays; a name that ends in "-signed" is offered as it is. The tab goes on with the signed file, as after Save As, and the banner and the panel show the signature. The unsaved changes are in the signed file only. A cancelled Save dialog leaves the signing dialog as it was filled in. If anything fails, both files and the open document are as they were, and the dialog says what went wrong.
+- **Another signature** never breaks the ones before it.
+- **Create a certificate:** the name, an organization and an email (both optional), 1, 2, 3, 5 or 10 years, and a password of at least 8 characters, typed twice. It is saved as a .pfx file where the user picks, and chosen in the dialog with its password filled in. The dialog says that others see an unconfirmed signer until they trust the certificate, and that Lectrix remembers where the file is, never the password, which nobody can recover.
+- **What can't be signed,** each with a reason: a document whose restrictions forbid it (with those that allow filling in, only a signature field can be signed), one open for reading only, and a dynamic XFA form. Where a certification or an earlier signature doesn't allow the new one, a question says so, with **Sign anyway**.
+
 ## Settled details
 
 - **Nothing goes online.** Whether a certificate was revoked is not looked up, nor a missing issuer fetched, and Windows is told not to either (job 4 will).
@@ -18,4 +34,10 @@ What a digital signature says, checked: whether the document is what was signed,
 - **A certificate made for websites** doesn't confirm the signer of a document.
 - **Signatures with SHA-1** are checked, and never shown as valid: they can be forged.
 - **A file that had to be repaired to open** can't be checked, and says so.
+- **The look is drawn by Lectrix,** never MuPDF, in the fonts it fills fields with (section 5.5): the large part at the left and the details at the right, or above and below in a tall box, each as large as fits, black on nothing, upright on a turned page. A name in a script Lectrix can't shape (Arabic, Hebrew, Indic) can't be shown: the dialog says to use a drawn signature without the details.
+- **The signature's language is English** ("Digitally signed by", "Date:", "Reason:", "Location:"), as the app is.
+- **A signature field that locks others** locks them once it is signed. What else a field asks of its signature (`/SV`) is not read.
+- **PDF/A:** an invisible signature keeps the claim (levels 1b, 2b, 2u, 3b, 3u); a visible one, or one in a file of level A or PDF/A-4, takes it away, as section 5.4 has it, and the notification says so.
+- **A hybrid XFA form** loses its XFA part when signed, as at its first change (section 5.5).
+- Lectrix keeps the list of certificate files in `signing-certificates.json` in the app's data folder: where each is, and its public certificate. The password is never kept or logged. The webview gets neither the key nor the file.
 - Trusted certificates are kept in `trusted-certificates.json` in the app's data folder, on this computer only. Only a certificate Lectrix read from a document can be added (Rust checks).

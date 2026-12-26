@@ -244,9 +244,9 @@ AGENTS.md section 5.4 in full:
 - Default save is incremental: changes are appended and the original bytes stay intact.
 - If MuPDF reports the file was repaired on open (damaged cross-reference table), it cannot be saved incrementally; do a full save and tell the user once, in plain words, why. A file that opens without an error but with no pages (a cross-reference table that leads nowhere, such as a last section naming itself as the previous one) gets the same repair from Lectrix, and is then treated the same way; if it still has no pages, it is reported as too damaged to open.
 - "Save As (optimized)" does a full rewrite with garbage collection and stream compression.
-- If the document is digitally signed, warn before the first edit that edits will be shown as changes after signing (of a certified document, with what its signer allows), and always save incrementally. How signatures are checked: section 6.17, ADR 0051.
+- If the document is digitally signed, warn before the first edit that edits will be shown as changes after signing (of a certified document, with what its signer allows), and always save incrementally. How signatures are checked: section 6.17, ADR 0051; how they are made: "Signatures Lectrix makes" below.
 - Encrypted documents: prompt for the password, keep the encryption on save, and respect permission flags (no annotating if the document disallows it). The exceptions are Unlock (section 6.8, ADR 0025), which writes the file, or a copy, without the encryption, and Protect (section 6.9, ADR 0026), which writes it with a password, restrictions or both that the user chose: always AES-256, in a full save, and checked before the file replaces anything. Exporting pages as images (section 6.14, ADR 0034) does not check the permission to copy content, as the user decided: it writes pictures of the pages, not the document. Nor does exporting the images in a document (ADR 0035), also the user's decision.
-- PDF/A: a file that claims a PDF/A level (`pdfaid:part` in the XMP metadata of the catalog's `/Metadata`; the claim is read, compliance is not checked) opens for reading only, as Acrobat opens it. The session refuses every operation meanwhile, the frontend offers nothing that changes the document (annotations, bookmarks, page labels, rotating, moving, deleting or inserting pages, repair; such a shortcut says why in a notification with an Enable editing button), and bookmarks expanded or collapsed meanwhile are not written. A banner under the view bar says so, with the level ("This file claims compliance with the PDF/A standard (PDF/A-1b), so it was opened for reading only. Saving annotations or inserted pages removes that claim."), and its **Enable editing** button makes the document one like any other for as long as it is open. Settings can open such files ready to edit (section 6.6), and one that comes with changes restored after a crash opens that way. Lectrix cannot vouch that what it writes complies, so a file never keeps a claim Lectrix may have broken: a save whose changes include an annotation added, changed, deleted or repaired, pages inserted from another file, or pages deleted, takes the identification properties (`pdfaid:part`, `conformance`, `amd`, `corr`, `rev`) out of the XMP, leaves the rest of the metadata as it was, and says so in a notification ("report.pdf no longer claims to be PDF/A-1b."). Changes undone before the save do not count. Bookmarks, page labels, page rotation and the order of the pages alone keep the claim, as does a Save As, optimized or not. A document restored after a crash loses the claim at its next save, since what its changes were is not known.
+- PDF/A: a file that claims a PDF/A level (`pdfaid:part` in the XMP metadata of the catalog's `/Metadata`; the claim is read, compliance is not checked) opens for reading only, as Acrobat opens it. The session refuses every operation meanwhile, the frontend offers nothing that changes the document (annotations, bookmarks, page labels, rotating, moving, deleting or inserting pages, repair; such a shortcut says why in a notification with an Enable editing button), and bookmarks expanded or collapsed meanwhile are not written. A banner under the view bar says so, with the level ("This file claims compliance with the PDF/A standard (PDF/A-1b), so it was opened for reading only. Saving annotations or inserted pages removes that claim."), and its **Enable editing** button makes the document one like any other for as long as it is open. Settings can open such files ready to edit (section 6.6), and one that comes with changes restored after a crash opens that way. Lectrix cannot vouch that what it writes complies, so a file never keeps a claim Lectrix may have broken: a save whose changes include an annotation added, changed, deleted or repaired, pages inserted from another file, pages deleted, or a signature that shows on a page, takes the identification properties (`pdfaid:part`, `conformance`, `amd`, `corr`, `rev`) out of the XMP, leaves the rest of the metadata as it was, and says so in a notification ("report.pdf no longer claims to be PDF/A-1b."). Changes undone before the save do not count. Bookmarks, page labels, page rotation and the order of the pages alone keep the claim, as does a Save As, optimized or not. A document restored after a crash loses the claim at its next save, since what its changes were is not known.
 
 Where it is enforced: "Save As (optimized)" renumbers objects, so the app then takes the new
 bookmark and annotation ids. While a PDF/A file is open for reading only, the session refuses
@@ -255,6 +255,42 @@ a font that is not embedded), which is why a save that may break the claim remov
 (`docinfo::remove_pdfa_claim`: the `pdfaid` properties go, the rest stays byte for byte),
 decided in `session.rs` (`Operation::may_break_pdfa`); tested in
 `crates/pdf-core/tests/pdfa.rs` and `tests/e2e/specs/pdfa.test.mjs`.
+
+## Signatures Lectrix makes (ADR 0052)
+
+AGENTS.md section 5.6 in full (the feature is section 6.17):
+
+1. **PAdES baseline B-B:** the field's `/V` is a signature dictionary of its own object:
+   `/Type /Sig`, `/Filter /Adobe.PPKLite`, `/SubFilter /ETSI.CAdES.detached`, `/ByteRange`,
+   `/Contents`, `/M` (with time zone), `/Name` (the certificate's), and `/Reason` and
+   `/Location` if given. The container (CMS, one signer) has the certificate and those that
+   came with it, and signs the content type, the hash and the certificate's hash; no
+   signing time in it, which `/M` gives. SHA-256, and SHA-384 with a P-384 key.
+2. **The byte range is the whole file** but the hexadecimal `/Contents`.
+3. **Always an appended save,** also of the first signature in a file, unless the file had to
+   be repaired on open. The bytes before, and so the signatures before, stay as they were.
+   `/AcroForm /SigFlags 3`.
+4. **A field made for the signature** is one object with its widget: `/FT /Sig`, `/T`
+   ("Signature1", the first free number), `/F 132` (printed, locked), `/P`, in the page's
+   `/Annots` and the form's `/Fields`; the form is made if there is none. `/BS` of no width,
+   and `/MK /R` on a turned page. An invisible one is on the first page with a `/Rect` of
+   zeros and an empty appearance.
+5. **A field that was there** keeps all it has; `/V` and its appearance are written. Its
+   `/Lock` becomes the signature's `/Reference` (`/FieldMDP`). A read-only or signed field is
+   refused.
+6. **The look** is one `/AP /N` drawn by Lectrix, in the fonts of the Forms rules (2), a
+   picture or drawn signature as Fill & Sign's, without its private keys.
+7. **PDF/A:** an invisible signature keeps a claim of level B or U in parts 1 to 3; every
+   other takes it out ("Saving").
+8. **Permissions:** bit 6, or for a field that is there bit 6 or 9.
+9. **Checked before the file is put in place,** as any signature is checked: one that doesn't
+   hold is never saved.
+
+Where it is enforced: `crates/pdf-core/src/signature/write.rs` and `identity.rs`,
+`save.rs` (`save_atomic_finished`) and `session.rs`; tested in
+`crates/pdf-core/tests/signing.rs` (`qpdf --check` on every output; every failure leaves the
+files as they were), and in the harness's `signatures` suite, where pyHanko judges what
+`pdf-cli sign` made.
 
 ## Pages Lectrix makes (ADR 0047, 0048)
 

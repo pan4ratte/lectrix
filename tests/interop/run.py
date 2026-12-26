@@ -182,8 +182,9 @@ class Report:
         return ok
 
 
-def qpdf_check(pdf: Path, report: Report) -> None:
-    proc = subprocess.run([exe("qpdf"), "--check", str(pdf)], capture_output=True, encoding="utf-8")
+def qpdf_check(pdf: Path, report: Report, password: str | None = None) -> None:
+    opened = [f"--password={password}"] if password else []
+    proc = subprocess.run([exe("qpdf"), "--check", *opened, str(pdf)], capture_output=True, encoding="utf-8")
     # Exit 0: clean. 3: warnings. 2: errors. Any warning fails (section 9).
     detail = (proc.stdout + proc.stderr).strip().splitlines()
     report.check(proc.returncode == 0, f"{pdf.name}: qpdf --check exit {proc.returncode}" + ("" if proc.returncode == 0 else f" ({detail[-1]})"))
@@ -1756,7 +1757,7 @@ SIGNATURES_APART = {
 }
 
 
-def hanko(pdf: Path) -> list[tuple[str, bool, str]]:
+def hanko(pdf: Path, strict: bool = True) -> list[tuple[str, bool, str]]:
     """Each signature as pyHanko judges it: the field, whether the document is what was
     signed or changed only as allowed, and the kind of change."""
     import logging
@@ -1773,7 +1774,8 @@ def hanko(pdf: Path) -> list[tuple[str, bool, str]]:
     root = x509.Certificate.load((SIGNED / "ca.der").read_bytes())
     found = []
     with pdf.open("rb") as file:
-        reader = PdfFileReader(file)
+        # (Not strict: it wants `/Encrypt` as an object, which MuPDF writes in place.)
+        reader = PdfFileReader(file, strict=strict)
         if reader.encrypted:
             reader.decrypt("open")
         for s in reader.embedded_signatures:
@@ -1800,7 +1802,8 @@ HOLDS = ("Unchanged", "ChangedAsAllowed")
 
 def signatures(report: Report) -> None:
     """Digital signatures: Lectrix and pyHanko judge every sample alike, a signed file still
-    holds after Lectrix fills in a field, and the signed version is the file as signed."""
+    holds after Lectrix fills in a field, the signed version is the file as signed, and what
+    Lectrix signs holds for pyHanko."""
     work = OUT / "signatures"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -1838,6 +1841,49 @@ def signatures(report: Report) -> None:
     version = work / "version.pdf"
     run([cli, "signatures", "version", str(filled), str(version)])
     report.check(version.read_bytes() == signed.read_bytes(), "version.pdf: the signed version is the file as it was signed")
+
+    signing(cli, work, report)
+
+
+def signing(cli: str, work: Path, report: Report) -> None:
+    """Files Lectrix signs (ADR 0052): the bytes before stay, qpdf finds nothing wrong, and
+    Lectrix and pyHanko both say the document is what was signed."""
+    made = work / "ada.pfx"
+    run([cli, "gen-certificate", str(made), "--name", "Ada Example", "--password", "secret"])
+    plain, form, both, locked = (work / f"{n}.pdf" for n in ("to-sign", "to-sign-form", "to-sign-field", "to-sign-locked"))
+    run([cli, "gen", str(plain), "--pages", "2"])
+    run([cli, "gen-form", str(form)])
+    run([cli, "forms", "add", str(form), str(both), "--field", "signature:1:300,700,480,740:Buyer"])
+    run([exe("qpdf"), "--encrypt", "open", "owner", "256", "--", str(plain), str(locked)])
+    field = next(json.loads(line)["id"] for line in run([cli, "forms", "list", str(both)]).stdout.splitlines() if '"Buyer"' in line)
+
+    pfx = SIGNED / "pfx"
+    box = ["--box", "1:300,120,520,190", "--reason", "I agree", "--location", "Łódź"]
+    cases = [
+        ("box", plain, made, box),
+        ("invisible", plain, made, []),
+        ("rsa", plain, pfx / "windows.p12", box),
+        ("p384", plain, pfx / "ec384.p12", box),
+        ("field", both, made, ["--field", f"1:{field}"]),
+        ("locked", locked, made, [*box, "--password", "open"]),
+    ]
+    for name, source, certificate, more in cases:
+        out = work / f"signed-{name}.pdf"
+        run([cli, "sign", str(source), str(out), "--certificate", str(certificate), "--certificate-password", "secret", *more])
+        password = "open" if name == "locked" else None
+        qpdf_check(out, report, password)
+        report.check(out.read_bytes().startswith(source.read_bytes()), f"{out.name}: the signature is appended, the bytes before it untouched")
+        ours, theirs = lectrix_signatures(cli, out), hanko(out, strict=name != "locked")
+        alone = set(ours.values()) == {"Unchanged"} and [(holds, level) for _, holds, level in theirs] == [(True, "NONE")]
+        report.check(alone, f"{out.name}: Lectrix and pyHanko find it signed and unchanged" + ("" if alone else f" (Lectrix {ours}, pyHanko {theirs})"))
+
+    twice = work / "signed-twice.pdf"
+    run([cli, "sign", str(work / "signed-field.pdf"), str(twice), "--certificate", str(made), "--certificate-password", "secret"])
+    qpdf_check(twice, report)
+    theirs = hanko(twice)
+    report.check(len(theirs) == 2 and all(holds for _, holds, _ in theirs), f"signed-twice.pdf: pyHanko finds both signatures holding {theirs}")
+    ours = lectrix_signatures(cli, twice)
+    report.check(len(ours) == 2 and all(state in HOLDS for state in ours.values()), f"signed-twice.pdf: so does Lectrix {ours}")
 
 
 def main(argv: list[str]) -> int:

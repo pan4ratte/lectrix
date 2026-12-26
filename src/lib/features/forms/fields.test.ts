@@ -29,6 +29,7 @@ function field(more: Partial<FormField> = {}): FormField {
 		required: false,
 		text: '',
 		checked: false,
+		signed: false,
 		canUncheck: true,
 		options: [],
 		selected: [],

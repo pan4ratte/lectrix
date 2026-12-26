@@ -241,7 +241,7 @@
 		<div class="split-move-mark" style:left="{gapLeft(markAt)}%" aria-hidden="true"></div>
 	{/if}
 	{#if group.focused && !group.focused.organize}
-		{#if floatingTools && !group.focused.fillSign}
+		{#if floatingTools && !group.focused.fillSign && !group.focused.signing}
 			<AnnotationToolbar tab={group.focused} />
 		{/if}
 		{#key group.focused.key}

@@ -3,8 +3,7 @@
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the plan in full. Keep both current.
 
 Planned 2026-12-26. Checking the digital signatures of a document, and signing one with a
-certificate, in four jobs; the first is built. Signature fields can be made (Prepare form)
-but not signed.
+certificate, in four jobs; the first two are built.
 Fill & Sign's signature is a drawing in the page, not a digital signature, and stays so.
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -18,6 +17,8 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
 ## Built
 
 1. **Checking signatures, offline** (2026-12-27): section 6.17, ADR 0051.
+2. **Signing with a PFX file or a certificate made in Lectrix** (2026-12-27): section 6.17,
+   ADR 0052.
 
 ## What job 1 left to build on
 
@@ -34,6 +35,25 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
 - **Tests:** samples from `make.py` (pyHanko), the interop suite `signatures`, whose
   `hanko()` can judge what job 2 signs, and `pdf-cli signatures list` and `version`.
 
+## What job 2 left to build on
+
+- **pdf-core `signature/`:** `identity.rs` (`SigningIdentity`: `read`, `create`,
+  `container`, which builds the CMS and has it signed; job 3 needs a second kind of key
+  behind it, one that Windows signs with), `pkcs12.rs`, `der.rs` (the writer), `write.rs`
+  (`Request`, `Place`, `sign_file`, `preview`, `keeps_claim`; the room in `/Contents` is
+  measured by signing an empty hash, which a key with a PIN must not be asked for twice, and
+  which has no place for job 4's time stamp yet), `save_atomic_finished` in `save.rs` (what
+  runs between writing the file and putting it in place), `Session::sign`.
+- **App:** `src-tauri/src/signing.rs` (the list of certificate files, `SigningFiles`; the
+  words for each `Problem`), the commands `list_`, `pick_`, `open_`, `create_` and
+  `forget_signing_certificate`, `preview_signature` and `sign_document`;
+  `src/lib/features/signatures/`: `sign.ts` (the flow), `signing.ts` (texts and checks),
+  `SignBar`, `SignLayer`, `SignDialog`; `limitBeforeSigning` asks before a signature a
+  certification forbids, which job 3 does for every change.
+- **Tests:** `crates/pdf-core/tests/signing.rs`, certificate files of other programs in
+  `tests/signatures/pfx/`, `signing` in the interop suite `signatures`,
+  `tests/e2e/specs/signing.test.mjs`, and `pdf-cli sign` and `gen-certificate`.
+
 ## Decided by the user (2026-12-26)
 
 - **Checking first, then signing.**
@@ -49,7 +69,8 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
 - **A banner and a Signatures panel** show the state of a signed document.
 - **Extras:** certifying a document with limits on later changes, and invisible signatures.
 - **Before OCR** in the order of the planned tools.
-- **New crates agreed to:** `der`, `x509-cert` and a PKCS#12 reader, their size measured.
+- **New crates agreed to:** `der`, `x509-cert` and a PKCS#12 reader, their size measured (none
+  of them came: ADR 0051 and 0052).
 - **A signed file goes beside the original:** the Save dialog opens in its folder, offering
   "contract-signed.pdf", so the unsigned file stays.
 - **Edit anyway** is offered on certified documents too.
@@ -83,9 +104,7 @@ The banner shows the worst of all signatures. Green needs a good answer to both.
 
 ## Architecture
 
-- **`crates/pdf-core/src/signature/`**, without Tauri, has the checking. To come:
-  `identity.rs` (keys), building the signature container, `write.rs` (field, placeholder,
-  signing), `appearance.rs`.
+- **`crates/pdf-core/src/signature/`**, without Tauri, has the checking and the signing.
 - **System services behind traits in `pdf-core`'s `platform` module,** as fonts and printing
   are: `TrustStore` (is this chain trusted, is it revoked) and `KeyStore` (list the
   certificates, sign a hash). On Windows both are Windows' own (`Win32_Security_Cryptography`
@@ -93,50 +112,14 @@ The banner shows the worst of all signatures. Green needs a good answer to both.
   Windows asks for the PIN.
 - **Cryptography:** `ring`, already in `lectrix.exe` through the updater: RSA (PKCS#1 v1.5
   and PSS) and ECDSA P-256 and P-384. No OpenSSL, and not MuPDF's `pkcs7-openssl` helper.
-  Job 1 needed no new crate. Job 2 may add `der` and `x509-cert`, to build containers and
-  certificates, and a PKCS#12 reader (`p12-keystore` is the candidate), all MIT or
-  Apache-2.0 and agreed to, with their measured size.
-- **Signing happens inside the atomic save.** MuPDF writes the temporary file with a
-  placeholder (`/ByteRange` and a zero-filled `/Contents`). Then, before the file replaces
-  the original, Rust works out the byte range, hashes it, has it signed, fills the
-  placeholder and flushes again. `save_atomic_encrypted` already stops at that point
-  (`before_replace`); it has to hand over the temporary file. A PIN cancelled, a wrong
-  password or a dead timestamp server deletes the temporary file and leaves the original
-  and the open document as they were. MuPDF's own route (`pdf_pkcs7_signer`) signs from a
-  callback in the middle of writing, where a PIN prompt or a server would be waited for
-  inside MuPDF.
+  Keys are read by a PKCS#12 reader of Lectrix's own (ADR 0052).
+- **Signing happens inside the atomic save** (ADR 0052): a PIN cancelled, a wrong password
+  or a dead timestamp server deletes the temporary file and leaves the original and the open
+  document as they were.
 - **What is written:** `/Filter /Adobe.PPKLite`, `/SubFilter /ETSI.CAdES.detached` with
-  SHA-256 (PAdES baseline B-B; B-T with a timestamp), `/M`, `/Name`, `/Reason`, `/Location`,
-  and `/AcroForm /SigFlags 3`. The file is saved incrementally if it can be. An ADR records it.
+  SHA-256, or SHA-384 with a P-384 key (PAdES baseline B-B; B-T with a timestamp).
 - **Private keys:** passwords are never stored or logged, and keys are wiped from memory
   after use (`zeroize`, already in the tree).
-
-## Job 2: signing with a PFX file or a self-signed certificate
-
-- **The tool:** click an empty signature field, or drag a box on a page, or choose
-  **Invisible**; with the Select tool a click on an empty signature field starts it too. The
-  dialog has the certificate, its password, reason, location, the look with a live preview,
-  and **Sign and save**.
-- **The look:** name and details as text, with an optional picture (the signature kept by
-  Fill & Sign can be used), drawn by Lectrix, never MuPDF (ADR 0038), upright on turned pages.
-- **Changes not saved yet** are saved with the signature. A document without a file asks
-  where to go first. Signing can't be undone, since saving restarts the undo history
-  (ADR 0003); the dialog says so. A second signature never invalidates the first.
-- **Create a certificate:** name, organization, email, validity; saved as a PFX file with a
-  password where the user picks. Lectrix remembers the file, not the password. The dialog
-  says that others will see the signer as unverified until they trust the certificate.
-- **PDF/A:** an invisible signature keeps the claim only if what is written complies with the
-  level claimed (the widget's flags and appearance, the signature's form, the incremental
-  save), checked against the standard for parts 1 to 3; at a level where it doesn't, or that
-  could not be checked, the claim goes as after any other change (`breaks_pdfa` in
-  `session.rs`). Changes saved along with the signature count as they do now. A test for each.
-- **CLI and tests:** `pdf-cli sign`; every output checked by Lectrix, pyHanko and
-  `qpdf --check`; every failure point leaves the original byte for byte; an encrypted file;
-  a second signature. By hand: Acrobat and Foxit.
-- **Spike:** `ring` can't make RSA keys. Preferred: a P-256 certificate, if Acrobat accepts
-  its signatures. Otherwise the `rsa` crate, to make keys only: it has an open advisory about
-  timing (RUSTSEC-2023-0071). Also whether MuPDF writes the placeholder as a hex string of
-  fixed length, and whether the PKCS#12 reader opens old files (RC2, 3DES).
 
 ## Job 3: the Windows store, certifying, and limits respected
 
@@ -172,4 +155,4 @@ The banner shows the worst of all signatures. Green needs a good answer to both.
 
 ## Open questions
 
-None for job 2. A later job's go here as they come up.
+None for job 3. A later job's go here as they come up.

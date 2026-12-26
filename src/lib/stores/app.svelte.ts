@@ -62,6 +62,8 @@ import {
 	type RecentFile,
 	type UpdateInfo,
 	type SaveResult,
+	type SignedSave,
+	type SignPlace,
 	type CertificateInfo,
 	type SignerIdentity,
 	type Settings,
@@ -149,6 +151,16 @@ export type PropertiesSection = 'description' | 'security' | 'fonts';
 export interface PropertiesRequest {
 	tabId: number;
 	section: PropertiesSection;
+}
+
+/** The signing dialog's (section 6.17). */
+export interface SignRequest {
+	tab: DocTab;
+	place: SignPlace;
+	/** The signature's box, along and across its text, in points; null for an invisible one. */
+	size: [number, number] | null;
+	/** The signature field, by name. */
+	field: string | null;
 }
 
 /** A signer's certificate, and what is known of who is behind it (section 6.17). */
@@ -409,6 +421,7 @@ class AppStore {
 			this.compressRequest !== null ||
 			this.propertiesRequest !== null ||
 			this.certificateRequest !== null ||
+			this.signRequest !== null ||
 			this.printRequest !== null ||
 			this.exportRequest !== null ||
 			this.imagesRequest !== null
@@ -435,6 +448,8 @@ class AppStore {
 	propertiesRequest = $state<PropertiesRequest | null>(null);
 	/** A signer's certificate is shown (section 6.17). */
 	certificateRequest = $state.raw<CertificateRequest | null>(null);
+	/** A signature is being made: the dialog is open (section 6.17). */
+	signRequest = $state.raw<SignRequest | null>(null);
 	/** The Print dialog is open (section 6.12). */
 	printRequest = $state<PrintRequest | null>(null);
 	/** The Export as images dialog is open (section 6.14). */
@@ -1978,7 +1993,7 @@ class AppStore {
 	 */
 	/** Says that a save took the PDF/A claim out of a file: because of what was changed, or
 	 * because it was given a password or restrictions, which PDF/A forbids (section 6.9). */
-	notifyPdfaRemoved(name: string, level: PdfaLevel, reason: 'edits' | 'protection' | 'compression' = 'edits') {
+	notifyPdfaRemoved(name: string, level: PdfaLevel, reason: 'edits' | 'protection' | 'compression' | 'signature' = 'edits') {
 		this.notify(
 			{
 				kind: 'info',
@@ -1988,7 +2003,9 @@ class AppStore {
 						? 'PDF/A doesn’t allow a password or restrictions, so Lectrix removed the claim when saving the file with them.'
 						: reason === 'compression'
 							? 'Compressing rewrites a file’s images, fonts and structure, and Lectrix can’t vouch that the result still complies with that standard, so it removed the claim.'
-							: 'Annotations, and pages inserted or deleted, may leave a file that no longer complies with that standard, so Lectrix removed the claim when saving. Changes to bookmarks, page labels, page rotation and the order of the pages alone keep it.'
+							: reason === 'signature'
+								? 'What a signature shows on a page, and changes saved with it, may leave a file that no longer complies with that standard, so Lectrix removed the claim. An invisible signature keeps the claim of PDF/A-1b, 2b, 2u, 3b and 3u files.'
+								: 'Annotations, and pages inserted or deleted, may leave a file that no longer complies with that standard, so Lectrix removed the claim when saving. Changes to bookmarks, page labels, page rotation and the order of the pages alone keep it.'
 			},
 			20000
 		);
@@ -2046,7 +2063,7 @@ class AppStore {
 
 	// ----- saving -----
 
-	private afterSave(tab: DocTab, result: SaveResult) {
+	private afterSave(tab: DocTab, result: SaveResult, signed = false) {
 		const repaired = tab.fileFlags.repaired;
 		const protecting = tab.state.protection?.kind === 'set';
 		tab.state = result.state;
@@ -2056,7 +2073,7 @@ class AppStore {
 		// Saved, a document is its file's from then on.
 		tab.untitled = false;
 		tab.banner = null;
-		if (result.pdfaRemoved) this.notifyPdfaRemoved(tab.name, result.pdfaRemoved, protecting ? 'protection' : 'edits');
+		if (result.pdfaRemoved) this.notifyPdfaRemoved(tab.name, result.pdfaRemoved, protecting ? 'protection' : signed ? 'signature' : 'edits');
 		if (result.fellBackToFull && repaired) {
 			tab.fileFlags = { ...tab.fileFlags, repaired: false };
 			this.notify(
@@ -2089,6 +2106,26 @@ class AppStore {
 				this.showError(error);
 			}
 			return null;
+		} finally {
+			tab.saving = false;
+		}
+	}
+
+	/** Signs `tab`'s document with `sign`, which saves it (section 6.17). Returns null if the
+	 * user cancelled; throws what went wrong, for the dialog to say. */
+	async saveSigned(tab: DocTab, sign: () => Promise<SignedSave | null>): Promise<SignedSave | null> {
+		if (tab.saving) return null;
+		tab.saving = true;
+		await this.settled();
+		try {
+			const signed = await sign();
+			if (signed) {
+				this.afterSave(tab, signed.saved, true);
+				// What it says now is news, even if the banner was closed before.
+				tab.doc.signatureBannerDismissed = false;
+				void this.refreshRecent();
+			}
+			return signed;
 		} finally {
 			tab.saving = false;
 		}

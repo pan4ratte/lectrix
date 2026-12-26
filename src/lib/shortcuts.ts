@@ -124,6 +124,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 			{ command: 'showLabels', label: 'Page labels, while organizing pages', keys: [] },
 			{ command: 'prepareForm', label: 'Prepare form', keys: [] },
 			{ command: 'fillSign', label: 'Fill & Sign', keys: [] },
+			{ command: 'signWithCertificate', label: 'Sign with certificate', keys: [] },
 			{ command: 'repairAnnotations', label: 'Repair annotations', keys: [] },
 			{ command: 'documentProperties', label: 'Properties', keys: ['Ctrl+D'], inInputs: true }
 		]

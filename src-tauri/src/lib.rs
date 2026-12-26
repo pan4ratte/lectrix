@@ -26,6 +26,7 @@ mod protocol;
 mod recovery;
 mod scripts;
 mod signatures;
+mod signing;
 mod store;
 mod unprotect;
 mod update;
@@ -132,6 +133,7 @@ pub struct AppState {
     signatures: fillsign::SignatureStore,
     /// The certificates the user trusts to sign documents (section 6.17).
     certificates: signatures::TrustedCertificates,
+    signing: signing::SigningFiles,
 }
 
 impl AppState {
@@ -502,6 +504,9 @@ pub fn run() {
             let certificates_file = store_file
                 .as_ref()
                 .map(|f| f.with_file_name("trusted-certificates.json"));
+            let signing_file = store_file
+                .as_ref()
+                .map(|f| f.with_file_name("signing-certificates.json"));
             let compress_folder = compress::folder(recovery_dir(app.handle()).as_deref());
             let recovery = Recovery::new(recovery_dir(app.handle()));
             let recovering = recovery.enabled();
@@ -542,6 +547,7 @@ pub fn run() {
                 form_scripts: scripts::FormScripts::default(),
                 signatures: fillsign::SignatureStore::load(signatures_file),
                 certificates: signatures::TrustedCertificates::load(certificates_file),
+                signing: signing::SigningFiles::load(signing_file),
             });
             app.manage(menu::Menus::default());
             app.manage(audience::Audiences::default());
@@ -709,6 +715,13 @@ pub fn run() {
             commands::get_writing_lines,
             commands::get_saved_signatures,
             commands::check_signatures,
+            commands::list_signing_certificates,
+            commands::pick_signing_certificate,
+            commands::forget_signing_certificate,
+            commands::create_signing_certificate,
+            commands::open_signing_certificate,
+            commands::preview_signature,
+            commands::sign_document,
             commands::open_signed_version,
             commands::list_trusted_certificates,
             commands::set_certificate_trusted,

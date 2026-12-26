@@ -860,6 +860,25 @@ impl Documents {
         platform: &dyn Platform,
         store: &Mutex<Store>,
     ) -> Result<SaveResult, AppError> {
+        self.save_with(id, target, platform, store, |session, target| {
+            Ok((session.save(kind, target)?, ()))
+        })
+        .map(|(saved, ())| saved)
+    }
+
+    /// [`Self::save`], with `write` writing the document: to the path it is given, or to its
+    /// own file (signing, section 6.17).
+    pub fn save_with<T>(
+        &self,
+        id: u32,
+        target: Option<PathBuf>,
+        platform: &dyn Platform,
+        store: &Mutex<Store>,
+        write: impl FnOnce(
+            &Session,
+            Option<PathBuf>,
+        ) -> Result<(pdf_core::session::SaveResult, T), AppError>,
+    ) -> Result<(SaveResult, T), AppError> {
         let session = {
             let mut docs = lock(&self.docs)?;
             if let Some(target) = &target {
@@ -887,11 +906,11 @@ impl Documents {
             doc.saving = true;
             doc.session.clone()
         };
-        let result = session.save(kind, target);
+        let result = write(&session, target);
         let mut docs = lock(&self.docs)?;
         let doc = docs.get_mut(&id).ok_or_else(AppError::document_closed)?;
         doc.saving = false;
-        let saved = result?;
+        let (saved, more) = result?;
         // Its protection changed: it opens with another password now.
         if let Some(password) = &saved.password {
             doc.password = password.clone();
@@ -922,7 +941,7 @@ impl Documents {
                 "document {id}: saved with changes that may not comply with {level}, so its claim was removed"
             ));
         }
-        Ok(SaveResult {
+        let saved = SaveResult {
             state: saved.state.into(),
             name: file_name(&saved.path),
             path: saved.path.display().to_string(),
@@ -931,7 +950,8 @@ impl Documents {
             annotations: crate::annotations::changed(saved.annotations),
             pdfa_removed: saved.pdfa_removed.map(Into::into),
             flags: saved.flags.into(),
-        })
+        };
+        Ok((saved, more))
     }
 
     /// Reads the file again after another program changed it.

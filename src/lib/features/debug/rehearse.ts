@@ -9,6 +9,7 @@ import { showUpdated } from '#lib/features/changelog/announce.ts';
 import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/changelog/changelog.ts';
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { notifyFillSignRefused } from '#lib/features/fillsign/actions.ts';
+import { notifySigningRefused } from '#lib/features/signatures/sign.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
 import {
 	notifyFieldsFound,
@@ -232,6 +233,7 @@ export function rehearseForms(
 		| 'flattened'
 		| 'nothingToFlatten'
 		| 'fillSignRefused'
+		| 'signingRefused'
 		| 'unwritableOnPage'
 ) {
 	const name = app.active?.name ?? 'Application.pdf';
@@ -273,6 +275,7 @@ export function rehearseForms(
 	else if (what === 'changeRefused') notifyFormChangeRefused();
 	else if (what === 'noFieldsToPaste') notifyNoFieldsToPaste();
 	else if (what === 'fillSignRefused') notifyFillSignRefused();
+	else if (what === 'signingRefused') notifySigningRefused();
 	else if (what === 'unwritableOnPage')
 		app.showError({
 			message: 'Lectrix can’t write these characters on the page: שלום',

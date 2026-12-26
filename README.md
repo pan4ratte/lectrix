@@ -158,7 +158,7 @@ What you write in Lectrix opens as you made it in Acrobat, in Edge, Chrome and F
 | Make forms | ✅ | ✅ | ✅ | ✅ | Plus³ | ❌ | ❌ | ✅ |
 | **What Lectrix doesn't do yet** | | | | | | | | |
 | Recognise text in scans (OCR) | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| Digital signatures | Planned | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Digital signatures | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Edit the text on a page | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Redaction | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 

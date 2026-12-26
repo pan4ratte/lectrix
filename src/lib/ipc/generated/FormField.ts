@@ -39,6 +39,10 @@ text: string,
  */
 checked: boolean, 
 /**
+ * A signature field that holds a signature.
+ */
+signed: boolean, 
+/**
  * Clicking a radio button that is on turns it off.
  */
 canUncheck: boolean, options: Array<ChoiceOption>, 

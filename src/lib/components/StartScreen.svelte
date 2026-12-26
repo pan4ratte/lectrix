@@ -11,7 +11,7 @@
 	// its folder and removing it. Dragged onto a tool, a file is what the tool works on
 	// (recentDrag.svelte.ts). After an update, a block beside the app's name says what it
 	// brings and opens What's new. Also shown over open documents, from the title bar's icon and name.
-	import { ArrowUpRight, FileImage, FolderOpen, GitCompareArrows, ImagePlus, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Signature, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
+	import { ArrowUpRight, BadgeCheck, FileImage, FolderOpen, GitCompareArrows, ImagePlus, LayoutGrid, Layers, List, Lock, LockOpen, Shrink, Signature, Sparkles, Star, TextCursorInput, X } from '@lucide/svelte';
 	import { ContextMenu } from 'bits-ui';
 	import type { Component } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -24,6 +24,7 @@
 	import { compressFile } from '#lib/features/compress/actions.ts';
 	import { exportFile } from '#lib/features/export/actions.ts';
 	import { fillSignFile } from '#lib/features/fillsign/actions.ts';
+	import { signFile } from '#lib/features/signatures/sign.ts';
 	import { prepareFile } from '#lib/features/forms/mode.ts';
 	import { organizeFile } from '#lib/features/organize/actions.ts';
 	import { protectFile } from '#lib/features/protect/actions.ts';
@@ -83,6 +84,7 @@
 		{ id: 'export', label: 'Export as images', description: 'Pages to PNG, JPEG or TIFF', icon: FileImage, run: (recent) => void exportFile(recent) },
 		{ id: 'compare', label: 'Compare', description: 'Find what changed', icon: GitCompareArrows, command: 'compareFiles', run: (recent) => recent === undefined ? app.openCompare() : void app.compareRecent(recent) },
 		{ id: 'fillSign', label: 'Fill & Sign', description: 'Type, tick and sign anywhere', icon: Signature, command: 'fillSign', run: (recent) => void fillSignFile(recent) },
+		{ id: 'sign', label: 'Sign with certificate', description: 'Prove who signed it', icon: BadgeCheck, command: 'signWithCertificate', run: (recent) => void signFile(recent) },
 		{ id: 'prepare', label: 'Prepare form', description: 'Add and edit form fields', icon: TextCursorInput, command: 'prepareForm', run: (recent) => void prepareFile(recent) }
 	];
 

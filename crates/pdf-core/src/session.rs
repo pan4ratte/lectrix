@@ -64,6 +64,7 @@ use crate::render::{self, Part, PixelRect, RgbaImage};
 use crate::save::{
     Encrypt, SaveKind, SaveOutcome, save_atomic, save_atomic_checked, save_atomic_encrypted,
 };
+use crate::signature::{self, identity::SigningIdentity, write::Signed};
 use crate::text::{self, FoundWord, PageText, SearchHit};
 
 /// Size of a page in view space at zoom 1 (points), after rotation and cropping.
@@ -233,6 +234,16 @@ pub struct SaveResult {
     pub flags: DocumentFlags,
 }
 
+/// What [`Session::sign`] did.
+#[derive(Debug, Clone)]
+pub struct SignResult {
+    pub save: SaveResult,
+    /// The name of the field signed.
+    pub field: String,
+    /// The XFA version of a hybrid form was taken out.
+    pub xfa_removed: bool,
+}
+
 /// How [`Session::open_with`] opens a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct OpenOptions {
@@ -367,6 +378,12 @@ enum Command {
         kind: SaveKind,
         target: Option<PathBuf>,
         reply: Reply<SaveResult>,
+    },
+    Sign {
+        identity: Arc<SigningIdentity>,
+        request: Box<signature::write::Request>,
+        target: PathBuf,
+        reply: Reply<SignResult>,
     },
     SetProtection {
         change: Option<ProtectionChange>,
@@ -921,6 +938,23 @@ impl Session {
         })
     }
 
+    /// Signs the document with a certificate (section 6.17) and saves it as `target`, with
+    /// its unsaved changes: like [`Session::save`], but what is written ends with the
+    /// signature. If anything fails, nothing is written and the document stays as it was.
+    pub fn sign(
+        &self,
+        identity: Arc<SigningIdentity>,
+        request: signature::write::Request,
+        target: PathBuf,
+    ) -> Result<SignResult> {
+        self.call(|reply| Command::Sign {
+            identity,
+            request: Box::new(request),
+            target,
+            reply,
+        })
+    }
+
     /// Sets the protection the next save writes (section 6.9): `None` for the file's own,
     /// as it was opened. Not an undo step; the document is dirty while a change waits.
     /// Removing the protection of a file that has none changes nothing. Refused while the
@@ -1260,6 +1294,14 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
                 reply,
             } => {
                 let _ = reply.send(actor.save(kind, target));
+            }
+            Command::Sign {
+                identity,
+                request,
+                target,
+                reply,
+            } => {
+                let _ = reply.send(actor.sign(&identity, &request, target));
             }
             Command::SetProtection { change, reply } => {
                 let _ = reply.send(actor.set_protection(change));
@@ -1910,6 +1952,83 @@ impl Actor {
 
     fn save(&mut self, kind: SaveKind, target: Option<PathBuf>) -> Result<SaveResult> {
         let target = target.unwrap_or_else(|| self.path.clone());
+        self.save_signed(kind, target, None).map(|(saved, _)| saved)
+    }
+
+    fn sign(
+        &mut self,
+        identity: &SigningIdentity,
+        request: &signature::write::Request,
+        target: PathBuf,
+    ) -> Result<SignResult> {
+        request.validate()?;
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        // Signing a field that is there is filling it in; a new field is a new annotation.
+        let permitted = match request.place {
+            signature::write::Place::Field { .. } => self.flags.can_fill_forms,
+            _ => self.flags.can_annotate,
+        };
+        if !permitted {
+            return Err(Error::NotPermitted);
+        }
+        let (save, signed) =
+            self.save_signed(SaveKind::Incremental, target, Some((identity, request)))?;
+        let signed = signed.ok_or(Error::FieldNotToSign)?;
+        Ok(SignResult {
+            save,
+            field: signed.field,
+            xfa_removed: signed.xfa_removed,
+        })
+    }
+
+    /// Writes the document as `kind` says to a file beside `target`, and that file with a
+    /// signature as `target`; a document with nothing to save is signed from its own file.
+    fn write_signed(
+        &self,
+        kind: SaveKind,
+        target: &Path,
+        encrypt: Encrypt<'_>,
+        (identity, request): (&SigningIdentity, &signature::write::Request),
+    ) -> Result<(SaveOutcome, Signed)> {
+        let sign = |source: &Path, password: Option<&str>| {
+            signature::write::sign_file(source, password, identity, request, target)
+        };
+        if kind == SaveKind::Incremental
+            && self.doc.can_be_saved_incrementally()
+            && !crate::ffi::has_unsaved_changes(&self.doc)?
+        {
+            let signed = sign(&self.file, self.password.as_deref())?;
+            return Ok((signed.save, signed));
+        }
+        let password = match &encrypt {
+            Encrypt::Keep => self.password.clone(),
+            Encrypt::Remove => None,
+            Encrypt::Set(settings) => settings.reopen_password().map(str::to_owned),
+        };
+        let staging = crate::save::temp_path_for(target)?;
+        let result = save_atomic_encrypted(
+            &self.doc,
+            kind,
+            Some(&self.file),
+            &staging,
+            encrypt,
+            &mut || Ok(()),
+        )
+        .and_then(|outcome| Ok((outcome, sign(&staging, password.as_deref())?)));
+        // Best effort: it may not exist if writing failed early.
+        let _ = std::fs::remove_file(&staging);
+        result
+    }
+
+    /// [`Self::save`], and [`Self::sign`] with a signature.
+    fn save_signed(
+        &mut self,
+        kind: SaveKind,
+        target: PathBuf,
+        sign: Option<(&SigningIdentity, &signature::write::Request)>,
+    ) -> Result<(SaveResult, Option<Signed>)> {
         let protection = self.protection.clone();
         // A signed document is always saved incrementally (section 5.4), so the original
         // signed bytes stay intact; unless its protection changes, which can only be
@@ -1935,8 +2054,18 @@ impl Actor {
         // Until the saved file is read back, the outline held is not the one written.
         self.outline_stale |= !self.open_states.is_empty();
         self.write_open_states()?;
-        let claim = self.remove_broken_pdfa_claim()?;
-        let saved = if kind == SaveKind::Optimized {
+        let breaks = sign.is_some_and(|(_, request)| {
+            request.visible() || !self.flags.pdfa.is_some_and(signature::write::keeps_claim)
+        });
+        let claim = self.remove_broken_pdfa_claim(breaks)?;
+        let mut signed = None;
+        let saved = if let Some(sign) = sign {
+            self.write_signed(kind, &target, encrypt, sign)
+                .map(|(outcome, done)| {
+                    signed = Some(done);
+                    outcome
+                })
+        } else if kind == SaveKind::Optimized {
             self.save_optimized(&target, encrypt)
         } else {
             save_atomic_encrypted(
@@ -1967,8 +2096,7 @@ impl Actor {
             ProtectionChange::Set(settings) => settings.reopen_password().map(str::to_owned),
         });
         let reopen = password.clone().unwrap_or_else(|| self.password.clone());
-        let revision = self.revision();
-        self.saved_revision = revision;
+        self.saved_revision = self.revision();
         let mut outline = None;
         let mut annotations = Vec::new();
         // The saved file is now the document's file. Reopen it so later incremental saves
@@ -1984,7 +2112,13 @@ impl Actor {
                 self.protection = None;
                 self.flags = read_flags(&self.doc)?;
                 self.lists.clear();
-                self.history = vec![revision];
+                // A signature shows on its page and fills its field: neither is as it was
+                // before the save.
+                if signed.is_some() {
+                    self.saved_revision = self.next_revision;
+                    self.next_revision += 1;
+                }
+                self.history = vec![self.saved_revision];
                 self.breaks_pdfa = vec![false];
                 self.effects = vec![OutlineEffect::Any];
                 // The file holds what the document did: what was known of it still is.
@@ -2012,7 +2146,7 @@ impl Actor {
         // A file that no longer claims PDF/A has nothing to open for reading only.
         self.read_only &= self.flags.pdfa.is_some();
         self.path = target;
-        Ok(SaveResult {
+        let saved = SaveResult {
             state: self.state(),
             outcome,
             path: self.path.clone(),
@@ -2021,7 +2155,8 @@ impl Actor {
             pdfa_removed,
             password,
             flags: self.flags,
-        })
+        };
+        Ok((saved, signed))
     }
 
     /// Refuses to extract pages of a document whose permissions do not allow copying its
@@ -2150,13 +2285,15 @@ impl Actor {
     /// for what it wrote. Changes that were undone do not count. Like the bookmarks'
     /// expanded states, this is written as an unnamed journal change. Returns what was
     /// removed, with the metadata as it was.
-    fn remove_broken_pdfa_claim(&mut self) -> Result<Option<RemovedClaim>> {
+    /// `breaks`: what is written along breaks the claim, whatever was changed.
+    fn remove_broken_pdfa_claim(&mut self, breaks: bool) -> Result<Option<RemovedClaim>> {
         // PDF/A forbids encryption, so new protection breaks the claim too.
-        let broken = self
-            .breaks_pdfa
-            .iter()
-            .take(self.position + 1)
-            .any(|&breaks| breaks)
+        let broken = breaks
+            || self
+                .breaks_pdfa
+                .iter()
+                .take(self.position + 1)
+                .any(|&breaks| breaks)
             || matches!(self.protection, Some(ProtectionChange::Set(_)));
         if self.flags.pdfa.is_none() || !broken {
             return Ok(None);

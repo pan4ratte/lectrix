@@ -87,8 +87,8 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 	const copiesPage = tab !== null && pageToCopy(tab) !== null;
 	const hasForm = !!tab?.hasForm && tab.flags.canFillForms;
 	/** The Snapshot tool (section 6.14), which has no button in the toolbar: a plain item, as
-	 * Edit's others are; not while Fill & Sign has the pages, nor while comparing. */
-	const snapshot = command('toolSnapshot', 'Take a snapshot', reading && !tab.fillSign && !tab.comparing);
+	 * Edit's others are; not while Fill & Sign or signing has the pages, nor while comparing. */
+	const snapshot = command('toolSnapshot', 'Take a snapshot', reading && !tab.fillSign && !tab.signing && !tab.comparing);
 	/** The tab shown, which can be several documents side by side (section 6.1). */
 	const group = app.activeGroup;
 	const joined = !!group?.joined && hasDoc;
@@ -342,6 +342,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 			command('splitDocument', 'Split document…', hasDoc && !!tab?.flags.canCopy && (tab?.pageCount ?? 0) > 1),
 			command('prepareForm', tab?.prepare ? 'Finish preparing form' : 'Prepare form', hasDoc),
 			command('fillSign', tab?.fillSign ? 'Finish Fill & Sign' : 'Fill & Sign', hasDoc),
+			command('signWithCertificate', tab?.signing ? 'Cancel signing' : 'Sign with certificate', hasDoc),
 			separator,
 			command('addBookmark', 'Add bookmark', reading && !!tab?.canEditBookmarks),
 			separator,

@@ -43,6 +43,15 @@ impl Hash {
         })
     }
 
+    pub fn oid(self) -> &'static [u8] {
+        match self {
+            Hash::Sha1 => oid::SHA1,
+            Hash::Sha256 => oid::SHA256,
+            Hash::Sha384 => oid::SHA384,
+            Hash::Sha512 => oid::SHA512,
+        }
+    }
+
     pub fn algorithm(self) -> &'static digest::Algorithm {
         match self {
             Hash::Sha1 => &digest::SHA1_FOR_LEGACY_USE_ONLY,

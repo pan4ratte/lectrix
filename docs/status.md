@@ -120,8 +120,8 @@ pages from file taking pictures (section 6.7), and e-books in both (ADR 0048). I
 ## Planned digital signatures
 
 Checking signatures, then signing with a certificate (PFX file, self-signed, the Windows
-store), certifying, and going online for revocation and timestamps, in four jobs. Job 1,
-checking (section 6.17), is built; the feature comes before OCR. In full:
+store), certifying, and going online for revocation and timestamps, in four jobs. Jobs 1
+(checking) and 2 (signing with a file) are built (section 6.17); the feature comes before OCR. In full:
 [planned-signatures.md](status/planned-signatures.md).
 
 ## Planned translation
