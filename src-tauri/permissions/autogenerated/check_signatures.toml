@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-check-signatures"
+description = "Enables the check_signatures command without any pre-configured scope."
+commands.allow = ["check_signatures"]
+
+[[permission]]
+identifier = "deny-check-signatures"
+description = "Denies the check_signatures command without any pre-configured scope."
+commands.deny = ["check_signatures"]

@@ -76,6 +76,9 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
   item that re-renders as it is clicked (2026-11-03: 1 run in 4 on the last commit, more
   often with the Snapshot tool's build; a pause before the click moves the failure to
   the progress bar test, which picks from the same menu).
+  `fullscreen.test.mjs` failed once on 2026-12-27, in a full run on Windows (after Esc closed
+  the zoom menu, the toolbar with Leave full screen was gone), and passed nine times of
+  nine by itself right after; the cause is not known.
 
 ## What v1 contains
 

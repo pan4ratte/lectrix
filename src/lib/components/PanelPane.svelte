@@ -12,6 +12,7 @@
 	import AnnotationsPanel from '#lib/features/annotations/AnnotationsPanel.svelte';
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
 	import BookmarksPanel from '#lib/features/bookmarks/BookmarksPanel.svelte';
+	import SignaturesPanel from '#lib/features/signatures/SignaturesPanel.svelte';
 	import Thumbnails from '#lib/features/viewer/Thumbnails.svelte';
 	import type { PanelId } from '#lib/ipc/index.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
@@ -22,7 +23,7 @@
 
 	let { side, tab }: { side: PaneSide; tab: DocTab } = $props();
 
-	const list = $derived(app.panels[side]);
+	const list = $derived(app.shownPanels[side]);
 	const other: PaneSide = $derived(side === 'left' ? 'right' : 'left');
 	const slot = $derived(dropSlot(side));
 	const needing = $derived(tab.allAnnotations.some((a) => a.problems.length > 0));
@@ -32,8 +33,8 @@
 	const contextIndex = $derived(contextPanel ? list.indexOf(contextPanel) : -1);
 	// Ctrl+Shift+Left and Right: along the row, and from the left pane's inner end into the
 	// right pane and back.
-	const stepBack = $derived(contextIndex < 0 || !contextPanel ? null : stepPanel(app.panels, contextPanel, -1));
-	const stepOn = $derived(contextIndex < 0 || !contextPanel ? null : stepPanel(app.panels, contextPanel, 1));
+	const stepBack = $derived(contextIndex < 0 || !contextPanel ? null : stepPanel(app.shownPanels, contextPanel, -1));
+	const stepOn = $derived(contextIndex < 0 || !contextPanel ? null : stepPanel(app.shownPanels, contextPanel, 1));
 
 	async function move(panel: PanelId, to: PaneSide, index: number) {
 		app.movePanel(panel, to, index);
@@ -46,7 +47,7 @@
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		// Before the tabs' own arrow keys, which then do not move the focus.
 		event.preventDefault();
-		const step = stepPanel(app.panels, panel, event.key === 'ArrowLeft' ? -1 : 1);
+		const step = stepPanel(app.shownPanels, panel, event.key === 'ArrowLeft' ? -1 : 1);
 		if (step) void move(panel, step.side, step.index);
 	}
 </script>
@@ -105,7 +106,7 @@
 					<ContextMenu.Item
 						class="menu-item"
 						disabled={contextIndex < 0}
-						onSelect={() => contextPanel && void move(contextPanel, other, app.panels[other].length)}
+						onSelect={() => contextPanel && void move(contextPanel, other, app.shownPanels[other].length)}
 					>
 						{side === 'left' ? 'Move to right pane' : 'Move to left pane'}
 					</ContextMenu.Item>
@@ -138,6 +139,8 @@
 					<Thumbnails {tab} />
 				{:else if panel === 'bookmarks'}
 					<BookmarksPanel {tab} />
+				{:else if panel === 'signatures'}
+					<SignaturesPanel {tab} />
 				{:else}
 					<AnnotationsPanel {tab} />
 				{/if}

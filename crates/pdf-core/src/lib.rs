@@ -32,6 +32,7 @@ pub mod protection;
 pub mod render;
 pub mod save;
 pub mod session;
+pub mod signature;
 pub mod testgen;
 pub mod text;
 pub mod unprotect;

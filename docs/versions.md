@@ -35,6 +35,8 @@ Recorded at project start (2026-10-02). Versions are pinned exactly in `Cargo.to
 | arboard | 3.7.0 (the plugin's, named in `src-tauri` too to read Prepare form's copied fields back as HTML, ADR 0040; no default features) |
 | tauri-plugin-single-instance | 2.5.2 (forwards a second launch's files to the running window) |
 | tauri-plugin-updater | 2.13.1 (updates from GitHub releases, ADR 0011; brings reqwest 0.13, rustls 0.23 with ring, rustls-platform-verifier, minisign-verify, zip) |
+| ring | 0.17.14 (the updater's; since ADR 0051 also used directly, to check signatures) |
+| rustls-native-certs | 0.8.4 (the updater's; outside Windows also used directly, for the system's trusted certificates, ADR 0051) |
 | windows-sys | 0.61.2 (Windows `platform` module; already in the tree through Tauri) |
 | windows | 0.62.2 (`pdf-core` DirectWrite font index, ADR 0005; already in the tree through Tauri's webview2-com) |
 | webview2-com | 0.39.1 (WebView2 memory target level while minimized; already in the tree through Tauri) |

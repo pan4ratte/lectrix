@@ -2,3 +2,6 @@
 pypdfium2==5.13.0
 numpy==2.5.3
 pillow==12.2.0
+# Checks digital signatures independently of Lectrix, and signs the samples it is tested on
+# (crates/pdf-core/tests/signatures/make.py).
+pyhanko==0.38.2

@@ -101,6 +101,9 @@
 	--lectrix-danger-fg: #ffffff;
 	--lectrix-danger-bg: #f9edef;
 	--lectrix-info-bg: #eef4fd;
+	/* A signature that holds, and one with something to know about it. */
+	--lectrix-success: #1a7340;
+	--lectrix-caution: #8a5600;
 	--lectrix-page-shadow: rgb(0 0 0 / 0.14);
 	--lectrix-overlay: rgb(0 0 0 / 0.5);
 	/* The view around the Snapshot tool's area (section 6.14). */
@@ -232,6 +235,8 @@
 		--lectrix-danger-fg: #1b0b0c;
 		--lectrix-danger-bg: #2f1618;
 		--lectrix-info-bg: #181f29;
+		--lectrix-success: #5fc48c;
+		--lectrix-caution: #e0ad4c;
 		--lectrix-page-shadow: rgb(0 0 0 / 0.5);
 		--lectrix-overlay: rgb(0 0 0 / 0.6);
 		--lectrix-snapshot-dim: rgb(0 0 0 / 0.5);
@@ -286,6 +291,8 @@
 	--lectrix-danger-fg: #1b0b0c;
 	--lectrix-danger-bg: #2f1618;
 	--lectrix-info-bg: #181f29;
+	--lectrix-success: #5fc48c;
+	--lectrix-caution: #e0ad4c;
 	--lectrix-page-shadow: rgb(0 0 0 / 0.5);
 	--lectrix-overlay: rgb(0 0 0 / 0.6);
 	--lectrix-snapshot-dim: rgb(0 0 0 / 0.5);
@@ -322,6 +329,8 @@
 	--color-danger: var(--lectrix-danger);
 	--color-danger-bg: var(--lectrix-danger-bg);
 	--color-info-bg: var(--lectrix-info-bg);
+	--color-success: var(--lectrix-success);
+	--color-caution: var(--lectrix-caution);
 	--color-page-shadow: var(--lectrix-page-shadow);
 	--color-presentation: var(--lectrix-presentation);
 	--color-presentation-white: var(--lectrix-presentation-white);
@@ -4423,6 +4432,74 @@ aside[data-pane].pane-overlay > .pane-resizer {
 	-webkit-line-clamp: 3;
 	line-clamp: 3;
 	overflow-wrap: anywhere;
+}
+/* The Signatures panel (section 6.17): a signature's head, which leads to its place, over
+   what is known of it, in line with the signer's name. */
+.signature {
+	padding: 6px 6px 12px;
+	border-bottom: 1px solid var(--lectrix-line);
+}
+.signature-head {
+	display: flex;
+	width: 100%;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+}
+button.signature-head:hover {
+	background: var(--lectrix-hover);
+}
+.signature-name {
+	display: block;
+	color: var(--lectrix-fg-strong);
+	font-size: 13px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.signature-kind {
+	display: block;
+	color: var(--lectrix-fg-muted);
+	font-size: 12px;
+}
+.signature-body {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 2px 6px 0 32px;
+	font-size: 12px;
+	line-height: 17px;
+	overflow-wrap: anywhere;
+}
+.signature-detail {
+	display: flex;
+	gap: 6px;
+	color: var(--lectrix-fg-muted);
+}
+.signature-detail > :first-child {
+	flex-shrink: 0;
+	margin-top: 1px;
+}
+.signature-changes-title {
+	font-weight: 600;
+}
+.signature-changes {
+	padding-left: 14px;
+	list-style: disc;
+}
+.signature-change {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+}
+.signature-change:hover {
+	text-decoration: underline;
 }
 /* A button that reads as a link, in a line of text. */
 .link-button {

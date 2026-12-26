@@ -11,6 +11,7 @@
     python tests/interop/run.py compress    # images, fonts and structure compressed as the app does it
     python tests/interop/run.py forms       # every field type filled in and cleared as the app does it, a form's scripts, and fields Lectrix makes
     python tests/interop/run.py create      # PDFs made of pictures and e-books as the app makes them
+    python tests/interop/run.py signatures  # signatures checked by Lectrix and by pyHanko; signed files edited
 
     python tests/interop/run.py check FILE  # render/visibility checks for one existing file
 
@@ -1741,6 +1742,104 @@ def create(report: Report) -> None:
         drawn_alike(made, report, work, range(1, count + 1), TEXT_DISTANCE)
 
 
+# Samples pyHanko and Lectrix judge differently, and why.
+SIGNATURES_APART = {
+    # pyHanko allows no annotation after any signature. The standard does, unless a
+    # certification forbids them (ISO 32000-2, 12.8.2.2), and so does Acrobat.
+    "annotated": "annotations",
+    "certified-3-annotated": "annotations",
+    # A new field that shows is no more than an annotation, which this certification allows.
+    "certified-3-signed": "annotations",
+    # Methods Lectrix can't check, which it says (docs/status/known-gaps.md).
+    "p521": "method",
+    "pss-long-salt": "method",
+}
+
+
+def hanko(pdf: Path) -> list[tuple[str, bool, str]]:
+    """Each signature as pyHanko judges it: the field, whether the document is what was
+    signed or changed only as allowed, and the kind of change."""
+    import logging
+    import warnings
+
+    from asn1crypto import x509
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
+    from pyhanko_certvalidator import ValidationContext
+
+    # It says at length what is wrong with the samples made to be wrong.
+    logging.disable(logging.CRITICAL)
+    warnings.filterwarnings("ignore")
+    root = x509.Certificate.load((SIGNED / "ca.der").read_bytes())
+    found = []
+    with pdf.open("rb") as file:
+        reader = PdfFileReader(file)
+        if reader.encrypted:
+            reader.decrypt("open")
+        for s in reader.embedded_signatures:
+            context = ValidationContext(trust_roots=[root], allow_fetching=False)
+            if s.sig_object.get("/Type") == "/DocTimeStamp":
+                status = validate_pdf_timestamp(s, context)
+                found.append((s.field_name, status.intact and status.valid, ""))
+                continue
+            status = validate_pdf_signature(s, context)
+            level = status.modification_level.name if status.modification_level else ""
+            found.append((s.field_name, status.intact and status.valid and bool(status.docmdp_ok), level))
+    return found
+
+
+def lectrix_signatures(cli: str, pdf: Path) -> dict[str, str]:
+    """Each signature's field, and what Lectrix says of the document."""
+    out = run([cli, "signatures", "list", str(pdf), "--password", "open", "--trust", str(SIGNED / "ca.der")]).stdout
+    return dict(re.findall(r'^\S+ name="([^"]*)" .*? document=(\w+)', out, re.M))
+
+
+SIGNED = ROOT / "crates/pdf-core/tests/signatures"
+HOLDS = ("Unchanged", "ChangedAsAllowed")
+
+
+def signatures(report: Report) -> None:
+    """Digital signatures: Lectrix and pyHanko judge every sample alike, a signed file still
+    holds after Lectrix fills in a field, and the signed version is the file as signed."""
+    work = OUT / "signatures"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    cli = pdf_cli()
+
+    for pdf in sorted(SIGNED.glob("*.pdf")):
+        # (Damaged on purpose, past what pyHanko opens.)
+        if pdf.stem == "wrapped":
+            continue
+        ours = lectrix_signatures(cli, pdf)
+        theirs = {name: holds for name, holds, _ in hanko(pdf)}
+        apart = SIGNATURES_APART.get(pdf.stem)
+        if apart == "method":
+            report.check(set(ours.values()) == {"Unchecked"}, f"{pdf.name}: Lectrix says it can't check it")
+        elif apart:
+            report.check(ours["Signature1"] == "ChangedAsAllowed" and not theirs["Signature1"], f"{pdf.name}: allowed by the standard, not by pyHanko")
+        else:
+            alike = ours.keys() == theirs.keys() and all((ours[n] in HOLDS) == theirs[n] for n in ours)
+            report.check(alike, f"{pdf.name}: Lectrix and pyHanko agree" + ("" if alike else f" (Lectrix {ours}, pyHanko {theirs})"))
+
+    signed = SIGNED / "plain.pdf"
+    filled = work / "filled.pdf"
+    run([cli, "forms", "set", str(signed), str(filled), "--field", "Name=Ada"])
+    qpdf_check(filled, report)
+    report.check(filled.read_bytes().startswith(signed.read_bytes()), "filled.pdf: the signed bytes are untouched")
+    report.check(hanko(filled) == [("Signature1", True, "FORM_FILLING")], f"filled.pdf: pyHanko finds it filled in, the signature holding {hanko(filled)}")
+    report.check(lectrix_signatures(cli, filled) == {"Signature1": "ChangedAsAllowed"}, "filled.pdf: so does Lectrix")
+
+    marked = work / "marked.pdf"
+    run([cli, "annot", "markup", str(signed), str(marked), "--rect", "20,30,120,60"])
+    qpdf_check(marked, report)
+    intact = marked.read_bytes().startswith(signed.read_bytes())
+    report.check(intact and lectrix_signatures(cli, marked) == {"Signature1": "ChangedAsAllowed"}, "marked.pdf: a highlight is allowed, the signed bytes untouched")
+
+    version = work / "version.pdf"
+    run([cli, "signatures", "version", str(filled), str(version)])
+    report.check(version.read_bytes() == signed.read_bytes(), "version.pdf: the signed version is the file as it was signed")
+
+
 def main(argv: list[str]) -> int:
     # Titles in the checks are Unicode; Windows consoles (CI) default to a code page.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1767,6 +1866,8 @@ def main(argv: list[str]) -> int:
         forms(report)
     elif argv[:1] == ["create"]:
         create(report)
+    elif argv[:1] == ["signatures"]:
+        signatures(report)
     elif argv[:1] == ["check"] and len(argv) == 2:
         pdf = Path(argv[1]).resolve()
         work = OUT / "check" / pdf.stem

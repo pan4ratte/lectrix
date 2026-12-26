@@ -3,10 +3,23 @@
 
 use std::ffi::c_int;
 
+use mupdf::Context;
 use mupdf::pdf::PdfDocument;
-use mupdf_sys::pdf_document;
+use mupdf_sys::{fz_context, pdf_document};
+
+use super::{LectrixError, check};
+use crate::error::Result;
 
 unsafe extern "C" {
+    fn lectrix_pdf_object_place(
+        ctx: *mut fz_context,
+        doc: *mut pdf_document,
+        num: c_int,
+        kind: *mut c_int,
+        r#gen: *mut c_int,
+        offset: *mut i64,
+        err: *mut LectrixError,
+    ) -> c_int;
     fn lectrix_pdf_trim_unused_objects(doc: *mut pdf_document) -> c_int;
 }
 
@@ -21,6 +34,53 @@ pub fn trim_unused_objects(doc: &PdfDocument) -> usize {
     // `save_with_options` does from `&self`.
     let dropped = unsafe { lectrix_pdf_trim_unused_objects(doc.as_raw_pdf_ptr()) };
     usize::try_from(dropped).unwrap_or(0)
+}
+
+/// Where an object is in the file, as its cross-reference entry says. Two revisions of a
+/// file with the same place for an object have the same object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectPlace {
+    /// `n` in the file itself, `o` in an object stream, `f` free, 0 without an entry.
+    kind: i32,
+    generation: i32,
+    /// The offset in the file, or the object stream's number.
+    pub offset: i64,
+}
+
+impl ObjectPlace {
+    /// The object stream that holds the object, if one does.
+    pub fn container(&self) -> Option<i32> {
+        (self.kind == i32::from(b'o'))
+            .then(|| i32::try_from(self.offset).ok())
+            .flatten()
+    }
+}
+
+/// Where object `num` of `doc` is.
+pub fn object_place(doc: &PdfDocument, num: i32) -> Result<ObjectPlace> {
+    let ctx = Context::get().as_raw_ptr();
+    let mut place = ObjectPlace {
+        kind: 0,
+        generation: 0,
+        offset: 0,
+    };
+    let mut err = LectrixError::new();
+    // SAFETY: `ctx` is this thread's context; `doc` is alive for the call and owned by this
+    // thread (PdfDocument is not Send); the out-pointers are live locals. The shim checks
+    // that `num` is within the table and changes nothing.
+    let rc = unsafe {
+        lectrix_pdf_object_place(
+            ctx,
+            doc.as_raw_pdf_ptr(),
+            num,
+            &mut place.kind,
+            &mut place.generation,
+            &mut place.offset,
+            &mut err,
+        )
+    };
+    check(rc, err)?;
+    Ok(place)
 }
 
 #[cfg(test)]

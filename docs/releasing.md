@@ -102,6 +102,7 @@ Under each version, the sections with changes, in this order (`SECTIONS` in
 | Comparing documents | the Compare view: the documents compared, the options, the differences, the report |
 | Forms | filling in forms, and the fields themselves |
 | Creating PDFs | the Create view: pictures and PDFs made into a new PDF |
+| Digital signatures | the signatures of a document: the panel, certificates |
 | Settings | the Settings dialog |
 | Installation and updates | installers, file association, the updater |
 | General | what touches the whole app: speed, stability, the look, keyboard, accessibility |

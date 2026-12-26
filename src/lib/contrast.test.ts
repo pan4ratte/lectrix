@@ -131,6 +131,12 @@ describe.each([
 		for (const bg of ['--lectrix-surface', '--lectrix-surface-raised', '--lectrix-danger-bg']) {
 			expect(contrast(solid('--lectrix-danger', vars), solid(bg, vars)), `danger on ${bg}`).toBeGreaterThanOrEqual(4.5);
 		}
+		// A signature's state, as icons in its panel and over the pages.
+		for (const mark of ['--lectrix-success', '--lectrix-caution', '--lectrix-danger']) {
+			for (const bg of ['--lectrix-bg', '--lectrix-chrome', '--lectrix-info-bg']) {
+				expect(contrast(solid(mark, vars), solid(bg, vars)), `${mark} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
 		expect(contrast(solid('--lectrix-accent-fg', vars), solid('--lectrix-accent', vars))).toBeGreaterThanOrEqual(4.5);
 		expect(contrast(solid('--lectrix-close-hover-fg', vars), solid('--lectrix-close-hover', vars))).toBeGreaterThanOrEqual(4.5);
 	});

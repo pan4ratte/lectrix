@@ -241,8 +241,13 @@
 									</div>
 									{#if tab.readOnly}
 										<p class="setting-note mt-2">
-											This file is open for reading only, because it is a PDF/A file. Choose Enable editing in the bar
-											above the pages to change its description.
+											{#if tab.untitled}
+												This is the document as it was signed, open for reading only. Save it to a file of its own to change
+												its description.
+											{:else}
+												This file is open for reading only, because it is a PDF/A file. Choose Enable editing in the bar
+												above the pages to change its description.
+											{/if}
 										</p>
 									{:else if !tab.flags.canAssemble}
 										<p class="setting-note mt-2 flex flex-wrap items-center gap-2">

@@ -20,6 +20,7 @@ What each feature of Lectrix does, in detail. [AGENTS.md](../../AGENTS.md) holds
 | 6.14 | [export-images.md](export-images.md) | Pages saved as images: the formats, the dialog and its preview, how files are named; the images in a document saved as they are kept |
 | 6.15 | [forms.md](forms.md) | Filling in a form: text fields, checkboxes, radio buttons, dropdowns and list boxes, Tab order, Clear form, highlighting, XFA forms |
 | 6.16 | [create.md](create.md) | Making a PDF of pictures and PDFs: the view, picture page sizes and quality, the result |
+| 6.17 | [signatures.md](signatures.md) | Digital signatures checked: the banner, the Signatures panel, the signed version, trusted certificates |
 | 8.1–8.4 | [ui.md](ui.md) | The window layout, the app's own controls, motion, shortcuts on other keyboards and on macOS |
 
 Each file states the behavior first, then its **settled details**: choices made during the build with the user's agreement. Change them only with that agreement, and write a change in behavior into its file in the same commit as the code.

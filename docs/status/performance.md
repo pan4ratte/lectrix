@@ -55,5 +55,10 @@ megapixels each) shows its first page after 202 to 231 ms instead of 240 to 262,
 renders in 35 ms instead of 60 on average, and a page jumped to is blank for 115 ms at
 the median and 154 at worst, instead of 151 and 188; `lectrix.exe` is 0.4 MB larger.
 
+Checking signatures (section 6.17, ADR 0051), measured 2026-12-27 with `pdf-cli signatures
+list` on a generated 5,000-page file of 25 MB: 0.20 s as signed, 0.42 s with an annotation
+added after. It runs on a thread of its own, after the document is open. `lectrix.exe` is
+0.44 MB larger than the build of 2026-12-24, all changes since included.
+
 Scripts: `tests/perf/measure.ps1` and `tests/perf/memory-over-time.ps1`; for the grid of
 pages, `tests/perf/organize.mjs` (its numbers are under "Organizing pages" in [known-gaps.md](known-gaps.md)).

@@ -4,4 +4,4 @@
  * A panel the side panes hold; the user moves them between the two panes. (Page labels
  * had one up to 1.1; they are edited in the page organizing tool now, section 6.7.)
  */
-export type PanelId = "pages" | "bookmarks" | "annotations";
+export type PanelId = "pages" | "bookmarks" | "annotations" | "signatures";

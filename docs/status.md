@@ -85,7 +85,7 @@ Version `1.2.0`. In full: [releases.md](status/releases.md).
 ## Planned tools
 
 Unlock, Protect, Document properties, Compress and Compare are built; OCR with compression
-for scans comes next. In full: [planned-tools.md](status/planned-tools.md).
+for scans comes after digital signatures. In full: [planned-tools.md](status/planned-tools.md).
 
 ## Planned forms
 
@@ -116,6 +116,13 @@ A PDF made from pictures, e-books (EPUB, FB2, MOBI) and PDFs in a view of its ow
 three jobs, all built: the view with PDFs and pictures (section 6.16, ADR 0047), Insert
 pages from file taking pictures (section 6.7), and e-books in both (ADR 0048). In full:
 [planned-create.md](status/planned-create.md).
+
+## Planned digital signatures
+
+Checking signatures, then signing with a certificate (PFX file, self-signed, the Windows
+store), certifying, and going online for revocation and timestamps, in four jobs. Job 1,
+checking (section 6.17), is built; the feature comes before OCR. In full:
+[planned-signatures.md](status/planned-signatures.md).
 
 ## Planned translation
 

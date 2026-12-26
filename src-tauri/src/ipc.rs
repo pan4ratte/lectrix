@@ -2588,7 +2588,7 @@ impl Default for PaneLayout {
             right_open: false,
             right_width: 300,
             left_panels: vec![PanelId::Pages, PanelId::Bookmarks],
-            right_panels: vec![PanelId::Annotations],
+            right_panels: vec![PanelId::Annotations, PanelId::Signatures],
             left_active: None,
             right_active: None,
             thumbnail_width: 112,
@@ -2616,6 +2616,8 @@ pub enum PanelId {
     Pages,
     Bookmarks,
     Annotations,
+    /// The document's digital signatures (section 6.17), shown for signed documents only.
+    Signatures,
 }
 
 /// Light or dark: following the system, or forced (Settings, section 8).

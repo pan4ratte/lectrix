@@ -1160,7 +1160,7 @@ mod tests {
         let partial = Store::load(Some(file.clone())).panes();
         assert_eq!(partial.left_width, 300);
         assert!(partial.left_open);
-        assert_eq!(partial.right_panels, vec![PanelId::Annotations]);
+        assert_eq!(partial.right_panels, PaneLayout::default().right_panels);
         assert_eq!(partial.thumbnail_width, 112);
         assert!(!partial.thumbnails_fit);
         assert!(!partial.thumbnails_grid);

@@ -2947,6 +2947,8 @@ dependencies = [
  "mupdf-sys",
  "png 0.18.1",
  "quick-xml 0.42.0",
+ "ring",
+ "rustls-native-certs",
  "serde_json",
  "thiserror 2.0.21",
  "tiff",

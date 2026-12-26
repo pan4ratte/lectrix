@@ -7,7 +7,7 @@
 // a switch (the floating toolbar's visibility). Booleans, and choices between "the usual" and
 // one alternative, are switches; choices between peers are dropdowns. The colour panel's
 // presets are a row of their own kind.
-import { BookOpen, Highlighter, Keyboard, Monitor, Moon, Palette, PanelBottom, SlidersHorizontal, Sun } from '@lucide/svelte';
+import { BookOpen, FileBadge, Highlighter, Keyboard, Monitor, Moon, Palette, PanelBottom, SlidersHorizontal, Sun } from '@lucide/svelte';
 import type { Component } from 'svelte';
 
 import { APP_NAME } from '#lib/config.ts';
@@ -112,8 +112,8 @@ export interface SettingGroup {
 	icon: Icon;
 	sections: SettingSection[];
 	/** A group the dialog shows with a panel of its own instead of rows, and the setting
-	 * that panel changes. */
-	panel?: { kind: 'shortcuts'; key: keyof SettingsInput };
+	 * that panel changes (the trusted certificates are not one: Rust keeps them apart). */
+	panel?: { kind: 'shortcuts'; key: keyof SettingsInput } | { kind: 'certificates' };
 }
 
 type Extra = Pick<RowBase, 'description' | 'disabled'>;
@@ -701,6 +701,13 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 				]
 			}
 		]
+	},
+	{
+		id: 'signatures',
+		label: 'Signatures',
+		icon: FileBadge,
+		sections: [],
+		panel: { kind: 'certificates' }
 	},
 	{
 		id: 'shortcuts',

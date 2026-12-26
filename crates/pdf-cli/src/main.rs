@@ -30,6 +30,7 @@ use pdf_core::presentation::{self, PagePresentation, Transition, TransitionStyle
 use pdf_core::render;
 use pdf_core::save::{self, SaveKind};
 use pdf_core::session::Session;
+use pdf_core::signature::{self, x509::Certificate};
 use pdf_core::testgen::{self, SampleSpec};
 use pdf_core::{Error, Result};
 
@@ -362,6 +363,11 @@ enum Command {
         #[command(subcommand)]
         action: PagesAction,
     },
+    /// Digital signatures (section 6.17), checked without going online.
+    Signatures {
+        #[command(subcommand)]
+        action: SignaturesAction,
+    },
     /// Annotations.
     Annot {
         #[command(subcommand)]
@@ -588,6 +594,29 @@ enum FillSignAction {
     /// Generate a page with Fill & Sign items as Acrobat writes them
     /// (`testgen::acrobat_fill_sign_document`).
     GenAcrobat { out: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum SignaturesAction {
+    /// Print each signature: a line for it, then one for each kind of change saved after it.
+    List {
+        input: PathBuf,
+        /// The password that opens the file.
+        #[arg(long)]
+        password: Option<String>,
+        /// Certificates (DER) to trust besides the system's.
+        #[arg(long = "trust")]
+        trust: Vec<PathBuf>,
+    },
+    /// Write the version that the N-th signature (1-based) is over.
+    Version {
+        input: PathBuf,
+        out: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        index: usize,
+        #[arg(long)]
+        password: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2009,6 +2038,43 @@ fn run(command: Command) -> Result<()> {
                 println!("{line}");
             }
         }
+        Command::Signatures { action } => match action {
+            SignaturesAction::List {
+                input,
+                password,
+                trust,
+            } => {
+                let own = trust
+                    .iter()
+                    .map(|path| {
+                        Certificate::parse(&std::fs::read(path)?).ok_or_else(|| {
+                            Error::InvalidArgument(format!(
+                                "{} is not a certificate (DER)",
+                                path.display()
+                            ))
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                for s in signature::check_file(&input, password.as_deref(), &own)? {
+                    print_signature(&s);
+                }
+            }
+            SignaturesAction::Version {
+                input,
+                out,
+                index,
+                password,
+            } => {
+                let found = signature::check_file(&input, password.as_deref(), &[])?;
+                let one = index
+                    .checked_sub(1)
+                    .and_then(|i| found.get(i))
+                    .ok_or_else(|| {
+                        Error::InvalidArgument(format!("there are {} signatures", found.len()))
+                    })?;
+                signature::write_revision(&input, one.end, &out)?;
+            }
+        },
         Command::Labels { action } => match action {
             LabelsAction::Set { input, out, rules } => {
                 let rules = rules
@@ -4213,6 +4279,57 @@ fn parse_color(s: &str) -> std::result::Result<Rgb, String> {
         g: channel(2)?,
         b: channel(4)?,
     })
+}
+
+/// A signature as one line of `key=value` parts, then a line for each kind of change.
+fn print_signature(s: &signature::Signature) {
+    let signer = s
+        .certificate
+        .as_ref()
+        .map(Certificate::name)
+        .or_else(|| s.stated_name.clone())
+        .unwrap_or_default();
+    let mut line = format!(
+        "{:?} name={:?} signer={signer:?} document={:?}",
+        s.kind, s.name, s.document
+    );
+    if let Some(identity) = s.identity {
+        line += &format!(" identity={identity:?}");
+    }
+    if let Some((at, source)) = s.time {
+        line += &format!(" time={at} by={source:?}");
+    }
+    if let Some(permission) = s.limits.permission {
+        line += &format!(" permission={permission}");
+    }
+    if let Some(page) = s.page {
+        line += &format!(" page={}", page + 1);
+    }
+    if s.weak {
+        line += " weak";
+    }
+    println!(
+        "{line} end={}{}",
+        s.end,
+        if s.later { " later" } else { "" }
+    );
+    for change in &s.changes {
+        let mut line = format!("  {:?} count={}", change.kind, change.count);
+        if let Some(page) = change.page {
+            line += &format!(" page={}", page + 1);
+        }
+        if let Some(field) = &change.field {
+            line += &format!(" field={field:?}");
+        }
+        println!(
+            "{line} {}",
+            if change.allowed {
+                "allowed"
+            } else {
+                "not allowed"
+            }
+        );
+    }
 }
 
 fn parse_label_rule(s: &str) -> Result<LabelRule> {

@@ -14,6 +14,14 @@ After an update, Lectrix tells you at a glance what the new version brings.
 
 - Changed: After an update, the note beside Lectrix's name sums up what the new version brings. Click anywhere on it to see all the changes.
 
+### Digital signatures
+
+- Open a signed PDF, and Lectrix tells you who signed it and whether it has changed since.
+- The new **Signatures** panel shows each signature's signer, time and reason, and what was changed after it. Click a change to go to its page.
+- **View signed version** opens the document exactly as it was signed.
+- Trust a signer's certificate yourself, once you have compared its fingerprint with them. **Settings > Signatures** lists the ones you trust.
+- Changed: Before you edit a certified document, Lectrix tells you what its signer allows.
+
 ### Installation and updates
 
 - Changed: With a document open, the notification after an update sums up what the new version brings too.

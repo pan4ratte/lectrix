@@ -1784,6 +1784,83 @@ pub fn get_writing_lines(
     })
 }
 
+/// The digital signatures in document `id`'s file, checked (section 6.17): what is saved,
+/// not changes that aren't yet. The file is read on this command's thread, so the document
+/// can be read and changed meanwhile. Nothing goes online.
+#[tauri::command(async)]
+pub fn check_signatures(
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<Vec<crate::signatures::SignatureInfo>, AppError> {
+    let started = Instant::now();
+    let (file, password) = state.documents.session(id)?.source()?;
+    let own = state.certificates.own();
+    let found = pdf_core::signature::check_file(&file, password.as_deref(), &own)?;
+    crate::applog::info(format!(
+        "document {id}: {} signatures checked in {:.0} ms",
+        found.len(),
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    Ok(state.certificates.report(found, &own))
+}
+
+/// Opens the version of document `id` that a signature is over, which ends at `end` in its
+/// file, as a document of its own: for reading only, and without a file until it is saved.
+#[tauri::command(async)]
+pub fn open_signed_version(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: u32,
+    end: u64,
+) -> Result<OpenResult, AppError> {
+    let (file, password) = state.documents.session(id)?.source()?;
+    let (_, folder) = state.documents.save_suggestion(id)?;
+    let name = file_name(&state.documents.path(id)?);
+    let stem = Path::new(&name)
+        .file_stem()
+        .map_or(name.clone(), |s| s.to_string_lossy().into_owned());
+    let target = state
+        .documents
+        .new_working_copy(&format!("{stem} (as signed).pdf"))?;
+    if let Err(e) = pdf_core::signature::write_revision(&file, end, &target) {
+        state.documents.remove_working_copy(&target);
+        return Err(e.into());
+    }
+    let opened = state
+        .documents
+        .open_version(&target, password.as_deref(), folder);
+    Ok(windows::adopt(&app, window.label(), opened))
+}
+
+/// The certificates the user trusts to sign documents, besides those the system does.
+#[tauri::command]
+pub fn list_trusted_certificates(
+    state: State<'_, AppState>,
+) -> Vec<crate::signatures::CertificateInfo> {
+    state.certificates.list()
+}
+
+/// Trusts a certificate read from a document, by its fingerprint, or stops trusting it, and
+/// tells every window.
+#[tauri::command]
+pub fn set_certificate_trusted(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    fingerprint: String,
+    trusted: bool,
+) -> Result<Vec<crate::signatures::CertificateInfo>, AppError> {
+    let list = state.certificates.set(&fingerprint, trusted)?;
+    crate::applog::info(format!(
+        "a certificate is {} trusted",
+        if trusted { "now" } else { "no longer" }
+    ));
+    if let Err(e) = app.emit(crate::signatures::TRUST_CHANGED, ()) {
+        crate::applog::warn(format!("could not tell the windows of it: {e}"));
+    }
+    Ok(list)
+}
+
 /// The signature and initials kept for Fill & Sign.
 #[tauri::command]
 pub fn get_saved_signatures(state: State<'_, AppState>) -> crate::fillsign::SavedSignatures {

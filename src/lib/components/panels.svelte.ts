@@ -2,7 +2,7 @@
 // other pane's row, or onto a closed or empty pane's place in the view bar row. Pointer
 // events, not HTML drag and drop, which the webview keeps for files dropped from Explorer.
 
-import { Bookmark, GalleryVertical, MessagesSquare } from '@lucide/svelte';
+import { Bookmark, FileBadge, GalleryVertical, MessagesSquare } from '@lucide/svelte';
 
 import type { PanelId } from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
@@ -12,7 +12,8 @@ import type { PaneSide } from './panes.ts';
 export const PANEL_INFO = {
 	pages: { label: 'Pages', icon: GalleryVertical },
 	bookmarks: { label: 'Bookmarks', icon: Bookmark },
-	annotations: { label: 'Annotations', icon: MessagesSquare }
+	annotations: { label: 'Annotations', icon: MessagesSquare },
+	signatures: { label: 'Signatures', icon: FileBadge }
 } as const satisfies Record<PanelId, { label: string; icon: unknown }>;
 
 /** Where a dragged panel would land: before the `slot`-th tab of a pane's row as shown. */
@@ -99,7 +100,7 @@ function findDrop(x: number, y: number): PanelDrop | null {
 		if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
 		const side = zone.dataset.panelDrop === 'left' ? 'left' : 'right';
 		const tabs = [...zone.querySelectorAll<HTMLElement>('[data-panel-tab]')];
-		if (tabs.length === 0) return { side, slot: app.panels[side].length };
+		if (tabs.length === 0) return { side, slot: app.shownPanels[side].length };
 		const slot = tabs.findIndex((t) => {
 			const tr = t.getBoundingClientRect();
 			return x < tr.left + tr.width / 2;
@@ -110,7 +111,7 @@ function findDrop(x: number, y: number): PanelDrop | null {
 }
 
 function dropPanel(panel: PanelId, drop: PanelDrop) {
-	const list = app.panels[drop.side];
+	const list = app.shownPanels[drop.side];
 	const from = list.indexOf(panel);
 	// The slot counts the dragged tab when it is in this row; the move counts without it.
 	const index = from >= 0 && from < drop.slot ? drop.slot - 1 : drop.slot;

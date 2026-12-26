@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-signed-version"
+description = "Enables the open_signed_version command without any pre-configured scope."
+commands.allow = ["open_signed_version"]
+
+[[permission]]
+identifier = "deny-open-signed-version"
+description = "Denies the open_signed_version command without any pre-configured scope."
+commands.deny = ["open_signed_version"]

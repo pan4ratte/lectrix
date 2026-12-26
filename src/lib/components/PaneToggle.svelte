@@ -17,7 +17,7 @@
 	 * tab carries the badge while the pane is open. */
 	const needing = $derived(
 		!open &&
-			app.panels[side].includes('annotations') &&
+			app.shownPanels[side].includes('annotations') &&
 			(app.active?.allAnnotations.some((a) => a.problems.length > 0) ?? false)
 	);
 	const target = $derived(!open && dropSlot(side) !== null);

@@ -239,17 +239,17 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 		label: 'View',
 		items: [
 			item('toggleLeftPane', 'Left pane', commands.toggleLeftPane, {
-				enabled: app.viewPanes ? app.viewPanes.left !== null : reading && app.panels.left.length > 0,
+				enabled: app.viewPanes ? app.viewPanes.left !== null : reading && app.shownPanels.left.length > 0,
 				checked: app.viewPanes ? app.viewPaneOpen('left') : reading && app.isOpen('left'),
 				command: 'toggleLeftPane'
 			}),
 			item('toggleRightPane', 'Right pane', commands.toggleRightPane, {
-				enabled: app.viewPanes ? app.viewPanes.right !== null : reading && app.panels.right.length > 0,
+				enabled: app.viewPanes ? app.viewPanes.right !== null : reading && app.shownPanels.right.length > 0,
 				checked: app.viewPanes ? app.viewPaneOpen('right') : reading && app.isOpen('right'),
 				command: 'toggleRightPane'
 			}),
 			item('toggleSidePanes', 'Side panes', commands.toggleSidePanes, {
-				enabled: app.viewPanes !== null || (reading && (app.panels.left.length > 0 || app.panels.right.length > 0)),
+				enabled: app.viewPanes !== null || (reading && (app.shownPanels.left.length > 0 || app.shownPanels.right.length > 0)),
 				checked: app.viewPanes ? app.viewPaneOpen() : reading && (app.isOpen('left') || app.isOpen('right')),
 				command: 'toggleSidePanes'
 			}),
@@ -257,6 +257,7 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 			panelItem('showPages', 'Pages', 'pages', reading),
 			panelItem('showBookmarks', 'Bookmarks', 'bookmarks', reading),
 			panelItem('showAnnotations', 'Annotations', 'annotations', reading),
+			panelItem('showSignatures', 'Signatures', 'signatures', reading && !!tab?.fileFlags.signed),
 			separator,
 			command('zoomIn', 'Zoom in', hasDoc || app.combineActive || app.createActive),
 			command('zoomOut', 'Zoom out', hasDoc || app.combineActive || app.createActive),

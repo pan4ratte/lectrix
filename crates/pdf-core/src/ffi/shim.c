@@ -219,23 +219,33 @@ typedef struct lectrix_os_stream
 #else
 	int fd;
 #endif
+	/* The file ends here for the reader, though it goes on (a signed revision); -1 to
+	 * read all of it. */
+	int64_t limit;
 	unsigned char buffer[65536];
 } lectrix_os_stream;
 
 static int lectrix_os_next(fz_context *ctx, fz_stream *stm, size_t max)
 {
 	lectrix_os_stream *state = stm->state;
-	size_t n;
+	size_t n, most = sizeof state->buffer;
 	(void)max; /* only a hint */
+	if (state->limit >= 0)
+	{
+		if (stm->pos >= state->limit)
+			return EOF;
+		if ((int64_t)most > state->limit - stm->pos)
+			most = (size_t)(state->limit - stm->pos);
+	}
 #ifdef _WIN32
 	DWORD got = 0;
-	if (!ReadFile(state->handle, state->buffer, (DWORD)sizeof state->buffer, &got, NULL))
+	if (!ReadFile(state->handle, state->buffer, (DWORD)most, &got, NULL))
 		fz_throw(ctx, FZ_ERROR_SYSTEM, "read error (Windows error %lu)", GetLastError());
 	n = got;
 #else
 	ssize_t got;
 	do
-		got = read(state->fd, state->buffer, sizeof state->buffer);
+		got = read(state->fd, state->buffer, most);
 	while (got < 0 && errno == EINTR);
 	if (got < 0)
 		fz_throw(ctx, FZ_ERROR_SYSTEM, "read error: %s", strerror(errno));
@@ -253,6 +263,11 @@ static int lectrix_os_next(fz_context *ctx, fz_stream *stm, size_t max)
 static void lectrix_os_seek(fz_context *ctx, fz_stream *stm, int64_t offset, int whence)
 {
 	lectrix_os_stream *state = stm->state;
+	if (state->limit >= 0 && whence == SEEK_END)
+	{
+		offset += state->limit;
+		whence = SEEK_SET;
+	}
 #ifdef _WIN32
 	LARGE_INTEGER distance, position;
 	DWORD method = whence == SEEK_END ? FILE_END : whence == SEEK_CUR ? FILE_CURRENT : FILE_BEGIN;
@@ -293,9 +308,10 @@ static void lectrix_os_drop(fz_context *ctx, void *state_)
 /*
  * Opens a PDF from `handle` (a Windows HANDLE or a POSIX file descriptor, opened for
  * reading). Ownership of the handle always passes to this function: it is closed when
- * the document is dropped, or here on failure.
+ * the document is dropped, or here on failure. With `limit` 0 or more, the file is read as
+ * if it ended there: an incrementally saved file up to an earlier save.
  */
-int lectrix_pdf_open_os_handle(fz_context *ctx, intptr_t handle, pdf_document **out, lectrix_error *err)
+int lectrix_pdf_open_os_handle(fz_context *ctx, intptr_t handle, int64_t limit, pdf_document **out, lectrix_error *err)
 {
 	lectrix_os_stream *state = NULL;
 	fz_stream *stm = NULL;
@@ -307,6 +323,7 @@ int lectrix_pdf_open_os_handle(fz_context *ctx, intptr_t handle, pdf_document **
 	fz_try(ctx)
 	{
 		state = fz_malloc_struct(ctx, lectrix_os_stream);
+		state->limit = limit;
 #ifdef _WIN32
 		state->handle = (HANDLE)handle;
 #else
@@ -761,6 +778,35 @@ int lectrix_pdf_run_page_skipping(fz_context *ctx, pdf_page *page, fz_device *de
 		fz_drop_path(ctx, path);
 		pdf_drop_processor(ctx, proc);
 		fz_drop_default_colorspaces(ctx, default_cs);
+	}
+	fz_catch(ctx)
+		return lectrix_caught(ctx, err);
+	return 0;
+}
+
+/*
+ * Where object `num` is in the file: its entry's type ('n' in the file itself, 'o' in an
+ * object stream, 'f' free, 0 for none), generation (or place in the object stream), and
+ * offset (or the object stream's number). Two revisions of a file that agree on an object's
+ * entry have the same object.
+ */
+int lectrix_pdf_object_place(fz_context *ctx, pdf_document *doc, int num, int *type, int *gen, int64_t *offset, lectrix_error *err)
+{
+	*type = 0;
+	*gen = 0;
+	*offset = 0;
+	fz_try(ctx)
+	{
+		if (num > 0 && num < pdf_xref_len(ctx, doc))
+		{
+			pdf_xref_entry *entry = pdf_get_xref_entry_no_change(ctx, doc, num);
+			if (entry)
+			{
+				*type = entry->type;
+				*gen = entry->gen;
+				*offset = entry->ofs;
+			}
+		}
 	}
 	fz_catch(ctx)
 		return lectrix_caught(ctx, err);

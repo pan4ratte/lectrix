@@ -25,15 +25,25 @@ tiff = { version = "=0.11.3", default-features = false, features = ["lzw", "defl
 # XFDF form data read (section 6.15); MIT. Already in the tree through Tauri (plist), at
 # this version and without features.
 quick-xml = { version = "=0.42.0", default-features = false }
+# Checks digital signatures: RSA, ECDSA, Ed25519 and the hashes (section 6.17, ADR 0051);
+# Apache-2.0 AND ISC. Already in the tree through the updater's rustls.
+ring = "=0.17.14"
+
+[target.'cfg(not(windows))'.dependencies]
+# The certificates the system trusts (section 6.17); Apache-2.0, ISC or MIT. Already in the
+# tree through the updater's rustls-platform-verifier.
+rustls-native-certs = "=0.8.4"
 
 [target.'cfg(windows)'.dependencies]
 # DirectWrite for the installed-font index (ADR 0005), and the print spooler and GDI for
-# printing (ADR 0028). Already in the tree through Tauri.
+# printing (ADR 0028), and whether Windows trusts a certificate (ADR 0051). Already in the
+# tree through Tauri.
 windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Printing",
+    "Win32_Security_Cryptography",
     "Win32_Storage_Xps",
 ] }
 

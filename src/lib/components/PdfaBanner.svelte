@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Tells the user that the file claims PDF/A and is therefore open for reading only, as
-	// Acrobat opens such files, and offers to enable editing (section 5.4).
+	// Acrobat opens such files, and offers to enable editing (section 5.4). A signed version
+	// opened from the Signatures panel (section 6.17) is for reading only until it is saved.
 	import { Info } from '@lucide/svelte';
 
 	import { pdfaName } from '#lib/format.ts';
@@ -18,7 +19,13 @@
 	}
 </script>
 
-{#if tab.readOnly}
+{#if tab.readOnly && tab.untitled}
+	<div class="flex items-center gap-3 border-b border-line bg-info-bg px-4 py-2" role="status" data-version-banner>
+		<Info size={16} aria-hidden="true" class="shrink-0" />
+		<p class="min-w-0 flex-1">This is the document as it was signed, open for reading only.</p>
+		<button type="button" class="button" onclick={() => void app.saveAs(tab)}>Save as…</button>
+	</div>
+{:else if tab.readOnly}
 	<div class="flex items-center gap-3 border-b border-line bg-info-bg px-4 py-2" role="status" data-pdfa-banner>
 		<Info size={16} aria-hidden="true" class="shrink-0" />
 		<p class="min-w-0 flex-1">

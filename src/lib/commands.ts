@@ -315,6 +315,10 @@ export const commands = {
 	showPages: reading(() => app.togglePanel('pages')),
 	showBookmarks: reading(() => app.togglePanel('bookmarks')),
 	showAnnotations: reading(() => app.togglePanel('annotations')),
+	/** (Only a signed document has the panel.) */
+	showSignatures: reading((t) => {
+		if (t.fileFlags.signed) app.togglePanel('signatures');
+	}),
 	repairAnnotations: withTab((t) => repair(t)),
 	/** Every form field back to its default value (section 6.15). */
 	clearForm: reading((t) => clearForm(t)),

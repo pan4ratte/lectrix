@@ -27,6 +27,7 @@ const CLAIM: Option<PdfA> = Some(PdfA {
 
 const READING: OpenOptions = OpenOptions {
     pdfa_read_only: true,
+    read_only: false,
 };
 
 fn pdfa_file(dir: &Path, name: &str) -> PathBuf {

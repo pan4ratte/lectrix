@@ -906,6 +906,23 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
 - [ ] With two windows, double-click in Explorer a PDF that is open in the window behind:
       that window comes to the front with the tab shown.
 
+## Digital signatures
+
+- [ ] A PDF signed in Acrobat with a certificate from an authority (an invoice, a contract, a
+      form from a public office): the banner names the signer Acrobat names, and the panel
+      agrees with Acrobat's Signature panel on whether the document changed. Lectrix can say
+      that the signer isn't confirmed where Acrobat trusts them through its own lists.
+- [ ] Certify a document in Acrobat allowing nothing: Lectrix says so before the first
+      change. **Edit anyway**, add a highlight, save: both apps show the signature as broken.
+- [ ] Add a highlight in Lectrix to a document signed in Acrobat, and save: Acrobat still
+      shows the signature as valid, with changes after it. **View signed version** shows the
+      document without the highlight; saved as a copy, Acrobat shows no change in it.
+- [ ] Trust a self-signed signer's certificate: the shield turns green, in a second window
+      too, and still is after a restart. **Settings > Signatures > Stop trusting** turns it
+      back.
+- [ ] The banner, the panel and the certificate dialog read well in both appearances, and in
+      Narrator.
+
 ## Crash recovery
 
 - [ ] Open a PDF, add a highlight, wait two and a half minutes, then end Lectrix in Task

@@ -28,6 +28,7 @@ import {
 	rehearseUpdateError,
 	rehearseUpToDate,
 	rehearseScripts,
+	rehearseSigned,
 	rehearseSplit,
 	rehearseXfa
 } from './rehearse.ts';
@@ -126,6 +127,15 @@ export function debugMenu(): AppMenu {
 			),
 			item('pdfa', 'PDF/A file, for reading only', rehearsePdfa, hasDoc),
 			item('xfa', 'Dynamic XFA form', rehearseXfa, hasDoc),
+			submenu(
+				'Signed document',
+				[
+					item('signed-good', 'Valid signature', () => rehearseSigned('good')),
+					item('signed-caution', 'Signer not confirmed', () => rehearseSigned('caution')),
+					item('signed-bad', 'Changed against the signature', () => rehearseSigned('bad'))
+				],
+				hasDoc
+			),
 			submenu('Crash recovery', [
 				item('recovery-one', 'One document', run(() => rehearseRecovery(1))),
 				item('recovery-several', 'Several documents', run(() => rehearseRecovery(3)))

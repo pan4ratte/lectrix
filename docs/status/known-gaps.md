@@ -395,6 +395,26 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 - **Drops** of pictures are not covered by automated tests (as for every drop from File
   Explorer).
 
+## Digital signatures
+
+Checking them (section 6.17, ADR 0051).
+
+- **Never tried on a file signed by Acrobat or with a certificate authority's certificate:**
+  neither the local corpus nor the user has one. The samples are pyHanko's, and pyHanko
+  agrees with Lectrix on them. In `docs/manual-checklist.md`, "Digital signatures".
+- **Can't be checked,** and said so: P-521, Brainpool and GOST keys, SHA-512 with ECDSA, PSS
+  with a salt of another length than the hash (`ring` has none of these), and files over
+  2 GB (MuPDF reads the byte range as 32-bit numbers).
+- **Revocation is not looked up,** nor are missing issuers or roots fetched, until job 4. A
+  root Windows only fetches when first needed shows as an unconfirmed signer.
+- **An issuer can't be trusted,** only the signer's own certificate: a company's staff are
+  trusted one by one.
+- **Linux and macOS:** the system's roots and the path check are built there but tried only
+  by unit tests on Windows; a certificate the user distrusts in the macOS keychain is not
+  looked at.
+- A page's fields and annotations are compared by what they are, not by how they look: an
+  annotation that covers signed text is allowed, as in Acrobat, and shows in the panel.
+
 ## Split view
 
 - **A joined tab moved to another window** (its menu, File > Move tab to new window, a drag) arrives there as one tab per document, not joined: a window gets its tabs from Rust (`list_open_documents`), which knows documents, not views. A second view of a document stays behind and goes. To keep them joined, the handoff would carry the group.

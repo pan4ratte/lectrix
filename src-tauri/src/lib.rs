@@ -25,6 +25,7 @@ mod protect;
 mod protocol;
 mod recovery;
 mod scripts;
+mod signatures;
 mod store;
 mod unprotect;
 mod update;
@@ -129,6 +130,8 @@ pub struct AppState {
     form_scripts: scripts::FormScripts,
     /// The signature and initials kept for Fill & Sign (section 6.15).
     signatures: fillsign::SignatureStore,
+    /// The certificates the user trusts to sign documents (section 6.17).
+    certificates: signatures::TrustedCertificates,
 }
 
 impl AppState {
@@ -496,6 +499,9 @@ pub fn run() {
             let signatures_file = store_file
                 .as_ref()
                 .map(|f| f.with_file_name("signatures.json"));
+            let certificates_file = store_file
+                .as_ref()
+                .map(|f| f.with_file_name("trusted-certificates.json"));
             let compress_folder = compress::folder(recovery_dir(app.handle()).as_deref());
             let recovery = Recovery::new(recovery_dir(app.handle()));
             let recovering = recovery.enabled();
@@ -535,6 +541,7 @@ pub fn run() {
                 images: images::Images::default(),
                 form_scripts: scripts::FormScripts::default(),
                 signatures: fillsign::SignatureStore::load(signatures_file),
+                certificates: signatures::TrustedCertificates::load(certificates_file),
             });
             app.manage(menu::Menus::default());
             app.manage(audience::Audiences::default());
@@ -701,6 +708,10 @@ pub fn run() {
             commands::paste_fill_sign_items,
             commands::get_writing_lines,
             commands::get_saved_signatures,
+            commands::check_signatures,
+            commands::open_signed_version,
+            commands::list_trusted_certificates,
+            commands::set_certificate_trusted,
             commands::keep_signature,
             commands::pick_signature_image,
             commands::signature_fonts,

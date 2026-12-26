@@ -86,7 +86,7 @@ export interface PanelArrangement {
 
 export const DEFAULT_ARRANGEMENT: Readonly<PanelArrangement> = {
 	left: ['pages', 'bookmarks'],
-	right: ['annotations']
+	right: ['annotations', 'signatures']
 };
 
 const ALL_PANELS: readonly PanelId[] = [...DEFAULT_ARRANGEMENT.left, ...DEFAULT_ARRANGEMENT.right];
@@ -110,6 +110,14 @@ export function normalizeArrangement(left: readonly unknown[], right: readonly u
 	return result;
 }
 
+/** The arrangement without the panels in `hidden` (the signatures of a document without
+ * any), which keep their places in the whole one. */
+export function shownArrangement(arrangement: PanelArrangement, hidden: readonly PanelId[]): PanelArrangement {
+	if (hidden.length === 0) return arrangement;
+	const shown = (list: PanelId[]) => list.filter((p) => !hidden.includes(p));
+	return { left: shown(arrangement.left), right: shown(arrangement.right) };
+}
+
 /** The pane that holds a panel. */
 export function paneOf(arrangement: PanelArrangement, panel: PanelId): PaneSide {
 	return arrangement.left.includes(panel) ? 'left' : 'right';
@@ -117,15 +125,22 @@ export function paneOf(arrangement: PanelArrangement, panel: PanelId): PaneSide 
 
 /**
  * The arrangement after moving a panel to `index` among the panels of `side` (counted
- * without the panel itself; clamped to the ends).
+ * without the panel itself and those in `hidden`; clamped to the ends).
  */
-export function movePanel(arrangement: PanelArrangement, panel: PanelId, side: PaneSide, index: number): PanelArrangement {
+export function movePanel(
+	arrangement: PanelArrangement,
+	panel: PanelId,
+	side: PaneSide,
+	index: number,
+	hidden: readonly PanelId[] = []
+): PanelArrangement {
 	const result = {
 		left: arrangement.left.filter((p) => p !== panel),
 		right: arrangement.right.filter((p) => p !== panel)
 	};
 	const target = result[side];
-	target.splice(Math.max(0, Math.min(target.length, Math.round(index))), 0, panel);
+	const before = target.filter((p) => !hidden.includes(p))[Math.max(0, Math.round(index))];
+	target.splice(before === undefined ? target.length : target.indexOf(before), 0, panel);
 	return result;
 }
 

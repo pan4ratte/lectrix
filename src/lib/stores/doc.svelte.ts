@@ -19,6 +19,7 @@ import {
 	type PageSize,
 	type SaveResult,
 	type ScrollMode,
+	type SignatureInfo,
 	type TabHandoff,
 	type ViewState,
 	type XfaForm
@@ -481,6 +482,15 @@ export class DocModel {
 	 * deleted or inserted, so what is shown or selected by key follows its page. */
 	pageKeys = $state.raw<number[]>([]);
 	private nextPageKey = 1;
+	/** The digital signatures in its file, checked (section 6.17); null until they are. */
+	signatures = $state.raw<SignatureInfo[] | null>(null);
+	signaturesFailed = $state(false);
+	/** What they were checked against, or are being: the file's version and the trusted
+	 * certificates'. */
+	signaturesKey: string | null = null;
+	signatureBannerDismissed = $state(false);
+	/** Bumps when the file is read anew or written. */
+	fileVersion = $state(0);
 	banner = $state<BannerKind | null>(null);
 	saving = $state(false);
 	/** The signed-document warning was accepted for this session. */
@@ -513,6 +523,7 @@ export class DocModel {
 		this.previewLabels = null;
 		this.fileFlags = info.flags;
 		this.readOnly = info.readOnly;
+		this.fileVersion++;
 		this.xfa = info.xfa;
 		this.hasForm = info.hasForm;
 		this.pageScripts = info.pageScripts;
@@ -566,6 +577,9 @@ export class DocModel {
 		if (result.outline) this.setOutline(result.outline);
 		// What the file allows now: a change of its protection changes it (section 6.9).
 		this.fileFlags = result.flags;
+		// (As Rust: a signed version saved to a file of its own can be changed.)
+		if (!result.flags.pdfa) this.readOnly = false;
+		this.fileVersion++;
 		// A save that may have broken PDF/A took the claim out of the file (section 5.4).
 		if (result.pdfaRemoved) {
 			this.fileFlags = { ...this.fileFlags, pdfa: null };

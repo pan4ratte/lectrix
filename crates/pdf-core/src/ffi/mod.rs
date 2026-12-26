@@ -26,8 +26,8 @@ pub use journal::{Journal, JournalState};
 pub use objects::{is_incremental, set_new_stream};
 pub use snapshot::{has_unsaved_changes, save_incremental, save_snapshot};
 pub use story::write_html_pdf;
-pub use stream::{open_pdf_shared, repair, was_repaired};
-pub use xref::trim_unused_objects;
+pub use stream::{open_pdf_revision, open_pdf_shared, open_shared, repair, was_repaired};
+pub use xref::{ObjectPlace, object_place, trim_unused_objects};
 
 use std::ffi::{CStr, c_char};
 

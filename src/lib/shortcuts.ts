@@ -89,6 +89,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 			{ command: 'showPages', label: 'Show or hide the Pages panel', keys: [], inInputs: true },
 			{ command: 'showBookmarks', label: 'Show or hide the Bookmarks panel', keys: [], inInputs: true },
 			{ command: 'showAnnotations', label: 'Show or hide the Annotations panel', keys: [], inInputs: true },
+			{ command: 'showSignatures', label: 'Show or hide the Signatures panel', keys: [], inInputs: true },
 			{ command: 'showTwice', label: 'Show this document twice, side by side', keys: [], inInputs: true },
 			{ command: 'showNextTabBeside', label: 'Show the next tab beside this one', keys: [], inInputs: true },
 			{ command: 'separateTabs', label: 'Separate the documents side by side', keys: [], inInputs: true },

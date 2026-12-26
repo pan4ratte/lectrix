@@ -9,6 +9,7 @@ import {
 	keyResize,
 	movePanel,
 	normalizeArrangement,
+	shownArrangement,
 	paneOf,
 	shownWidth,
 	stepPanel
@@ -48,13 +49,23 @@ describe('side panes', () => {
 		// to 1.1 had.
 		expect(normalizeArrangement(['annotations', 'pages', 'pages', 'outline'], ['labels'])).toEqual({
 			left: ['annotations', 'pages', 'bookmarks'],
-			right: []
+			right: ['signatures']
 		});
 		// A panel in both panes stays in the first one met.
 		expect(normalizeArrangement(['bookmarks'], ['bookmarks', 'pages', 'labels', 'annotations'])).toEqual({
 			left: ['bookmarks'],
-			right: ['pages', 'annotations']
+			right: ['pages', 'annotations', 'signatures']
 		});
+	});
+
+	it('keeps the place of a panel that is not shown', () => {
+		const whole = normalizeArrangement(['signatures', 'pages', 'bookmarks'], ['annotations']);
+		const hidden = ['signatures'] as const;
+		expect(shownArrangement(whole, [])).toEqual(whole);
+		expect(shownArrangement(whole, hidden)).toEqual({ left: ['pages', 'bookmarks'], right: ['annotations'] });
+		// A move counts only the panels shown.
+		expect(movePanel(whole, 'pages', 'left', 1, hidden)).toEqual({ left: ['signatures', 'bookmarks', 'pages'], right: ['annotations'] });
+		expect(movePanel(whole, 'annotations', 'left', 0, hidden)).toEqual({ left: ['signatures', 'annotations', 'pages', 'bookmarks'], right: [] });
 	});
 
 	it('moves panels along a row and between the panes', () => {

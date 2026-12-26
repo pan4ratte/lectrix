@@ -19,6 +19,7 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 
 	import { applySettings } from './apply.ts';
+	import TrustedCertificates from '#lib/features/signatures/TrustedCertificates.svelte';
 	import SettingRow from './SettingRow.svelte';
 	import { CHECK_UPDATES_ROW, RESET_ADJUSTMENTS_ROW, RESET_COLORS_ROW, RESET_ROW, SETTING_GROUPS, toDraft, toInput, type Draft } from './schema.ts';
 	import ShortcutsPanel from './ShortcutsPanel.svelte';
@@ -149,6 +150,8 @@
 						{#if draft}
 							{#if g.panel?.kind === 'shortcuts'}
 								<ShortcutsPanel {draft} {commit} bind:capturing />
+							{:else if g.panel?.kind === 'certificates'}
+								<TrustedCertificates />
 							{/if}
 							{#each g.sections as section, i (i)}
 								<section class="settings-section" aria-label={section.title}>

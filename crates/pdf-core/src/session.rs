@@ -239,6 +239,8 @@ pub struct OpenOptions {
     /// Open a file that claims PDF/A for reading only (section 5.4): operations are
     /// refused until [`Session::enable_editing`].
     pub pdfa_read_only: bool,
+    /// Open any file for reading only, until [`Session::enable_editing`].
+    pub read_only: bool,
 }
 
 /// Where [`Session::extract`] is. Its callback returns false to stop: nothing is written,
@@ -288,6 +290,9 @@ type Reply<T> = SyncSender<Result<T>>;
 enum Command {
     Info {
         reply: Reply<DocumentInfo>,
+    },
+    Source {
+        reply: Reply<(PathBuf, Option<String>)>,
     },
     DisplayList {
         page: usize,
@@ -508,6 +513,27 @@ impl Session {
             restored: true,
             options: OpenOptions::default(),
         })
+    }
+
+    /// Opens `file`, an earlier version of a document (as it was signed), for reading only
+    /// until it is saved under a name of its own. Nothing in it is unsaved.
+    pub fn open_version(file: &Path, password: Option<&str>) -> Result<(Session, DocumentInfo)> {
+        Self::spawn(Origin {
+            file: file.to_path_buf(),
+            path: file.to_path_buf(),
+            password: password.map(str::to_owned),
+            restored: false,
+            options: OpenOptions {
+                read_only: true,
+                ..OpenOptions::default()
+            },
+        })
+    }
+
+    /// The file the document is read from and the password that opens it: what its
+    /// signatures are checked in, away from this document's thread.
+    pub fn source(&self) -> Result<(PathBuf, Option<String>)> {
+        self.call(|reply| Command::Source { reply })
     }
 
     fn spawn(origin: Origin) -> Result<(Session, DocumentInfo)> {
@@ -1148,6 +1174,9 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             Command::Info { reply } => {
                 let _ = reply.send(Ok(actor.info(Duration::ZERO)));
             }
+            Command::Source { reply } => {
+                let _ = reply.send(Ok((actor.file.clone(), actor.password.clone())));
+            }
             Command::DisplayList {
                 page,
                 hidden,
@@ -1373,7 +1402,8 @@ impl Actor {
         } = origin;
         let doc = load(&file, password.as_deref())?;
         let flags = read_flags(&doc)?;
-        let read_only = options.pdfa_read_only && flags.pdfa.is_some() && !restored;
+        let read_only =
+            options.read_only || options.pdfa_read_only && flags.pdfa.is_some() && !restored;
         let pages = page_sizes(&doc)?;
         let page_ids = page_ids(&doc)?;
         let labels = page_labels(&doc, pages.len())?;

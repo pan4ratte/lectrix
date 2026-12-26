@@ -222,6 +222,12 @@ export type { ImageColour } from './generated/ImageColour';
 export type { TiffCompression } from './generated/TiffCompression';
 export type { EmbeddedKind } from './generated/EmbeddedKind';
 export type { FoundImage } from './generated/FoundImage';
+export type { CertificateInfo } from './generated/CertificateInfo';
+import type { CertificateInfo } from './generated/CertificateInfo';
+export type { SignatureChange } from './generated/SignatureChange';
+export type { SignatureInfo } from './generated/SignatureInfo';
+import type { SignatureInfo } from './generated/SignatureInfo';
+export type { SignerIdentity } from './generated/SignerIdentity';
 export type { ImagesDone } from './generated/ImagesDone';
 import type { ImagesDone } from './generated/ImagesDone';
 export type { ImagesFound } from './generated/ImagesFound';
@@ -565,6 +571,20 @@ export const listWindows = () => invoke<WindowEntry[]>('list_windows');
 export const closeOtherWindows = () => invoke<void>('close_other_windows');
 export const getPageText = (id: number, page: number) =>
 	invoke<PageText>('get_page_text', { id, page });
+
+/** The digital signatures in the document's file, checked without going online (section
+ * 6.17): changes not saved yet are not part of it. */
+export const checkSignatures = (id: number) => invoke<SignatureInfo[]>('check_signatures', { id });
+/** Opens the version a signature is over (`SignatureInfo.end`) as a document of its own, for
+ * reading only. */
+export const openSignedVersion = (id: number, end: number) => invoke<OpenResult>('open_signed_version', { id, end });
+/** The certificates the user trusts to sign documents, besides those the system does. */
+export const listTrustedCertificates = () => invoke<CertificateInfo[]>('list_trusted_certificates');
+/** Trusts a certificate read from a document, or stops trusting it; every window is told
+ * (`onTrustChanged`). */
+export const setCertificateTrusted = (fingerprint: string, trusted: boolean) =>
+	invoke<CertificateInfo[]>('set_certificate_trusted', { fingerprint, trusted });
+export const onTrustChanged = (handler: () => void): Promise<UnlistenFn> => listen<null>('trust-changed', () => handler());
 
 /** Every widget of the form with its properties, as Prepare form shows them (ADR 0040). */
 export const getFormDesign = (id: number) => invoke<FormDesign>('get_form_design', { id });

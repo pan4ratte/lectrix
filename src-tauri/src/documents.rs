@@ -268,8 +268,34 @@ impl Documents {
     /// for a document that has not been saved yet. `folder` is where its Save dialog
     /// starts.
     pub fn open_unsaved(&self, path: &Path, folder: Option<PathBuf>) -> OpenResult {
+        self.open_copy(path, None, folder, Session::open_unsaved(path))
+    }
+
+    /// Opens the working copy at `path`, an earlier version of a document, as a tab: for
+    /// reading only, with nothing unsaved in it, and saved only to a file of its own.
+    pub fn open_version(
+        &self,
+        path: &Path,
+        password: Option<&str>,
+        folder: Option<PathBuf>,
+    ) -> OpenResult {
+        self.open_copy(
+            path,
+            password,
+            folder,
+            Session::open_version(path, password),
+        )
+    }
+
+    fn open_copy(
+        &self,
+        path: &Path,
+        password: Option<&str>,
+        folder: Option<PathBuf>,
+        opened: pdf_core::Result<(Session, CoreInfo)>,
+    ) -> OpenResult {
         let name = file_name(path);
-        match Session::open_unsaved(path) {
+        match opened {
             Ok((session, info)) => {
                 let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
                 let doc = OpenDoc {
@@ -278,7 +304,7 @@ impl Documents {
                     stamp: FileStamp::of(path),
                     reported: None,
                     saving: false,
-                    password: None,
+                    password: password.map(str::to_owned),
                     source: false,
                     unsaved: Some(Unsaved { folder }),
                     converted: None,
@@ -504,6 +530,7 @@ impl Documents {
                     .lock()
                     .map(|s| s.settings().pdfa_read_only)
                     .unwrap_or(true),
+            read_only: false,
         };
         match Session::open_with(path, password, options) {
             Ok((session, info)) => {

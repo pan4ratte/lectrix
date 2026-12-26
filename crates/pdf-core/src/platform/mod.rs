@@ -11,6 +11,8 @@ mod cups;
 mod windows;
 #[cfg(windows)]
 mod windows_print;
+#[cfg(windows)]
+mod windows_trust;
 
 /// Lists the fonts installed on the system (ADR 0005).
 pub trait SystemFonts: Send + Sync {
@@ -259,5 +261,42 @@ impl Printers for NoPrinters {
             printer: printer.into(),
             detail: "no printing on this platform".into(),
         })
+    }
+}
+
+/// The certificates this system trusts (section 6.17, ADR 0051).
+pub fn trust_store() -> &'static dyn crate::signature::trust::TrustStore {
+    #[cfg(windows)]
+    {
+        &windows_trust::WindowsStore
+    }
+    #[cfg(not(windows))]
+    {
+        &NativeRoots
+    }
+}
+
+/// Linux and macOS: the roots the system lists, followed by Lectrix's own chain building.
+#[cfg(not(windows))]
+struct NativeRoots;
+
+#[cfg(not(windows))]
+impl crate::signature::trust::TrustStore for NativeRoots {
+    fn judge(
+        &self,
+        leaf: &crate::signature::x509::Certificate,
+        others: &[crate::signature::x509::Certificate],
+        at: i64,
+    ) -> crate::signature::trust::Identity {
+        use crate::signature::x509::Certificate;
+        static ROOTS: std::sync::OnceLock<Vec<Certificate>> = std::sync::OnceLock::new();
+        let roots = ROOTS.get_or_init(|| {
+            rustls_native_certs::load_native_certs()
+                .certs
+                .iter()
+                .filter_map(|der| Certificate::parse(der.as_ref()))
+                .collect()
+        });
+        crate::signature::trust::follow(leaf, others, at, roots)
     }
 }

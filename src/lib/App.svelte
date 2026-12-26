@@ -13,6 +13,9 @@
 	import FileBanner from '#lib/components/FileBanner.svelte';
 	import PdfaBanner from '#lib/components/PdfaBanner.svelte';
 	import XfaBanner from '#lib/features/forms/XfaBanner.svelte';
+	import CertificateDialog from '#lib/features/signatures/CertificateDialog.svelte';
+	import SignatureBanner from '#lib/features/signatures/SignatureBanner.svelte';
+	import { trust } from '#lib/features/signatures/check.svelte.ts';
 	import ScriptDialog from '#lib/features/forms/ScriptDialog.svelte';
 	import { pageShown, scriptAlert, scriptLink, scriptPrint, scriptRefused, syncScripts } from '#lib/features/forms/scripts.svelte.ts';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
@@ -98,6 +101,7 @@
 		onSettingsChanged,
 		onShowDocument,
 		onTouchpadPinch,
+		onTrustChanged,
 		setImageFormat,
 		setPaneLayout,
 		toAppError
@@ -256,7 +260,7 @@
 	let shell: HTMLDivElement | undefined = $state();
 
 	fullscreen.widthOf = (side) => {
-		if (app.panels[side].length === 0) return null;
+		if (app.shownPanels[side].length === 0) return null;
 		return side === 'left'
 			? shownWidth(app.leftWidth, LEFT_LIMITS, window.innerWidth)
 			: shownWidth(app.rightWidth, RIGHT_LIMITS, window.innerWidth);
@@ -439,6 +443,7 @@
 			onFormPrint(scriptPrint),
 			onFormRefused(scriptRefused),
 			onTouchpadPinch(dispatchPinch),
+			onTrustChanged(() => trust.version++),
 			getCurrentWindow().onResized(() => {
 				void fullscreen.windowResized().catch(() => {});
 				void presentation.windowResized().catch(() => {});
@@ -503,10 +508,10 @@
 	{#if side === 'right' && app.active?.prepare && !app.toolPanes.fields.open}
 		<!-- (Prepare form's own pane, closed.) -->
 		<div class="w-[40px] shrink-0 border-b border-line bg-chrome"></div>
-	{:else if !panesAway() && (app.panels[side].length > 0 ? !app.isOpen(side) : draggedPanel() !== null)}
+	{:else if !panesAway() && (app.shownPanels[side].length > 0 ? !app.isOpen(side) : draggedPanel() !== null)}
 		<div class="flex border-b border-line bg-chrome px-[4px]">
 			<div class="flex h-[40px] w-[32px] items-center">
-				{#if app.panels[side].length === 0}
+				{#if app.shownPanels[side].length === 0}
 					<div
 						class="pane-drop-slot"
 						class:pane-drop-target={dropSlot(side) !== null}
@@ -525,7 +530,7 @@
      units (a rem is 14 px here): the pane rows and the view bar are all 40 px tall. Full
      screen, a pane lies over the pages and has its button only while it shows. -->
 {#snippet paneButton(side: PaneSide)}
-	{#if app.active && !panesAway() && app.panels[side].length > 0 && (!full || app.isOpen(side))}
+	{#if app.active && !panesAway() && app.shownPanels[side].length > 0 && (!full || app.isOpen(side))}
 		<div
 			class={['absolute top-[4px]', full ? 'z-30' : 'z-20', side === 'left' ? 'left-[4px]' : 'right-[4px]', sliding && 'chrome-slide']}
 			class:chrome-away={away}
@@ -578,7 +583,7 @@
 			</main>
 		{:else}
 			{@render paneButton('left')}
-			{#if app.active && app.panels.left.length > 0}
+			{#if app.active && app.shownPanels.left.length > 0}
 				<SidePane
 					side="left"
 					label="Left pane"
@@ -637,6 +642,7 @@
 						{#if !full}
 							<PdfaBanner tab={app.active} />
 							<XfaBanner tab={app.active} />
+							<SignatureBanner tab={app.active} />
 						{/if}
 					</div>
 					{#key app.active.key}
@@ -670,7 +676,7 @@
 					<FieldsPane tab={app.active} prepare={app.active.prepare} />
 				{/key}
 			{/if}
-			{#if app.active && app.panels.right.length > 0}
+			{#if app.active && app.shownPanels.right.length > 0}
 				<SidePane
 					side="right"
 					label="Right pane"
@@ -703,6 +709,7 @@
 />
 <PageLabelsDialog />
 <PropertiesDialog />
+<CertificateDialog />
 <ProtectDialog />
 <CompressDialog />
 <PrintDialog />

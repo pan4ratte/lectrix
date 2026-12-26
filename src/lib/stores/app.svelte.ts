@@ -62,6 +62,8 @@ import {
 	type RecentFile,
 	type UpdateInfo,
 	type SaveResult,
+	type CertificateInfo,
+	type SignerIdentity,
 	type Settings,
 	type PicturesDropped,
 	type StartupInfo
@@ -73,6 +75,7 @@ import {
 	clampWidth,
 	movePanel,
 	normalizeArrangement,
+	shownArrangement,
 	paneOf,
 	type PaneSide,
 	type PanelArrangement,
@@ -95,6 +98,7 @@ import type { CommandName } from '#lib/commands.ts';
 import { displayShortcut, shortcutOf } from '#lib/shortcuts.ts';
 
 import { MAX_PANES } from '#lib/features/split/split.ts';
+import { limitBeforeEdit } from '#lib/features/signatures/signatures.ts';
 
 import { DocTab } from './doc.svelte.ts';
 import { TabGroup } from './group.svelte.ts';
@@ -145,6 +149,12 @@ export type PropertiesSection = 'description' | 'security' | 'fonts';
 export interface PropertiesRequest {
 	tabId: number;
 	section: PropertiesSection;
+}
+
+/** A signer's certificate, and what is known of who is behind it (section 6.17). */
+export interface CertificateRequest {
+	certificate: CertificateInfo;
+	identity: SignerIdentity | null;
 }
 
 /** The Print dialog (section 6.12), for the document in tab `tabId`. */
@@ -292,6 +302,10 @@ class AppStore {
 	rightOpen = $state(false);
 	rightWidth = $state(RIGHT_LIMITS.initial);
 	panels = $state<PanelArrangement>({ left: [...DEFAULT_ARRANGEMENT.left], right: [...DEFAULT_ARRANGEMENT.right] });
+	/** The panels the document on screen has nothing for: Signatures, unless it is signed. */
+	#hiddenPanels: readonly PanelId[] = $derived(this.active?.fileFlags.signed ? [] : ['signatures']);
+	/** The panels each pane shows, for the document on screen. */
+	shownPanels: PanelArrangement = $derived(shownArrangement(this.panels, this.#hiddenPanels));
 	/** The width chosen for page thumbnails (Smaller, Larger), CSS pixels. */
 	thumbnailWidth = $state(DEFAULT_THUMB_WIDTH);
 	/** Page thumbnails fill the Pages panel's width. */
@@ -394,6 +408,7 @@ class AppStore {
 			this.protectRequest !== null ||
 			this.compressRequest !== null ||
 			this.propertiesRequest !== null ||
+			this.certificateRequest !== null ||
 			this.printRequest !== null ||
 			this.exportRequest !== null ||
 			this.imagesRequest !== null
@@ -418,6 +433,8 @@ class AppStore {
 	compressRequest = $state<CompressRequest | null>(null);
 	/** A document's properties are open (section 6.10). */
 	propertiesRequest = $state<PropertiesRequest | null>(null);
+	/** A signer's certificate is shown (section 6.17). */
+	certificateRequest = $state.raw<CertificateRequest | null>(null);
 	/** The Print dialog is open (section 6.12). */
 	printRequest = $state<PrintRequest | null>(null);
 	/** The Export as images dialog is open (section 6.14). */
@@ -570,7 +587,8 @@ class AppStore {
 	/** Whether a pane shows. Full screen (section 6.1), that is over the pages and for a
 	 * while: `leftOpen` and `rightOpen` keep what the window goes back to. */
 	isOpen(side: PaneSide): boolean {
-		if (fullscreen.on) return this.panels[side].length > 0 && fullscreen.shows(side);
+		if (this.shownPanels[side].length === 0) return false;
+		if (fullscreen.on) return fullscreen.shows(side);
 		return side === 'left' ? this.leftOpen : this.rightOpen;
 	}
 
@@ -582,15 +600,15 @@ class AppStore {
 
 	/** Opens or closes a pane; a pane without panels stays closed. */
 	togglePane(side: PaneSide) {
-		this.setOpen(side, !this.isOpen(side) && this.panels[side].length > 0);
+		this.setOpen(side, !this.isOpen(side) && this.shownPanels[side].length > 0);
 	}
 
 	/** Both side panes at once: with either open, closes both; with none, opens each that
 	 * has a panel. */
 	toggleSidePanes() {
 		const open = !this.isOpen('left') && !this.isOpen('right');
-		this.setOpen('left', open && this.panels.left.length > 0);
-		this.setOpen('right', open && this.panels.right.length > 0);
+		this.setOpen('left', open && this.shownPanels.left.length > 0);
+		this.setOpen('right', open && this.shownPanels.right.length > 0);
 	}
 
 	/** The panes the tool on screen has in place of the side panes; null while there is none. */
@@ -628,7 +646,7 @@ class AppStore {
 	/** The panel a pane shows: the one last picked there, or its first. */
 	activePanel(side: PaneSide): PanelId | null {
 		const active = side === 'left' ? this.#leftActive : this.#rightActive;
-		const list = this.panels[side];
+		const list = this.shownPanels[side];
 		return active !== null && list.includes(active) ? active : (list[0] ?? null);
 	}
 
@@ -662,9 +680,9 @@ class AppStore {
 	 */
 	movePanel(panel: PanelId, side: PaneSide, index: number) {
 		const from = paneOf(this.panels, panel);
-		this.panels = movePanel(this.panels, panel, side, index);
+		this.panels = movePanel(this.panels, panel, side, index, this.#hiddenPanels);
 		if (from === side) return;
-		if (this.panels[from].length === 0) {
+		if (this.shownPanels[from].length === 0) {
 			this.setOpen(from, false);
 			// Full screen, that hid it for now only.
 			if (from === 'left') this.leftOpen = false;
@@ -1911,6 +1929,7 @@ class AppStore {
 			title: 'This document is signed',
 			message: 'Changes you make will show as edits made after it was signed.',
 			detail:
+				limitBeforeEdit(tab.doc.signatures) ??
 				'The signature stays valid for the signed version, and Lectrix saves your changes after it without altering the signed part.',
 			buttons: [
 				{ id: 'edit', label: 'Edit anyway', primary: true },
@@ -1928,7 +1947,9 @@ class AppStore {
 	 */
 	refuseReadOnly(tab: DocTab): boolean {
 		if (!tab.readOnly) return false;
-		const message = `${tab.name} is open for reading only, because it is a PDF/A file.`;
+		const message = tab.untitled
+			? `${tab.name} is open for reading only, because it is the document as it was signed.`
+			: `${tab.name} is open for reading only, because it is a PDF/A file.`;
 		// Said once, however often the document is clicked with a tool meanwhile.
 		if (this.toasts.some((t) => t.message === message)) return true;
 		this.notify({

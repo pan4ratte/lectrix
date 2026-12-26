@@ -27,6 +27,7 @@ import {
 } from '#lib/features/forms/formdata.ts';
 import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
+import { trust } from '#lib/features/signatures/check.svelte.ts';
 import { replacedMessage, splitMessage } from '#lib/features/organize/pages.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
 import { notifyUpToDate, update } from '#lib/features/update/update.svelte.ts';
@@ -347,6 +348,56 @@ export function rehearsePdfa() {
 	tab.readOnly = true;
 }
 
+/** The signatures of documents shown as signed by a rehearsal, and whether they really are. */
+const rehearsedSigned = new Map<number, boolean>();
+
+/** The banner and panel of a signed document (needs a document open), with a signature that
+ * holds, one whose signer nobody confirms, or one that was broken. */
+export function rehearseSigned(tone: 'good' | 'caution' | 'bad') {
+	const tab = app.active;
+	if (!tab) return;
+	const doc = tab.doc;
+	if (!rehearsedSigned.has(doc.id)) rehearsedSigned.set(doc.id, doc.fileFlags.signed);
+	const made = Date.now() - 3 * 86_400_000;
+	doc.signatures = [
+		{
+			name: 'Signature1',
+			kind: 'approval',
+			page: 0,
+			rect: null,
+			certificate: {
+				fingerprint: '3f'.repeat(32),
+				name: 'Ada Example',
+				organization: 'Example Ltd',
+				email: 'ada@example.com',
+				issuer: tone === 'caution' ? 'Ada Example' : 'Example CA',
+				selfSigned: tone === 'caution',
+				serial: '0a1b2c',
+				validFrom: made - 100 * 86_400_000,
+				validTo: made + 600 * 86_400_000,
+				key: 'RSA 2048',
+				trustedByUser: false
+			},
+			statedName: null,
+			reason: 'I agree',
+			location: 'Berlin',
+			time: { at: made, server: tone === 'good' ? 'trusted' : null },
+			document: tone === 'bad' ? 'changedAgainst' : 'unchanged',
+			fault: null,
+			identity: tone === 'caution' ? 'unknown' : 'trusted',
+			weak: false,
+			permission: null,
+			changes: tone === 'bad' ? [{ kind: 'pageContent', page: 0, field: null, count: 1, allowed: false }] : [],
+			end: 0,
+			later: false
+		}
+	];
+	// Not checked again, as the file has nothing of this.
+	doc.signaturesKey = `${doc.fileVersion}:${trust.version}`;
+	doc.signatureBannerDismissed = false;
+	doc.fileFlags = { ...doc.fileFlags, signed: true };
+}
+
 /** The offer to restore unsaved changes a crash left behind, for one or several documents. */
 export async function rehearseRecovery(count: 1 | 3) {
 	const now = Date.now();
@@ -368,6 +419,13 @@ export function clearRehearsals() {
 	update.endRehearsal();
 	for (const tab of app.tabs) {
 		tab.banner = null;
+		const signed = rehearsedSigned.get(tab.id);
+		if (signed !== undefined) {
+			tab.doc.fileFlags = { ...tab.doc.fileFlags, signed };
+			tab.doc.signatures = null;
+			tab.doc.signaturesKey = null;
+			tab.doc.fileVersion++;
+		}
 		const xfa = rehearsedXfa.get(tab.id);
 		if (xfa !== undefined) tab.doc.xfa = xfa;
 		if (!rehearsedPdfa.has(tab.id)) continue;
@@ -376,6 +434,7 @@ export function clearRehearsals() {
 	}
 	rehearsedPdfa.clear();
 	rehearsedXfa.clear();
+	rehearsedSigned.clear();
 }
 
 /** The notifications of the Snapshot tool (section 6.14): its area copied (at a lower

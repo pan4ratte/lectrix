@@ -12,7 +12,8 @@ but for some of the hyphenation patterns, which are data under the LPPL (below).
 | `mupdf`, `mupdf-sys` crates (messense/mupdf-rs) | AGPL-3.0 | Rust bindings; `mupdf` vendored with patches in `third_party/mupdf-rs/`; `mupdf-sys` built from Lectrix's fork (pan4ratte/mupdf-rs), which patches MuPDF's JPEG 2000 and JPEG decoding and its reading of text from fonts without a ToUnicode map, and its layout of e-books, at build time (ADR 0008, ADR 0024, ADR 0029, ADR 0048) |
 | libjpeg-turbo's decoder and MozJPEG's encoder, as MozJPEG 4 (the libjpeg-turbo Project, Mozilla and others; built by the `mozjpeg-sys` crate) | IJG AND BSD-3-Clause AND Zlib | JPEG decoding in MuPDF, statically linked in place of MuPDF's bundled libjpeg (ADR 0024), and JPEG encoding in Compress (ADR 0027). This software is based in part on the work of the Independent JPEG Group. |
 | Tauri, tauri-build, tauri-plugin-dialog, tauri-plugin-single-instance | MIT OR Apache-2.0 | app shell |
-| tauri-plugin-updater, and through it reqwest, hyper, rustls, ring, rustls-platform-verifier, minisign-verify and zip | MIT, Apache-2.0, ISC (ring: Apache-2.0 AND ISC) | updates from GitHub releases (ADR 0011) |
+| tauri-plugin-updater, and through it reqwest, hyper, rustls, ring, rustls-platform-verifier, minisign-verify and zip | MIT, Apache-2.0, ISC (ring: Apache-2.0 AND ISC) | updates from GitHub releases (ADR 0011); ring also checks digital signatures (section 6.17, ADR 0051) |
+| rustls-native-certs | Apache-2.0 OR ISC OR MIT | the certificates Linux and macOS trust, to check digital signatures (section 6.17); already in the app through the updater |
 | tauri-plugin-clipboard-manager, and through it arboard, image (its PNG and BMP codecs), clipboard-win and error-code (Windows), x11rb and wl-clipboard-rs (Linux) | MIT OR Apache-2.0; BSL-1.0 (clipboard-win, error-code) | Copy page as image (section 6.14, ADR 0034); Prepare form's copy and paste (section 6.15, ADR 0040) |
 | windows | MIT OR Apache-2.0 | DirectWrite installed-font index (`pdf-core` `platform` module, ADR 0005) |
 | webview2-com, windows-core | MIT OR Apache-2.0 | WebView2 memory target level while minimized (app `platform` module, ADR 0002) |
@@ -35,7 +36,7 @@ but for some of the hyphenation patterns, which are data under the LPPL (below).
 | Google Sans 14.000 (The Google Sans Project Authors), Latin, Cyrillic and Greek build | OFL-1.1 | UI font, bundled into the frontend (ADR 0009); license text in `src/lib/assets/fonts/OFL.txt` |
 
 Test-only tools (not distributed): pdfjs-dist (Apache-2.0), @napi-rs/canvas (MIT),
-pypdfium2 (Apache-2.0 / BSD-3-Clause), numpy (BSD-3-Clause), Pillow (MIT-CMU), qpdf
+pypdfium2 (Apache-2.0 / BSD-3-Clause), pyHanko (MIT), numpy (BSD-3-Clause), Pillow (MIT-CMU), qpdf
 (Apache-2.0), webdriverio (MIT), tauri-driver (Apache-2.0 / MIT), Microsoft Edge WebDriver
 (downloaded at test time, Microsoft license).
 

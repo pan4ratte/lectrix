@@ -578,6 +578,7 @@ fn a_documents_new_protection_removes_its_pdfa_claim_and_is_refused_while_read_o
         None,
         OpenOptions {
             pdfa_read_only: true,
+            read_only: false,
         },
     )
     .unwrap();

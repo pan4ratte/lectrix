@@ -21,6 +21,7 @@ unsafe extern "C" {
     fn lectrix_pdf_open_os_handle(
         ctx: *mut fz_context,
         handle: isize,
+        limit: i64,
         out: *mut *mut pdf_document,
         err: *mut LectrixError,
     ) -> c_int;
@@ -39,7 +40,7 @@ unsafe extern "C" {
 
 /// Opens `path` for reading so that other programs (and Lectrix's own atomic save) can still
 /// rename or delete it, but not write into it.
-fn open_shared(path: &Path) -> std::io::Result<File> {
+pub fn open_shared(path: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -68,6 +69,18 @@ fn into_raw(file: File) -> isize {
 
 /// Opens a PDF through a share-delete file handle.
 pub fn open_pdf_shared(path: &Path) -> Result<PdfDocument> {
+    open_limited(path, -1)
+}
+
+/// Opens the PDF as it was when the file ended at `end`: an incrementally saved file up to
+/// an earlier save, such as the one a signature is over.
+pub fn open_pdf_revision(path: &Path, end: u64) -> Result<PdfDocument> {
+    let end = i64::try_from(end)
+        .map_err(|_| crate::Error::InvalidArgument("a revision's end past any file's".into()))?;
+    open_limited(path, end)
+}
+
+fn open_limited(path: &Path, limit: i64) -> Result<PdfDocument> {
     let file = open_shared(path)?;
     let handle = into_raw(file);
     let ctx = Context::get().as_raw_ptr();
@@ -76,7 +89,7 @@ pub fn open_pdf_shared(path: &Path) -> Result<PdfDocument> {
     // SAFETY: `ctx` is this thread's context; `handle` is an owned, open, readable handle
     // whose ownership passes to the shim (it closes it on failure or when the document is
     // dropped); `raw` and `err` are live locals.
-    let rc = unsafe { lectrix_pdf_open_os_handle(ctx, handle, &mut raw, &mut err) };
+    let rc = unsafe { lectrix_pdf_open_os_handle(ctx, handle, limit, &mut raw, &mut err) };
     check(rc, err)?;
     if raw.is_null() {
         return Err(crate::Error::NotPdf);
@@ -124,6 +137,64 @@ mod tests {
             .join("../../target/test-output/pdf-core/ffi-stream");
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn an_earlier_revision_opens_as_it_was_and_shares_its_objects_places() {
+        use crate::ffi::object_place;
+
+        let path = out_dir().join("revisions.pdf");
+        let doc = sample_document(&SampleSpec::default()).unwrap();
+        save_atomic(&doc, SaveKind::Full, None, &path).unwrap();
+        let end = std::fs::metadata(&path).unwrap().len();
+        let mut doc = open_pdf_shared(&path).unwrap();
+        let page = doc.find_page(0).unwrap();
+        let num = page.as_indirect().unwrap();
+        let mut value = page.resolve().unwrap().unwrap();
+        value
+            .dict_put("Rotate", mupdf::pdf::PdfObject::new_int(90).unwrap())
+            .unwrap();
+        let added = doc.add_object(&doc.new_dict().unwrap()).unwrap();
+        let added = added.as_indirect().unwrap();
+        doc.catalog()
+            .unwrap()
+            .dict_put("LectrixTest", doc.new_indirect(added, 0).unwrap())
+            .unwrap();
+        save_atomic(&doc, SaveKind::Incremental, Some(&path), &path).unwrap();
+        assert!(std::fs::metadata(&path).unwrap().len() > end);
+
+        let old = open_pdf_revision(&path, end).unwrap();
+        let new = open_pdf_shared(&path).unwrap();
+        let rotation = |doc: &PdfDocument| {
+            let rotate = doc.find_page(0).unwrap().get_dict("Rotate").unwrap();
+            rotate.map_or(0, |r| r.as_int().unwrap())
+        };
+        assert_eq!((rotation(&old), rotation(&new)), (0, 90));
+        assert!(!was_repaired(&old).unwrap());
+
+        // What was changed is at another place, and what wasn't at the same one.
+        let same = |num| object_place(&old, num).unwrap() == object_place(&new, num).unwrap();
+        assert!(!same(num));
+        let content = page
+            .get_dict("Contents")
+            .unwrap()
+            .unwrap()
+            .as_indirect()
+            .unwrap();
+        assert!(same(content));
+        assert!(!same(added), "not in the earlier revision");
+        assert!(object_place(&new, content).unwrap().container().is_none());
+        // A number no object has is no error, however large.
+        object_place(&new, i32::MAX).unwrap();
+        object_place(&new, -1).unwrap();
+
+        // An end past the file's reads all of it; one in the middle of it is no document.
+        assert_eq!(
+            rotation(&open_pdf_revision(&path, u64::MAX / 4).unwrap()),
+            90
+        );
+        assert!(open_pdf_revision(&path, 0).is_err());
+        assert!(open_pdf_revision(&path, u64::MAX).is_err());
     }
 
     #[test]
