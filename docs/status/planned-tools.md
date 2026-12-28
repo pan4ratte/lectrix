@@ -43,7 +43,7 @@ AGENTS.md section 1 change in the commit that builds it.
    vector content and annotations. That layer has to select and search correctly in
    Acrobat, Edge, Firefox and Foxit. Compression for scans (JBIG2 for black-and-white
    pages, MRC for the rest) shares its image analysis with OCR (Leptonica, jbig2enc). OCR
-   is under "Not in v1" in AGENTS.md section 1.
+   is under "Needs the user's go-ahead" in AGENTS.md section 1.
 
    **Compare (section 6.13, ADR 0031) changes with it**, to compare scans as FineReader
    does, by their recognized text rather than as pictures:

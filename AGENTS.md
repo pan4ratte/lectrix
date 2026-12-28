@@ -8,16 +8,15 @@ Lectrix is a lightweight, open-source PDF editor for Windows, designed to go cro
 
 This document and the feature specifications in `docs/spec/` are the single source of truth for the product and for how to work on it (ADR 0022). Read this document in full at the start of every session, and the spec of a feature before changing it. v1 is complete (2026-10-04); `docs/status.md` lists its measurements and known gaps. The name is **Lectrix**; the frontend keeps it in one config constant (`APP_NAME` in `src/lib/config.ts`).
 
-**v1 contains:**
+**What Lectrix does** (each feature's spec is in section 6):
 
-- **Viewer:** fast continuous scrolling, zoom, thumbnails, text selection, text search, tabs for multiple documents, which can be spread over several windows.
-- **Bookmarks:** create, rename, reorder, nest, delete, and retarget the document outline.
-- **Page labels:** assign label ranges (roman front matter, arabic body, prefixed appendices).
-- **Stitching:** combine several PDFs into one, at page level, with bookmarks and labels merged sensibly.
-- **Annotations:** highlight, underline, strikeout, squiggly, sticky note, freehand ink, text box, plus an annotation list.
-- **Repair annotations:** normalize broken annotations written by other apps so they display everywhere.
+- **Reading:** fast continuous scrolling, zoom, thumbnails, text selection and search, tabs, split view and several windows, presentation, visual adjustments.
+- **Annotations:** highlight, underline, strikeout, squiggly, sticky note, freehand ink, shapes (written as Ink) and text box, with an annotation list and replies; and **Repair annotations**, which normalizes broken annotations written by other apps so they display everywhere.
+- **Structure:** bookmarks, page labels, organizing pages, combining files.
+- **Forms and signing:** filling in and making forms, Fill & Sign, digital signatures.
+- **Files:** creating a PDF from pictures, e-books and PDFs, compress, protect and unlock, document properties, compare, print, export as images.
 
-**Not in v1** (do not build, even partially, without the user's go-ahead): OCR, editing page text or images, redaction, converting formats other than pictures and e-books to PDF (ADR 0047), cloud sync, mobile builds.
+**Needs the user's go-ahead** (do not build, even partially, without it): OCR (planned next, `docs/status/planned-tools.md`), translating the interface (`docs/status/planned-translation.md`), editing page text or images, redaction, converting formats other than pictures and e-books to PDF (ADR 0047), cloud sync, mobile builds. When one is built, move it to the list above in the same commit.
 
 ## 2. Tech stack and constraints
 
@@ -38,7 +37,7 @@ The stack is fixed: Tauri 2, a Rust backend running MuPDF, and a Svelte 5 fronte
 
 - **License:** the whole project is AGPL-3.0-or-later, because MuPDF is AGPL. Every new dependency must be AGPL-compatible (MIT, Apache-2.0, BSD, MPL-2.0 are fine). Maintain `THIRD_PARTY_NOTICES.md`; `tests/licenses/notices.py` checks every shipped package and regenerates `THIRD_PARTY_LICENSES.md`. The About dialog shows where the source is published (`SOURCE_URL` in `src/lib/config.ts`).
 - **Platforms:** Windows 10 (1809+) and Windows 11, x64 first. Anything Windows-specific goes in a `platform` module behind a trait, so macOS and Linux can be added without touching feature code.
-- **Network:** none at runtime except the update check and download from Lectrix's GitHub releases (ADR 0011): once a day, which Settings can turn off, and when the user picks Help > Check for updates; and, for digital signatures (ADR 0054), the question to a trusted certificate's issuer whether it was withdrawn, when a signed document opens, which Settings can turn off, and a time stamp when the user signs. A document never chooses whom Lectrix contacts. No telemetry, and the webview never goes online. A web link the user clicks in a document, like the links in About, and a lookup of selected text the user picks from its menu (a translation or a search on a website fixed in Rust, ADR 0037), are handed to the system's browser (section 6.1); Lectrix itself fetches nothing else.
+- **Network:** none at runtime, except the update check and download from Lectrix's GitHub releases, once a day and from Help > Check for updates (ADR 0011); asking a trusted certificate's issuer whether it was withdrawn, when a signed document opens; and a time stamp when the user signs (both ADR 0054). Settings can turn off the daily check and the question to issuers. A document never chooses whom Lectrix contacts, there is no telemetry, and the webview never goes online. Web links and lookups of selected text are handed to the system's browser (section 6.1); Lectrix itself fetches nothing else.
 - **Security:** minimal Tauri capabilities. File access only to paths the user picked through a dialog, drag-and-drop, or file association. Strict CSP, no remote content in the webview.
 - **Performance targets** (a regression is a bug; the latest measurements are in `docs/status/performance.md`): window visible in under 1 s; first page of a 500-page PDF visible in under 1 s; no blank page visible for more than 200 ms while scrolling; idle memory under 200 MB with one large document open (for `lectrix.exe`; WebView2 has its own rule, ADR 0002).
 
@@ -92,22 +91,28 @@ Incremental by default. A file repaired on open gets a full save, and the user i
 
 ### 5.5 Form fields
 
-Filling in a field (section 6.15, ADR 0038) changes only its `/V` (and `/I`), its widgets' `/AS` and `/AP`, on every widget of the field; everything else, unknown keys included, stays. Lectrix draws text and choice field appearances itself (the form's font, else a standard font, else an embedded subset of an installed font; text that needs shaping is refused) and keeps buttons' own; `/NeedAppearances` is never set. Read-only and file-select fields are not filled, except read-only ones by Import form data, as in Acrobat (ADR 0044); filling needs permission bit 6 or 9. The first change of a hybrid XFA form takes `/AcroForm /XFA` out in the same undo step. Scripts run in MuPDF (ADR 0039), and Lectrix draws whatever they change, never MuPDF; a fill and its scripts are one undo step, and nothing is sent. Fields made in Prepare form (ADR 0040) are written as Acrobat writes them (field and widget merged for one widget, `/Kids` for more and for radio groups, `/AcroForm /DA` and `/DR` with Helvetica and ZapfDingbats created when missing, `/MK`, `/BS`, `/F 4`, `/P` and Lectrix's appearances on each widget), with unique names whose dots make the hierarchy; a change of a field touches only the keys of what changed, plus its appearances; making and changing fields needs permission bit 6. Formats, checks and calculations are written as the `AF…` calls Acrobat writes, and `/AcroForm /CO` holds the calculation order (ADR 0041). A flattened copy draws what prints of the fields (and, if asked, annotations) into its pages, with Lectrix's appearances, and is written as a copy; the document is not changed (ADR 0044). Fill & Sign's text, marks and signatures are not annotations: they are drawn into the page content as Acrobat's Fill & Sign writes them, with Acrobat's private `/ADBE_FillSign` data, the only private keys Lectrix writes (ADR 0045); they need permission bit 6. In full: [docs/interop-profile.md](docs/interop-profile.md), "Forms".
+Filling in a field changes only its value and its widgets' state and appearances, and a change in Prepare form only the keys of what changed; everything else, unknown keys included, stays. Lectrix draws the appearances itself, never MuPDF (buttons keep their own), and `/NeedAppearances` is never set. A fill and what the form's scripts change are one undo step, and a script never sends anything. Fill & Sign's items are page content, not annotations, and carry Acrobat's `/ADBE_FillSign` data, the only private keys Lectrix writes.
+
+Permissions, XFA, and how fields, formats, form data and the flattened copy are written (ADR 0038 to 0045): [docs/interop-profile.md](docs/interop-profile.md), "Forms".
 
 ### 5.6 Digital signatures
 
-A signature Lectrix makes (section 6.17, ADR 0052) is a PAdES baseline B-B one, or B-T with a time stamp (`/ETSI.CAdES.detached`, SHA-256 or SHA-384, ADR 0054), over the whole file, appended so that earlier signatures hold, and checked before the file is put in place. It is drawn by Lectrix, never MuPDF. The first one of a document can certify it (`/DocMDP`, ADR 0053). An invisible one keeps a PDF/A claim of level B or U in parts 1 to 3; any other takes it away. In full: [docs/interop-profile.md](docs/interop-profile.md), "Signatures Lectrix makes".
+A signature Lectrix makes is a PAdES one over the whole file, appended so that earlier signatures hold, and checked before the file is put in place. Lectrix draws its look, never MuPDF. In full (ADR 0052 to 0054): [docs/interop-profile.md](docs/interop-profile.md), "Signatures Lectrix makes".
 
 ## 6. Feature specifications
 
 What each feature does is specified in `docs/spec/`, one file per feature, under the section numbers below, so a reference such as "section 6.5" leads to its file. Read a feature's spec before changing it, and change the spec in the same commit as its behavior. The "settled details" in each were decided during the v1 build; change them only with the user's agreement.
 
-- **6.1 Viewer** ([viewer.md](docs/spec/viewer.md)): opening, tabs and windows, split view, scrolling, zoom, navigation, selection, search, links, full screen, visual adjustments, the start screen. What is display only (view rotation, pages turned on screen, visual adjustments) is never written to the file. A web link is opened only by Rust (`open_link`), only if a link on that page carries it, and only an http or https address; a lookup of selected text only on a website whose address Rust builds (`look_up`, ADR 0037).
-- **6.2 Bookmarks** ([bookmarks.md](docs/spec/bookmarks.md)) · **6.3 Page labels** ([page-labels.md](docs/spec/page-labels.md)) · **6.4 Stitching** ([combine.md](docs/spec/combine.md); the sources are never modified).
-- **6.5 Annotations** ([annotations.md](docs/spec/annotations.md)): the tools, colors, the bar, the inspector, the annotation list. Every change is one undo step.
+- **6.1 Viewer** ([viewer.md](docs/spec/viewer.md)): what is display only (view rotation, pages turned on screen, visual adjustments) is never written to the file. Only Rust opens a web address: a link that is on that page (`open_link`), http or https only, or a lookup on a website fixed in Rust (`look_up`, ADR 0037).
+- **6.2 Bookmarks** ([bookmarks.md](docs/spec/bookmarks.md)) · **6.3 Page labels** ([page-labels.md](docs/spec/page-labels.md)) · **6.4 Combining files** ([combine.md](docs/spec/combine.md))
+- **6.5 Annotations** ([annotations.md](docs/spec/annotations.md)): every change is one undo step.
 - **6.6 Settings, About and installers** ([settings.md](docs/spec/settings.md)): a new setting is a field in Rust's `Settings` plus a row in `src/lib/features/settings/schema.ts`; a new command with a shortcut is an entry in `SHORTCUT_GROUPS` (`src/lib/shortcuts.ts`); only what differs from the defaults is stored.
 - **6.7 Organize pages** ([organize.md](docs/spec/organize.md)): each change is one undo step (ADR 0018), and what is kept by page follows its page (`DocumentChange.pageMap`).
-- **6.8 Unlock** ([unlock.md](docs/spec/unlock.md)) · **6.9 Protect** ([protect.md](docs/spec/protect.md)) · **6.10 Document properties** ([properties.md](docs/spec/properties.md)) · **6.11 Compress** ([compress.md](docs/spec/compress.md)) · **6.12 Print** ([print.md](docs/spec/print.md)) · **6.13 Compare** ([compare.md](docs/spec/compare.md); the documents compared are only read) · **6.14 Export as images** ([export-images.md](docs/spec/export-images.md); the document is only read) · **6.15 Forms** ([forms.md](docs/spec/forms.md): filling in, with the form's scripts; Prepare form, which makes and changes fields and finds them on forms without any; form data, the flattened copy, and Fill & Sign, which puts text, marks and a signature, not a digital one, anywhere on a page) · **6.16 Create PDF** ([create.md](docs/spec/create.md): a new PDF of pictures, e-books and PDFs, in a view built on Combine's; the files are only read) · **6.17 Digital signatures** ([signatures.md](docs/spec/signatures.md): signatures checked: whether the document is what was signed and who signed it, kept apart; what is not recognized as an allowed change is not allowed; only issuers of trusted certificates are asked whether they withdrew them, and time stamps, ADR 0054; signing with a certificate file or one Windows keeps, inside the atomic save, ADR 0052; and certifying, with what signers forbid refused in the session, ADR 0053).
+- **6.8 Unlock** ([unlock.md](docs/spec/unlock.md)) · **6.9 Protect** ([protect.md](docs/spec/protect.md)) · **6.10 Document properties** ([properties.md](docs/spec/properties.md)) · **6.11 Compress** ([compress.md](docs/spec/compress.md)) · **6.12 Print** ([print.md](docs/spec/print.md)) · **6.13 Compare** ([compare.md](docs/spec/compare.md)) · **6.14 Export as images** ([export-images.md](docs/spec/export-images.md))
+- **6.15 Forms** ([forms.md](docs/spec/forms.md)): filling in, scripts, Prepare form, form data, the flattened copy, Fill & Sign (section 5.5).
+- **6.16 Create PDF** ([create.md](docs/spec/create.md)) · **6.17 Digital signatures** ([signatures.md](docs/spec/signatures.md)): checking, signing, certifying (section 5.6). A change to a signed file that isn't recognized as allowed counts as not allowed (ADR 0051).
+
+Combine, Compare, Create PDF and Export as images only read the files they are given, never change them.
 
 ## 7. Document model, undo/redo and saving
 
@@ -144,12 +149,12 @@ Follow these rules in every session; when a rule and a convenience conflict, the
 **Process.**
 
 - Start each session by reading this document and `docs/status.md` (an index of where things stand, one line per gap); before changing a feature, read its gaps in full in the file under `docs/status/` that the index names. Before changing a feature, read its spec in `docs/spec/` (section 6), and `docs/spec/ui.md` before changing the layout or a shared control.
-- Work on one change at a time. For a new feature or a larger change, propose a plan and wait for the user's go-ahead before building.
+- Work on one change at a time. Build a requested feature directly. Propose a plan and wait for the go-ahead only when the user asks for one, or when it is crucial: the change is risky, hard to reverse or ambiguous. "Stop and ask" below still applies.
 - When a change is done and CI is green, report to the user: what was built, the tests, any measurements that changed, behavior choices made without explicit guidance, and decisions needed. Then stop for review.
 - Add every change users will notice to `CHANGELOG.md`, under `## Unreleased`, in the commit that makes it, worded as `docs/releasing.md` says.
 - Keep the docs current: `docs/status.md` and `docs/status/` (add gaps you find, remove gaps you close: a line in the index, the detail in its file), `docs/versions.md`, `docs/interop-profile.md`, `docs/manual-checklist.md`, and, when the product's behavior changes, the spec in `docs/spec/` that describes it (this document only for what it covers: scope, constraints, architecture, the interop contract, saving, testing and these rules). Keep this document short: a feature's details go in its spec, not here.
 - When a change alters how a feature looks, make its README screenshots again in the same commit (`node tests/readme/screenshots.mjs <shot>`; the script names the feature each shot shows).
-- Make small commits using Conventional Commits (`feat:`, `fix:`, `test:`…). Every commit builds and passes tests.
+- Make one commit per feature, using Conventional Commits (`feat:`, `fix:`, `test:`…). Leave finished work uncommitted, so that follow-ups and fixes to it join it, and commit it when the user asks or their next request is about a different feature, before starting on that. Every commit builds and passes tests.
 - When you deviate from this document or a spec, write an ADR in `docs/decisions/` first, explaining what, why, and the alternatives considered.
 
 **MuPDF.**
@@ -176,5 +181,5 @@ Follow these rules in every session; when a rule and a convenience conflict, the
 
 - a decision affects licensing or adds a non-trivial dependency;
 - a UI or behavior question is not answered by this document;
-- a request or idea falls outside the v1 scope in section 1;
+- a request or idea is on section 1's "Needs the user's go-ahead" list, or is a kind of feature section 1 doesn't list;
 - an acceptance criterion or target seems impossible as written.

@@ -85,9 +85,8 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 v1 was completed on 2026-10-04: all seven build phases were finished, reviewed by the
 user and passed CI.
 
-Everything in AGENTS.md sections 1 and 6: the viewer with tabs, bookmarks, page labels,
-combining files and inserting pages, the seven annotation types with an annotation list,
-and repair. Also: undo and redo for every edit, atomic and incremental saving, crash
+The viewer with tabs, bookmarks, page labels, combining files and inserting pages, the
+seven annotation types with an annotation list, and repair. Also: undo and redo for every edit, atomic and incremental saving, crash
 recovery, recent files with each file's last view, Settings (author name; System, Light
 or Dark appearance), an About dialog with a button to the AGPL source on GitHub, and an installer
 that can register Lectrix for PDF files (ADR 0007) and installs for the user or for

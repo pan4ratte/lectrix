@@ -5,9 +5,9 @@ section 10): where Lectrix stands, and one line for each known gap. The detail i
 files under [docs/status/](status/). Keep both current: a gap found gets its line here and
 its detail there; a gap closed leaves both.
 
-v1 contains everything in AGENTS.md sections 1 and 6; what came since is in `CHANGELOG.md`
-and in [releases.md](status/releases.md), "What v1 contains". The build's phase reports
-are in git history (`git show 565fdb1:docs/progress.md`); ADRs that cite
+What v1 contained is in [releases.md](status/releases.md), "What v1 contains"; what came
+since is in `CHANGELOG.md`, and what Lectrix does now in AGENTS.md section 1. The build's
+phase reports are in git history (`git show 565fdb1:docs/progress.md`); ADRs that cite
 `docs/progress.md` refer to that file.
 
 ## Performance
