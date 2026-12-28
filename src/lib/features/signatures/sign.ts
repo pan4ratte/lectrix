@@ -6,12 +6,12 @@ import { toldXfaRemoved } from '#lib/features/forms/actions.ts';
 import { leavePrepare } from '#lib/features/forms/mode.ts';
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { leaveOrganize } from '#lib/features/organize/actions.ts';
-import { signDocument, type SignLook, type SignPlace } from '#lib/ipc/index.ts';
+import { checkSigning, signDocument, toAppError, type SignPlace, type SignRequestInput } from '#lib/ipc/index.ts';
 import { isTextInput } from '#lib/shortcuts.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-import { limitBeforeSigning } from './signing.ts';
+import { limitBeforeEdit } from './signatures.ts';
 
 /** Says that the document's permissions don't allow signing it. */
 export function notifySigningRefused() {
@@ -80,12 +80,16 @@ export const signFile = (recent: number | null = null) => app.openFor(signWithCe
 export async function askToSign(tab: DocTab, place: SignPlace, size: [number, number] | null, field: string | null = null) {
 	if (refuseSigning(tab, place.kind === 'field')) return;
 	leaveFields();
-	const limit = limitBeforeSigning(tab.doc.signatures, place);
-	if (limit && !tab.signedWarningAccepted) {
+	let anyway = false;
+	try {
+		await checkSigning(tab.id, place);
+	} catch (e) {
+		const error = toAppError(e);
+		if (error.code !== 'signatureLimits') return app.showError(error);
 		const choice = await app.ask({
 			title: 'This document’s certification doesn’t allow this signature',
 			message: 'Other apps, and Lectrix, will show the certification as broken.',
-			detail: limit,
+			detail: limitBeforeEdit(tab.doc.signatures) ?? undefined,
 			buttons: [
 				{ id: 'sign', label: 'Sign anyway', primary: true },
 				{ id: 'cancel', label: 'Cancel' }
@@ -93,13 +97,14 @@ export async function askToSign(tab: DocTab, place: SignPlace, size: [number, nu
 			cancel: 'cancel'
 		});
 		if (choice !== 'sign') return;
+		anyway = true;
 	}
-	app.signRequest = { tab, place, size, field };
+	app.signRequest = { tab, place, size, field, anyway };
 }
 
 /** Signs and saves, where the user picks; false if they didn't. Throws what Rust says. */
-export async function signAndSave(tab: DocTab, place: SignPlace, path: string, password: string, look: SignLook): Promise<boolean> {
-	const signed = await app.saveSigned(tab, () => signDocument(tab.id, path, password, place, look));
+export async function signAndSave(tab: DocTab, request: SignRequestInput): Promise<boolean> {
+	const signed = await app.saveSigned(tab, () => signDocument(tab.id, request));
 	if (!signed) return false;
 	tab.signing = false;
 	if (signed.xfaRemoved) toldXfaRemoved(tab);

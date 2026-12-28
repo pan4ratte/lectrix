@@ -19,6 +19,7 @@ use crate::organize;
 use crate::outline::{ViewDest, edit};
 use crate::pages::{self, DeleteReport};
 use crate::properties::{self, Description};
+use crate::signature::ChangeKind;
 
 /// One annotation's change in [`Operation::UpdateAnnotations`].
 #[derive(Debug, Clone, PartialEq)]
@@ -405,6 +406,43 @@ impl Operation {
                 | Operation::PressButton { .. }
                 | Operation::ImportFormData { .. }
         )
+    }
+
+    /// What the operation is among the changes a signature may allow (section 6.17). What
+    /// filling in touches beside its field is looked at once it is done.
+    pub(crate) fn change_kind(&self) -> ChangeKind {
+        match self {
+            Operation::RotatePages { .. }
+            | Operation::CropPages { .. }
+            | Operation::FillSign { .. } => ChangeKind::PageContent,
+            Operation::MovePages { .. }
+            | Operation::DeletePages { .. }
+            | Operation::InsertPages { .. }
+            | Operation::InsertBlankPages { .. }
+            | Operation::ReplacePages { .. } => ChangeKind::Pages,
+            Operation::AddBookmark { .. }
+            | Operation::RenameBookmark { .. }
+            | Operation::MoveBookmark { .. }
+            | Operation::DeleteBookmark { .. }
+            | Operation::SetBookmarkDestination { .. }
+            | Operation::SetBookmarkColor { .. } => ChangeKind::Bookmarks,
+            Operation::SetPageLabels { .. } => ChangeKind::PageLabels,
+            Operation::AddAnnotation { .. }
+            | Operation::AddAnnotations { .. }
+            | Operation::AddReply { .. } => ChangeKind::AnnotationAdded,
+            Operation::UpdateAnnotation { .. }
+            | Operation::UpdateAnnotations { .. }
+            | Operation::RepairAnnotations => ChangeKind::AnnotationChanged,
+            Operation::DeleteAnnotation { .. } | Operation::DeleteAnnotations { .. } => {
+                ChangeKind::AnnotationRemoved
+            }
+            Operation::SetDescription { .. } => ChangeKind::Details,
+            Operation::SetFieldValue { .. }
+            | Operation::ResetForm { .. }
+            | Operation::PressButton { .. }
+            | Operation::ImportFormData { .. } => ChangeKind::FieldFilled,
+            Operation::EditForm { .. } => ChangeKind::FieldChanged,
+        }
     }
 
     /// True if the operation may leave a file that claims PDF/A no longer complying, so

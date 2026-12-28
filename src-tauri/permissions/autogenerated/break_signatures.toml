@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-break-signatures"
+description = "Enables the break_signatures command without any pre-configured scope."
+commands.allow = ["break_signatures"]
+
+[[permission]]
+identifier = "deny-break-signatures"
+description = "Denies the break_signatures command without any pre-configured scope."
+commands.deny = ["break_signatures"]

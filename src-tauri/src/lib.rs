@@ -133,7 +133,7 @@ pub struct AppState {
     signatures: fillsign::SignatureStore,
     /// The certificates the user trusts to sign documents (section 6.17).
     certificates: signatures::TrustedCertificates,
-    signing: signing::SigningFiles,
+    signing: signing::SigningCertificates,
 }
 
 impl AppState {
@@ -547,7 +547,7 @@ pub fn run() {
                 form_scripts: scripts::FormScripts::default(),
                 signatures: fillsign::SignatureStore::load(signatures_file),
                 certificates: signatures::TrustedCertificates::load(certificates_file),
-                signing: signing::SigningFiles::load(signing_file),
+                signing: signing::SigningCertificates::load(signing_file),
             });
             app.manage(menu::Menus::default());
             app.manage(audience::Audiences::default());
@@ -760,6 +760,9 @@ pub fn run() {
             commands::cancel_merge,
             commands::set_bookmark_open,
             commands::enable_editing,
+            commands::check_edit,
+            commands::check_signing,
+            commands::break_signatures,
             commands::undo,
             commands::redo,
             commands::save,

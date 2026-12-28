@@ -239,6 +239,13 @@ enum Command {
         /// Leave out the small type (name, date, reason, location).
         #[arg(long)]
         no_details: bool,
+        /// Certify the document, which has no signature yet, allowing after it: 1 nothing,
+        /// 2 filling in and signing, 3 annotations too.
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=3))]
+        certify: Option<u8>,
+        /// Sign even where a signature that is there doesn't allow another.
+        #[arg(long)]
+        anyway: bool,
         /// When, in seconds since the Unix epoch; now if left out.
         #[arg(long)]
         at: Option<i64>,
@@ -2100,6 +2107,8 @@ fn run(command: Command) -> Result<()> {
             location,
             picture,
             no_details,
+            certify,
+            anyway,
             at,
         } => {
             use pdf_core::fillsign::{SignatureInk, image};
@@ -2143,6 +2152,8 @@ fn run(command: Command) -> Result<()> {
                 },
                 at,
                 offset: 0,
+                certify,
+                anyway,
             };
             let session = Session::open(&input, password.as_deref())?.0;
             let signed = session.sign(Arc::new(identity), request, out)?;

@@ -274,7 +274,7 @@
 			data-panel-scroll
 		>
 			{#if tab.readOnly}
-				<p class="text-xs text-fg-muted">This document is open for reading only. Enable editing to change annotations.</p>
+				<p class="text-xs text-fg-muted">This document is open for reading only. The bar above the pages says why, and lets you change it.</p>
 			{:else if !tab.flags.canAnnotate}
 				<p class="text-xs text-fg-muted">This document’s security settings don’t allow changing annotations.</p>
 				<button type="button" class="button h-7 gap-1 self-start text-xs" onclick={() => void unlockDocument(tab)}>

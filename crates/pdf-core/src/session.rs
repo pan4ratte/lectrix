@@ -64,6 +64,7 @@ use crate::render::{self, Part, PixelRect, RgbaImage};
 use crate::save::{
     Encrypt, SaveKind, SaveOutcome, save_atomic, save_atomic_checked, save_atomic_encrypted,
 };
+use crate::signature::limits::{self, EditLimits};
 use crate::signature::{self, identity::SigningIdentity, write::Signed};
 use crate::text::{self, FoundWord, PageText, SearchHit};
 
@@ -139,7 +140,8 @@ pub struct DocumentInfo {
     pub labels: Option<PageLabels>,
     pub flags: DocumentFlags,
     /// The document is open for reading only: every operation is refused until
-    /// [`Session::enable_editing`] (a file that claims PDF/A, section 5.4).
+    /// [`Session::enable_editing`] (a file that claims PDF/A, section 5.4, or one certified
+    /// with no changes allowed, section 6.17).
     pub read_only: bool,
     /// How the document asks to be laid out (its `/PageLayout`), if it does.
     pub page_layout: Option<PageLayout>,
@@ -232,6 +234,8 @@ pub struct SaveResult {
     /// What the document allows and how it is saved, after the save: a change of
     /// protection changes them.
     pub flags: DocumentFlags,
+    /// Whether the document is open for reading only after the save.
+    pub read_only: bool,
 }
 
 /// What [`Session::sign`] did.
@@ -329,6 +333,17 @@ enum Command {
         reply: Reply<()>,
     },
     EnableEditing {
+        reply: Reply<()>,
+    },
+    BreakSignatures {
+        reply: Reply<()>,
+    },
+    CheckLimits {
+        op: Operation,
+        reply: Reply<()>,
+    },
+    CheckSigning {
+        place: signature::write::Place,
         reply: Reply<()>,
     },
     SetScripts {
@@ -802,9 +817,29 @@ impl Session {
     }
 
     /// Lets a document that was opened for reading only be changed. Bookmarks expanded
-    /// or collapsed meanwhile are written at the next save, as in any document.
+    /// or collapsed meanwhile are written at the next save, as in any document. For one
+    /// certified with no changes allowed, this is [`Self::break_signatures`] too.
     pub fn enable_editing(&self) -> Result<()> {
         self.call(|reply| Command::EnableEditing { reply })
+    }
+
+    /// Makes changes from now on even if a signature doesn't allow them (section 6.17), as
+    /// the user chose: it will show as broken. Until then such an operation is refused
+    /// ([`Error::SignatureLimits`]). It holds until the document is signed again.
+    pub fn break_signatures(&self) -> Result<()> {
+        self.call(|reply| Command::BreakSignatures { reply })
+    }
+
+    /// Whether a signature allows `op` ([`Error::SignatureLimits`] if not), as far as that is
+    /// known before it is done: a form's scripts can still reach a field that is locked.
+    pub fn check_limits(&self, op: Operation) -> Result<()> {
+        self.call(|reply| Command::CheckLimits { op, reply })
+    }
+
+    /// Whether the signatures there are allow another one at `place`
+    /// ([`Error::SignatureLimits`] if not).
+    pub fn check_signing(&self, place: signature::write::Place) -> Result<()> {
+        self.call(|reply| Command::CheckSigning { place, reply })
     }
 
     /// Turns the form's scripts on with `host` answering them, or off (`None`), as
@@ -1145,6 +1180,10 @@ struct Actor {
     /// Open for reading only: operations are refused and nothing but what the file
     /// already holds is written.
     read_only: bool,
+    /// What the document's signatures allow to change (section 6.17).
+    limits: EditLimits,
+    /// The user chose to make changes the signatures don't allow.
+    breaks_signatures: bool,
     pages: Vec<PageSize>,
     /// Each page's object number: what tells a page from another when their order changes.
     page_ids: Vec<i32>,
@@ -1241,7 +1280,18 @@ fn actor(origin: Origin, rx: Receiver<Command>, ready: SyncSender<Result<Documen
             }
             Command::EnableEditing { reply } => {
                 actor.read_only = false;
+                actor.breaks_signatures |= actor.limits.permission == Some(1);
                 let _ = reply.send(Ok(()));
+            }
+            Command::BreakSignatures { reply } => {
+                actor.breaks_signatures = true;
+                let _ = reply.send(Ok(()));
+            }
+            Command::CheckLimits { op, reply } => {
+                let _ = reply.send(actor.check_limits(&op));
+            }
+            Command::CheckSigning { place, reply } => {
+                let _ = reply.send(actor.check_signing(place));
             }
             Command::SetScripts { host, reply } => {
                 let _ = reply.send(actor.set_scripts(host));
@@ -1444,8 +1494,12 @@ impl Actor {
         } = origin;
         let doc = load(&file, password.as_deref())?;
         let flags = read_flags(&doc)?;
-        let read_only =
-            options.read_only || options.pdfa_read_only && flags.pdfa.is_some() && !restored;
+        let limits = EditLimits::read(&doc)?;
+        // What a restored document was changed by, the user had agreed to.
+        let breaks_signatures = restored && limits.permission == Some(1);
+        let read_only = options.read_only
+            || options.pdfa_read_only && flags.pdfa.is_some() && !restored
+            || limits.permission == Some(1) && !breaks_signatures;
         let pages = page_sizes(&doc)?;
         let page_ids = page_ids(&doc)?;
         let labels = page_labels(&doc, pages.len())?;
@@ -1462,6 +1516,8 @@ impl Actor {
             file_password: None,
             flags,
             read_only,
+            limits,
+            breaks_signatures,
             pages,
             page_ids,
             labels,
@@ -1579,14 +1635,14 @@ impl Actor {
 
     /// Writes the panel's expanded states into the outline, as an unnamed journal change so
     /// they are not an undo step of their own. Skipped where writing them would be an edit
-    /// the user did not ask for: a signed document with no other changes (the save would
-    /// add a revision after the signature), one whose permissions do not allow outline
-    /// changes, or one open for reading only (they wait until editing is enabled).
+    /// the user did not ask for: a signed document (no signature allows the bookmarks to
+    /// change), one whose permissions do not allow outline changes, or one open for reading
+    /// only (they wait until editing is enabled).
     fn write_open_states(&mut self) -> Result<()> {
         if self.open_states.is_empty()
             || self.read_only
             || !self.flags.can_assemble
-            || (self.flags.signed && self.revision() == self.saved_revision)
+            || self.flags.signed
         {
             return Ok(());
         }
@@ -1632,6 +1688,35 @@ impl Actor {
         Ok((list, revision))
     }
 
+    /// Reads what the signatures allow again, after the file was written or read anew. A
+    /// document nobody may change is for reading only, unless the user chose to break that; one
+    /// that was for reading only stays so while its file claims PDF/A.
+    fn refresh_limits(&mut self) -> Result<()> {
+        self.limits = EditLimits::read(&self.doc)?;
+        self.read_only = self.read_only && self.flags.pdfa.is_some()
+            || self.limits.permission == Some(1) && !self.breaks_signatures;
+        Ok(())
+    }
+
+    fn check_signing(&self, place: signature::write::Place) -> Result<()> {
+        if self.breaks_signatures {
+            return Ok(());
+        }
+        self.limits.check(place.change())
+    }
+
+    fn check_limits(&self, op: &Operation) -> Result<()> {
+        if self.breaks_signatures || self.limits.is_empty() {
+            return Ok(());
+        }
+        self.limits.check(op.change_kind())?;
+        if let Operation::SetFieldValue { page, id, .. } = op {
+            let widget = forms::design::find_widget(&self.doc, *page, *id)?;
+            self.limits.check_field(&forms::full_name(&widget)?)?;
+        }
+        Ok(())
+    }
+
     fn apply(&mut self, op: &Operation) -> Result<DocumentChange> {
         op.validate(self.pages.len())?;
         if self.read_only {
@@ -1643,13 +1728,28 @@ impl Actor {
         {
             return Err(Error::NotPermitted);
         }
+        self.check_limits(op)?;
+        // Scripts and calculations can change fields the user didn't.
+        let fields = if !self.breaks_signatures && !self.limits.is_empty() && op.needs_fill() {
+            Some(limits::Fields::read(&self.doc)?)
+        } else {
+            None
+        };
         let before = Journal::new(&mut self.doc).state()?.current;
         let name = op.step_name(&self.doc);
         self.doc.begin_operation(&name)?;
         let sealed = self
             .fill_sign_sealed_since
             .is_some_and(|since| self.position >= since);
-        let applied = match op.apply(&mut self.doc, self.by_reference_since.is_some(), sealed) {
+        let applied = op
+            .apply(&mut self.doc, self.by_reference_since.is_some(), sealed)
+            .and_then(|applied| {
+                if let Some(fields) = &fields {
+                    fields.check(&self.doc, &self.limits)?;
+                }
+                Ok(applied)
+            });
+        let applied = match applied {
             Ok(applied) => {
                 self.doc.end_operation()?;
                 applied
@@ -1973,6 +2073,9 @@ impl Actor {
         if !permitted {
             return Err(Error::NotPermitted);
         }
+        if !request.anyway {
+            self.check_signing(request.place)?;
+        }
         let (save, signed) =
             self.save_signed(SaveKind::Incremental, target, Some((identity, request)))?;
         let signed = signed.ok_or(Error::FieldNotToSign)?;
@@ -2115,6 +2218,8 @@ impl Actor {
                 // A signature shows on its page and fills its field: neither is as it was
                 // before the save.
                 if signed.is_some() {
+                    // What it allows holds, whatever was done to those before it.
+                    self.breaks_signatures = false;
                     self.saved_revision = self.next_revision;
                     self.next_revision += 1;
                 }
@@ -2143,8 +2248,7 @@ impl Actor {
                 }
             }
         }
-        // A file that no longer claims PDF/A has nothing to open for reading only.
-        self.read_only &= self.flags.pdfa.is_some();
+        self.refresh_limits()?;
         self.path = target;
         let saved = SaveResult {
             state: self.state(),
@@ -2155,6 +2259,7 @@ impl Actor {
             pdfa_removed,
             password,
             flags: self.flags,
+            read_only: self.read_only,
         };
         Ok((saved, signed))
     }
@@ -2381,7 +2486,7 @@ impl Actor {
         self.file_password = None;
         self.file = self.path.clone();
         self.flags = read_flags(&self.doc)?;
-        self.read_only &= self.flags.pdfa.is_some();
+        self.refresh_limits()?;
         self.pages = page_sizes(&self.doc)?;
         self.page_ids = page_ids(&self.doc)?;
         self.labels = page_labels(&self.doc, self.pages.len())?;

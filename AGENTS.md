@@ -17,7 +17,7 @@ This document and the feature specifications in `docs/spec/` are the single sour
 - **Annotations:** highlight, underline, strikeout, squiggly, sticky note, freehand ink, text box, plus an annotation list.
 - **Repair annotations:** normalize broken annotations written by other apps so they display everywhere.
 
-**Not in v1** (do not build, even partially, without the user's go-ahead): certificates of the Windows store, certifying, and time stamps and revocation online (agreed to, in the jobs of `docs/status/planned-signatures.md`; checking signatures and signing with a certificate file are built, section 6.17), OCR, editing page text or images, redaction, converting formats other than pictures and e-books to PDF (ADR 0047), cloud sync, mobile builds.
+**Not in v1** (do not build, even partially, without the user's go-ahead): time stamps and revocation online (agreed to, in the last job of `docs/status/planned-signatures.md`; checking signatures, signing and certifying are built, section 6.17), OCR, editing page text or images, redaction, converting formats other than pictures and e-books to PDF (ADR 0047), cloud sync, mobile builds.
 
 ## 2. Tech stack and constraints
 
@@ -88,7 +88,7 @@ Scans, summarizes the problems, and on confirmation fixes them in one undoable o
 
 ### 5.4 Saving rules that protect interoperability
 
-Incremental by default. A file repaired on open gets a full save, and the user is told why, once. Signed files: warn before the first edit, always save incrementally. Encrypted files keep their encryption and their permission flags are respected, except through Unlock and Protect, and in exporting pages and the images in them (ADR 0034, 0035). PDF/A files open for reading only until Enable editing, and a save whose changes may break the claim removes it. All of it in full: [docs/interop-profile.md](docs/interop-profile.md), "Saving".
+Incremental by default. A file repaired on open gets a full save, and the user is told why, once. Signed files: warn before the first edit, always save incrementally, and refuse what a certification or a field's lock forbids until the user edits anyway (ADR 0053). Encrypted files keep their encryption and their permission flags are respected, except through Unlock and Protect, and in exporting pages and the images in them (ADR 0034, 0035). PDF/A files open for reading only until Enable editing, and a save whose changes may break the claim removes it. All of it in full: [docs/interop-profile.md](docs/interop-profile.md), "Saving".
 
 ### 5.5 Form fields
 
@@ -96,7 +96,7 @@ Filling in a field (section 6.15, ADR 0038) changes only its `/V` (and `/I`), it
 
 ### 5.6 Digital signatures
 
-A signature Lectrix makes (section 6.17, ADR 0052) is a PAdES baseline B-B one (`/ETSI.CAdES.detached`, SHA-256 or SHA-384), over the whole file, appended so that earlier signatures hold, and checked before the file is put in place. It is drawn by Lectrix, never MuPDF. An invisible one keeps a PDF/A claim of level B or U in parts 1 to 3; any other takes it away. In full: [docs/interop-profile.md](docs/interop-profile.md), "Signatures Lectrix makes".
+A signature Lectrix makes (section 6.17, ADR 0052) is a PAdES baseline B-B one (`/ETSI.CAdES.detached`, SHA-256 or SHA-384), over the whole file, appended so that earlier signatures hold, and checked before the file is put in place. It is drawn by Lectrix, never MuPDF. The first one of a document can certify it (`/DocMDP`, ADR 0053). An invisible one keeps a PDF/A claim of level B or U in parts 1 to 3; any other takes it away. In full: [docs/interop-profile.md](docs/interop-profile.md), "Signatures Lectrix makes".
 
 ## 6. Feature specifications
 
@@ -107,7 +107,7 @@ What each feature does is specified in `docs/spec/`, one file per feature, under
 - **6.5 Annotations** ([annotations.md](docs/spec/annotations.md)): the tools, colors, the bar, the inspector, the annotation list. Every change is one undo step.
 - **6.6 Settings, About and installers** ([settings.md](docs/spec/settings.md)): a new setting is a field in Rust's `Settings` plus a row in `src/lib/features/settings/schema.ts`; a new command with a shortcut is an entry in `SHORTCUT_GROUPS` (`src/lib/shortcuts.ts`); only what differs from the defaults is stored.
 - **6.7 Organize pages** ([organize.md](docs/spec/organize.md)): each change is one undo step (ADR 0018), and what is kept by page follows its page (`DocumentChange.pageMap`).
-- **6.8 Unlock** ([unlock.md](docs/spec/unlock.md)) · **6.9 Protect** ([protect.md](docs/spec/protect.md)) · **6.10 Document properties** ([properties.md](docs/spec/properties.md)) · **6.11 Compress** ([compress.md](docs/spec/compress.md)) · **6.12 Print** ([print.md](docs/spec/print.md)) · **6.13 Compare** ([compare.md](docs/spec/compare.md); the documents compared are only read) · **6.14 Export as images** ([export-images.md](docs/spec/export-images.md); the document is only read) · **6.15 Forms** ([forms.md](docs/spec/forms.md): filling in, with the form's scripts; Prepare form, which makes and changes fields and finds them on forms without any; form data, the flattened copy, and Fill & Sign, which puts text, marks and a signature, not a digital one, anywhere on a page) · **6.16 Create PDF** ([create.md](docs/spec/create.md): a new PDF of pictures, e-books and PDFs, in a view built on Combine's; the files are only read) · **6.17 Digital signatures** ([signatures.md](docs/spec/signatures.md): signatures checked, offline: whether the document is what was signed and who signed it, kept apart; what is not recognized as an allowed change is not allowed; and signing with a certificate file, inside the atomic save, ADR 0052).
+- **6.8 Unlock** ([unlock.md](docs/spec/unlock.md)) · **6.9 Protect** ([protect.md](docs/spec/protect.md)) · **6.10 Document properties** ([properties.md](docs/spec/properties.md)) · **6.11 Compress** ([compress.md](docs/spec/compress.md)) · **6.12 Print** ([print.md](docs/spec/print.md)) · **6.13 Compare** ([compare.md](docs/spec/compare.md); the documents compared are only read) · **6.14 Export as images** ([export-images.md](docs/spec/export-images.md); the document is only read) · **6.15 Forms** ([forms.md](docs/spec/forms.md): filling in, with the form's scripts; Prepare form, which makes and changes fields and finds them on forms without any; form data, the flattened copy, and Fill & Sign, which puts text, marks and a signature, not a digital one, anywhere on a page) · **6.16 Create PDF** ([create.md](docs/spec/create.md): a new PDF of pictures, e-books and PDFs, in a view built on Combine's; the files are only read) · **6.17 Digital signatures** ([signatures.md](docs/spec/signatures.md): signatures checked, offline: whether the document is what was signed and who signed it, kept apart; what is not recognized as an allowed change is not allowed; signing with a certificate file or one Windows keeps, inside the atomic save, ADR 0052; and certifying, with what signers forbid refused in the session, ADR 0053).
 
 ## 7. Document model, undo/redo and saving
 

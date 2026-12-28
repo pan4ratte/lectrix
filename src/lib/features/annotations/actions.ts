@@ -495,9 +495,10 @@ export async function repair(tab: DocTab) {
 		cancel: 'cancel'
 	});
 	if (choice !== 'repair') return;
-	if (!(await app.allowEdit(tab))) return;
 	try {
-		tab.applyChange(await repairCommand(tab.id));
+		const change = await app.change(tab, null, () => repairCommand(tab.id));
+		if (!change) return;
+		tab.applyChange(change);
 		const undo = app.shortcut('undo');
 		app.notify({
 			kind: 'info',

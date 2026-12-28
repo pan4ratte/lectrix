@@ -54,6 +54,10 @@ pub struct DocumentFlags {
     /// Settings says otherwise, until the user enables editing. A save that may have
     /// broken the standard takes the claim out of the file.
     pub pdfa: Option<PdfaLevel>,
+    /// What the document's certification allows (section 6.17): 1 nothing, and it then
+    /// opens for reading only until the user edits it anyway, 2 filling in and signing, 3
+    /// comments too; `null` without one.
+    pub edit_limit: Option<u8>,
 }
 
 /// What printing a document allows.
@@ -100,6 +104,7 @@ impl From<pdf_core::docinfo::DocumentFlags> for DocumentFlags {
             can_copy: f.can_copy,
             printing: f.printing.into(),
             pdfa: f.pdfa.map(Into::into),
+            edit_limit: f.edit_limit,
         }
     }
 }
@@ -1864,6 +1869,9 @@ pub struct SaveResult {
     /// What the document allows after the save: a change of its protection (section 6.9)
     /// changes it.
     pub flags: DocumentFlags,
+    /// It is open for reading only now (section 5.4): still, or since it was certified
+    /// with no changes allowed.
+    pub read_only: bool,
 }
 
 /// An annotation named by its page and object number.
@@ -3070,6 +3078,8 @@ pub enum ErrorCode {
     /// A form's script refused a value and has said why in its own alert; nothing more to
     /// show.
     ScriptRefused,
+    /// A signature doesn't allow the change (section 6.17): the user may make it anyway.
+    SignatureLimits,
 }
 
 impl AppError {
@@ -3139,8 +3149,8 @@ impl From<pdf_core::Error> for AppError {
             )
             .with_code(ErrorCode::NotPermitted),
             E::ReadOnly => AppError::new(
-                "This document is open for reading only, because it is a PDF/A file.",
-                Some("Choose Enable editing in the bar above the pages to change it."),
+                "This document is open for reading only.",
+                Some("The bar above the pages says why, and lets you change it."),
             )
             .with_code(ErrorCode::NotPermitted),
             E::NothingToUndo => {
@@ -3229,6 +3239,16 @@ impl From<pdf_core::Error> for AppError {
             E::FieldName(reason) => AppError::new(reason, Some("Give the field another name.")),
             // The reason says what to change.
             E::Calculation(reason) => AppError::new(reason, None),
+            E::SignatureLimits { field: Some(name) } => AppError::new(
+                format!("A signature locks the form field “{name}”."),
+                None,
+            )
+            .with_code(ErrorCode::SignatureLimits),
+            E::SignatureLimits { field: None } => AppError::new(
+                "This document’s certification doesn’t allow this change.",
+                None,
+            )
+            .with_code(ErrorCode::SignatureLimits),
             E::SigningCertificate(problem) => crate::signing::problem(problem),
             E::TooLargeToSign => AppError::new(
                 "This file is too large to sign: a signed file can have 2 GB at most.",

@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Signing with a certificate (section 6.17, ADR 0052): the certificate file and its
-	// password, the reason and the place, and how the signature will look, as Rust draws it.
+	// Signing with a certificate (section 6.17, ADR 0052 and 0053): the certificate, a file with
+	// its password or one Windows keeps, the reason and the place, how the signature will
+	// look, as Rust draws it, and whether it certifies the document.
 	// Sign and save asks where: the Save dialog opens beside the document, with a name of its
 	// own. A certificate can be made here too, in the dialog's second step. Passwords stay in
 	// this dialog until it closes; Rust keeps none.
@@ -22,13 +23,22 @@
 		pickSigningCertificate,
 		previewSignature,
 		toAppError,
-		type SigningFile,
+		type SigningCertificate,
 		type SignLook
 	} from '#lib/ipc/index.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
 	import { signAndSave } from './sign.ts';
-	import { YEARS, certificateInput, certificateProblems, emptyCertificate, fileLabel, fileNote, placeText } from './signing.ts';
+	import {
+		ALLOWED_AFTER,
+		YEARS,
+		certificateInput,
+		certificateLabels,
+		certificateNote,
+		certificateProblems,
+		emptyCertificate,
+		placeText
+	} from './signing.ts';
 
 	const request = $derived(app.signRequest);
 	/** What the dialog shows, which stays while it goes. */
@@ -36,14 +46,16 @@
 	const place = $derived(shown.current?.place ?? null);
 	const size = $derived(shown.current?.size ?? null);
 
-	let files = $state.raw<SigningFile[]>([]);
-	let path = $state('');
+	let certificates = $state.raw<SigningCertificate[]>([]);
+	let picked = $state('');
 	let password = $state('');
 	let reason = $state('');
 	let location = $state('');
 	/** What shows large; kept for the next signature, until Lectrix closes. */
 	let large = $state<'name' | 'drawn'>('name');
 	let details = $state(true);
+	let certifying = $state(false);
+	let allowed = $state(2);
 	let creating = $state(false);
 	let draft = $state(emptyCertificate());
 	let busy = $state(false);
@@ -52,15 +64,20 @@
 	/** The file and password found to go together. */
 	let opened = $state('');
 
-	const file = $derived(files.find((f) => f.path === path) ?? null);
-	const note = $derived(file ? fileNote(file) : null);
+	const certificate = $derived(certificates.find((c) => c.id === picked) ?? null);
+	/** One in a file has a password; for one Windows keeps, Windows asks what it needs. */
+	const file = $derived(certificate?.source === 'file' ? certificate : null);
+	const labels = $derived(certificateLabels(certificates));
+	const note = $derived(certificate ? certificateNote(certificate) : null);
+	/** Only the first signature of a document can certify it. */
+	const certifiable = $derived(shown.current !== null && !shown.current.tab.fileFlags.signed);
 	const ink = $derived(large === 'drawn' ? signatures.of('signature') : null);
 	const look = $derived<SignLook>({ reason, location, ink, details, offset: -new Date().getTimezoneOffset() });
 	const problems = $derived(certificateProblems(draft));
 	const input = $derived(certificateInput(draft));
 	/** Something must show in a visible signature: with the drawing and the name both there,
 	 * the details can go. */
-	const ready = $derived(file !== null && !note?.blocks && !busy);
+	const ready = $derived(certificate !== null && !note?.blocks && !busy);
 
 	// Each time it opens: the certificate used last, nothing typed.
 	$effect(() => {
@@ -76,6 +93,8 @@
 		password = '';
 		reason = '';
 		location = '';
+		certifying = false;
+		allowed = 2;
 		creating = false;
 		draft = emptyCertificate();
 		error = '';
@@ -93,6 +112,8 @@
 
 	function fail(e: unknown) {
 		const err = toAppError(e);
+		// Windows' question for a PIN was refused: that is an answer, not a problem.
+		if (err.code === 'cancelled') return;
 		const text = err.suggestion ? `${err.message} ${err.suggestion}` : err.message;
 		if (err.code === 'wrongPassword') {
 			passwordError = err.message;
@@ -102,9 +123,9 @@
 		}
 	}
 
-	function take(list: SigningFile[]) {
-		files = list;
-		if (!list.some((f) => f.path === path)) path = list[0]?.path ?? '';
+	function take(list: SigningCertificate[]) {
+		certificates = list;
+		if (!list.some((c) => c.id === picked)) picked = list[0]?.id ?? '';
 	}
 
 	async function load() {
@@ -128,8 +149,8 @@
 			const list = await pickSigningCertificate();
 			if (!list) return;
 			forgetTyped();
-			files = list;
-			path = list[0]?.path ?? '';
+			certificates = list;
+			picked = list[0]?.id ?? '';
 			document.getElementById('sign-password')?.focus();
 		} catch (e) {
 			fail(e);
@@ -139,7 +160,7 @@
 	async function forget() {
 		if (!file) return;
 		try {
-			const list = await forgetSigningCertificate(file.path);
+			const list = await forgetSigningCertificate(file.id);
 			forgetTyped();
 			take(list);
 		} catch (e) {
@@ -149,16 +170,16 @@
 
 	/** Tries the password once it is typed: then the certificate, and the look, are known. */
 	async function tryPassword() {
-		const key = `${path}\n${password}`;
+		const key = `${picked}\n${password}`;
 		if (!file || !password || busy || opened === key) return;
 		passwordError = '';
 		try {
-			const list = await openSigningCertificate(path, password);
-			if (key !== `${path}\n${password}`) return;
+			const list = await openSigningCertificate(picked, password);
+			if (key !== `${picked}\n${password}`) return;
 			opened = key;
-			files = list;
+			certificates = list;
 		} catch (e) {
-			if (key === `${path}\n${password}`) {
+			if (key === `${picked}\n${password}`) {
 				const err = toAppError(e);
 				if (err.code === 'wrongPassword') passwordError = err.message;
 				else error = err.suggestion ? `${err.message} ${err.suggestion}` : err.message;
@@ -174,11 +195,11 @@
 		try {
 			const list = await createSigningCertificate(input);
 			if (list) {
-				files = list;
-				path = list[0]?.path ?? '';
+				certificates = list;
+				picked = list[0]?.id ?? '';
 				forgetTyped();
 				password = made;
-				opened = `${path}\n${password}`;
+				opened = `${picked}\n${password}`;
 				creating = false;
 				draft = emptyCertificate();
 			}
@@ -191,12 +212,19 @@
 
 	async function sign() {
 		const current = request;
-		if (!current || !file || !ready) return;
+		if (!current || !certificate || !ready) return;
 		busy = true;
 		error = '';
 		passwordError = '';
 		try {
-			const done = await signAndSave(current.tab, current.place, file.path, password, look);
+			const done = await signAndSave(current.tab, {
+				certificate: certificate.id,
+				password,
+				place: current.place,
+				look,
+				certify: certifiable && certifying ? allowed : null,
+				anyway: current.anyway
+			});
 			busy = false;
 			if (done) close();
 		} catch (e) {
@@ -228,7 +256,7 @@
 
 	$effect(() => {
 		const wanted = look;
-		const from = file?.name ? file.path : null;
+		const from = certificate?.name ? certificate.id : null;
 		const [w, h] = size ?? [0, 0];
 		const scale = zoom * (window.devicePixelRatio || 1);
 		if (!request || creating || !from || !w) {
@@ -335,28 +363,30 @@
 					<div class="flex flex-col gap-1">
 						<span id="sign-certificate">Certificate</span>
 						<div class="flex items-center gap-2">
-							{#if files.length}
+							{#if certificates.length}
 								<div class="min-w-0 flex-1" data-sign-certificate>
 									<Dropdown
 										class="h-[32px] w-full"
 										label="Certificate"
-										value={path}
-										options={files.map((f) => ({ value: f.path, label: fileLabel(f) }))}
-										onchange={(p) => {
-											path = p;
+										value={picked}
+										options={certificates.map((c, i) => ({ value: c.id, label: labels[i]! }))}
+										onchange={(id) => {
+											picked = id;
 											forgetTyped();
 										}}
 									/>
 								</div>
-								<button
-									type="button"
-									class="icon-button"
-									aria-label="Take the certificate off the list"
-									data-tip="Take it off the list; the file stays where it is"
-									onclick={() => void forget()}
-								>
-									<Trash size={16} aria-hidden="true" />
-								</button>
+								{#if file}
+									<button
+										type="button"
+										class="icon-button"
+										aria-label="Take the certificate off the list"
+										data-tip="Take it off the list; the file stays where it is"
+										onclick={() => void forget()}
+									>
+										<Trash size={16} aria-hidden="true" />
+									</button>
+								{/if}
 							{:else}
 								<p class="flex-1 text-fg-muted">Choose a certificate file (.pfx or .p12), or create one.</p>
 							{/if}
@@ -426,12 +456,26 @@
 								/>
 							{:else if pictureError}
 								<p class="text-danger" role="alert">{pictureError}</p>
-							{:else if file}
+							{:else if certificate}
 								<p class="text-fg-muted">Type the certificate’s password to see how the signature will look.</p>
 							{:else}
 								<p class="text-fg-muted">How the signature will look shows here.</p>
 							{/if}
 						</div>
+					{/if}
+					{#if certifiable}
+						<SwitchRow
+							label="Certify the document"
+							detail="Any change you don’t allow shows as breaking your signature"
+							checked={certifying}
+							onchange={(on) => (certifying = on)}
+						/>
+						{#if certifying}
+							<div class="flex items-center justify-between gap-3" data-sign-allowed>
+								<span>Allowed afterwards</span>
+								<Dropdown class="h-[32px] w-[240px]" label="Allowed afterwards" bind:value={allowed} options={ALLOWED_AFTER} />
+							</div>
+						{/if}
 					{/if}
 					<p class="setting-note">
 						Signing saves the document, with any unsaved changes, and can’t be undone. Lectrix offers a name of its own, so the

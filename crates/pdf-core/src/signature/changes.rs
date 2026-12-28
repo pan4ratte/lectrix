@@ -78,7 +78,7 @@ pub enum Locked {
 }
 
 impl Locked {
-    fn holds(&self, name: &str) -> bool {
+    pub(super) fn holds(&self, name: &str) -> bool {
         // A name locks the fields under it too.
         let named = |list: &[String]| {
             list.iter().any(|n| {
@@ -96,7 +96,7 @@ impl Locked {
 }
 
 impl Limits {
-    fn allow(&self, kind: &ChangeKind, field: Option<&str>) -> bool {
+    pub(super) fn allow(&self, kind: &ChangeKind, field: Option<&str>) -> bool {
         let permission = self.permission.unwrap_or(3);
         match kind {
             ChangeKind::Details | ChangeKind::ValidationData => true,

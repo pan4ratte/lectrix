@@ -32,4 +32,9 @@ pdfaRemoved: PdfaLevel | null,
  * What the document allows after the save: a change of its protection (section 6.9)
  * changes it.
  */
-flags: DocumentFlags, };
+flags: DocumentFlags, 
+/**
+ * It is open for reading only now (section 5.4): still, or since it was certified
+ * with no changes allowed.
+ */
+readOnly: boolean, };

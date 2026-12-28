@@ -35,4 +35,10 @@ printing: PrintPermission,
  * Settings says otherwise, until the user enables editing. A save that may have
  * broken the standard takes the claim out of the file.
  */
-pdfa: PdfaLevel | null, };
+pdfa: PdfaLevel | null, 
+/**
+ * What the document's certification allows (section 6.17): 1 nothing, and it then
+ * opens for reading only until the user edits it anyway, 2 filling in and signing, 3
+ * comments too; `null` without one.
+ */
+editLimit: number | null, };

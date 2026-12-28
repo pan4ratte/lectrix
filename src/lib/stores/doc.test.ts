@@ -27,7 +27,8 @@ function info(pdfa: PdfaLevel | null, readOnly = pdfa !== null): DocumentInfo {
 			canCopy: true,
 			canFillForms: true,
 			printing: 'highResolution',
-			pdfa
+			pdfa,
+			editLimit: null
 		},
 		readOnly,
 		pageLayout: null,
@@ -44,7 +45,7 @@ function info(pdfa: PdfaLevel | null, readOnly = pdfa !== null): DocumentInfo {
 
 /** What Rust says after a save: the claim gone if the save removed it, and the file
  * `encrypted` as its protection now is. */
-function saved(pdfaRemoved: PdfaLevel | null, encrypted = false): SaveResult {
+function saved(pdfaRemoved: PdfaLevel | null, encrypted = false, readOnly = false): SaveResult {
 	return {
 		state: { revision: 1, dirty: false, undoName: null, redoName: null, protection: null },
 		name: 'archive.pdf',
@@ -62,8 +63,10 @@ function saved(pdfaRemoved: PdfaLevel | null, encrypted = false): SaveResult {
 			canCopy: true,
 			canFillForms: true,
 			printing: 'highResolution',
-			pdfa: pdfaRemoved ? null : PDFA_1B
-		}
+			pdfa: pdfaRemoved ? null : PDFA_1B,
+			editLimit: null
+		},
+		readOnly
 	};
 }
 
@@ -112,6 +115,16 @@ describe('a file that claims PDF/A, opened ready to edit', () => {
 		tab.applySaved(saved(PDFA_1B));
 		expect(tab.flags.pdfa).toBeNull();
 		expect(tab.fileFlags.pdfa).toBeNull();
+	});
+});
+
+describe('a document certified with no changes allowed', () => {
+	it('is for reading only from the save that certified it', () => {
+		const tab = new DocTab(info(null));
+		const result = saved(null, false, true);
+		tab.applySaved({ ...result, flags: { ...result.flags, pdfa: null, signed: true, editLimit: 1 } });
+		expect(tab.readOnly).toBe(true);
+		expect(tab.flags.canFillForms).toBe(false);
 	});
 });
 

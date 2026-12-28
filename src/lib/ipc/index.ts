@@ -228,8 +228,10 @@ export type { NewCertificateInput } from './generated/NewCertificateInput';
 import type { NewCertificateInput } from './generated/NewCertificateInput';
 export type { SignedSave } from './generated/SignedSave';
 import type { SignedSave } from './generated/SignedSave';
-export type { SigningFile } from './generated/SigningFile';
-import type { SigningFile } from './generated/SigningFile';
+export type { SigningCertificate } from './generated/SigningCertificate';
+import type { SigningCertificate } from './generated/SigningCertificate';
+export type { SignRequestInput } from './generated/SignRequestInput';
+import type { SignRequestInput } from './generated/SignRequestInput';
 export type { SignLook } from './generated/SignLook';
 import type { SignLook } from './generated/SignLook';
 export type { SignPlace } from './generated/SignPlace';
@@ -594,27 +596,36 @@ export const listTrustedCertificates = () => invoke<CertificateInfo[]>('list_tru
  * (`onTrustChanged`). */
 export const setCertificateTrusted = (fingerprint: string, trusted: boolean) =>
 	invoke<CertificateInfo[]>('set_certificate_trusted', { fingerprint, trusted });
-/** The certificate files the user signs with, the one used last first (section 6.17). */
-export const listSigningCertificates = () => invoke<SigningFile[]>('list_signing_certificates');
+/** The certificates the user signs with, the one used last first, then the others Windows
+ * keeps (section 6.17). */
+export const listSigningCertificates = () => invoke<SigningCertificate[]>('list_signing_certificates');
 /** The Open dialog for a certificate file; the files, that one first, or null if cancelled. */
-export const pickSigningCertificate = () => invoke<SigningFile[] | null>('pick_signing_certificate');
+export const pickSigningCertificate = () => invoke<SigningCertificate[] | null>('pick_signing_certificate');
 /** Takes a certificate file off the list; the file stays. */
-export const forgetSigningCertificate = (path: string) => invoke<SigningFile[]>('forget_signing_certificate', { path });
+export const forgetSigningCertificate = (certificate: string) =>
+	invoke<SigningCertificate[]>('forget_signing_certificate', { certificate });
 /** Makes a certificate, saved where the user picks; the files, that one first, or null if
  * cancelled. */
 export const createSigningCertificate = (input: NewCertificateInput) =>
-	invoke<SigningFile[] | null>('create_signing_certificate', { new: input });
+	invoke<SigningCertificate[] | null>('create_signing_certificate', { new: input });
 /** Opens a certificate file with its password, which isn't kept, to say whose it is. */
-export const openSigningCertificate = (path: string, password: string) =>
-	invoke<SigningFile[]>('open_signing_certificate', { path, password });
+export const openSigningCertificate = (certificate: string, password: string) =>
+	invoke<SigningCertificate[]>('open_signing_certificate', { certificate, password });
 /** How a signature will look, `width` by `height` points, as a PNG in base64; null until the
  * certificate file was opened once. */
-export const previewSignature = (path: string, look: SignLook, width: number, height: number, scale: number) =>
-	invoke<string | null>('preview_signature', { path, look, width, height, scale });
+export const previewSignature = (certificate: string, look: SignLook, width: number, height: number, scale: number) =>
+	invoke<string | null>('preview_signature', { certificate, look, width, height, scale });
 /** Signs a document and saves it, with its unsaved changes, where the user picks; null if
  * they cancel. */
-export const signDocument = (id: number, path: string, password: string, place: SignPlace, look: SignLook) =>
-	invoke<SignedSave | null>('sign_document', { id, path, password, place, look });
+export const signDocument = (id: number, request: SignRequestInput) =>
+	invoke<SignedSave | null>('sign_document', { id, request });
+/** Whether the signatures in the document allow another one at `place`; throws the code
+ * `signatureLimits` if not. */
+export const checkSigning = (id: number, place: SignPlace) => invoke<void>('check_signing', { id, place });
+/** Whether they allow a change about to be made (null: Repair annotations); throws the same. */
+export const checkEdit = (id: number, operation: OperationInput | null) => invoke<void>('check_edit', { id, operation });
+/** Makes changes from now on even if a signature doesn't allow them, as the user chose. */
+export const breakSignatures = (id: number) => invoke<void>('break_signatures', { id });
 export const onTrustChanged = (handler: () => void): Promise<UnlistenFn> => listen<null>('trust-changed', () => handler());
 
 /** Every widget of the form with its properties, as Prepare form shows them (ADR 0040). */
@@ -683,7 +694,8 @@ export const applyOperation = (id: number, operation: OperationInput) =>
 /** A bookmark was expanded or collapsed in the panel (saved with the document, not an edit). */
 export const setBookmarkOpen = (id: number, bookmark: number, open: boolean) =>
 	invoke<void>('set_bookmark_open', { id, bookmark, open });
-/** Lets a document that Rust opened for reading only (a PDF/A file, section 5.4) be changed. */
+/** Lets a document that Rust opened for reading only (a PDF/A file, or one certified with no
+ * changes allowed, section 5.4) be changed. */
 export const enableEditing = (id: number) => invoke<void>('enable_editing', { id });
 // Combining files and inserting pages (section 6.4). Sources are documents opened for
 // that purpose only: not tabs. Close them with closeDocument when they are no longer needed.

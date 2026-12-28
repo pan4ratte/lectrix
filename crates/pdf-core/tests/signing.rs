@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 use pdf_core::docinfo::PdfA;
@@ -12,14 +13,15 @@ use pdf_core::forms::create::{NewField, NewKind, create};
 use pdf_core::forms::{FieldKind, FieldValue};
 use pdf_core::geometry::Rect;
 use pdf_core::ops::Operation;
+use pdf_core::platform::KeyStore;
 use pdf_core::protection::{Changes, Printing, ProtectionSettings, Restrict, Restrictions};
 use pdf_core::save::{SaveKind, save_atomic};
 use pdf_core::session::{OpenOptions, ProtectionChange, Session};
-use pdf_core::signature::identity::{NewCertificate, Problem, SigningIdentity};
+use pdf_core::signature::identity::{NewCertificate, Problem, SigningIdentity, offered};
 use pdf_core::signature::trust::{Identity, TrustStore};
 use pdf_core::signature::write::{Look, Place, Request, preview, sign_file};
 use pdf_core::signature::x509::Certificate;
-use pdf_core::signature::{ChangeKind, DocumentState, Signature, check_file_at};
+use pdf_core::signature::{ChangeKind, DocumentState, KeyKind, Signature, check_file_at};
 use pdf_core::testgen::{SampleSpec, form_document, sample_document};
 
 /// 27 December 2026, 08:00 UTC.
@@ -68,6 +70,8 @@ fn request(place: Place) -> Request {
         },
         at: NOW,
         offset: 60,
+        certify: None,
+        anyway: false,
     }
 }
 
@@ -308,13 +312,18 @@ fn a_field_that_locks_others_locks_them_when_signed() {
         .iter()
         .find(|f| f.kind == FieldKind::Text && !f.read_only)
         .unwrap();
-    session
-        .apply(Operation::SetFieldValue {
-            page: 0,
-            id: text.id,
-            value: FieldValue::Text("later".into()),
-        })
-        .unwrap();
+    let fill = Operation::SetFieldValue {
+        page: 0,
+        id: text.id,
+        value: FieldValue::Text("later".into()),
+    };
+    // The lock holds from the moment of signing, without the file being opened again.
+    assert!(matches!(
+        session.apply(fill.clone()),
+        Err(Error::SignatureLimits { field: Some(name) }) if name == text.name
+    ));
+    session.break_signatures().unwrap();
+    session.apply(fill).unwrap();
     session.save(SaveKind::Incremental, None).unwrap();
     assert_eq!(
         check(&target, None)[0].document,
@@ -448,6 +457,122 @@ fn a_signing_that_fails_changes_nothing() {
         .sign(ada(), request(in_box(0)), source.clone())
         .unwrap();
     assert_eq!(check(&source, None)[0].document, DocumentState::Unchanged);
+}
+
+/// Of the certificates the system has, those that can sign a document in somebody's name:
+/// not one a computer made for itself, nor one that isn't valid now.
+#[test]
+fn only_certificates_that_can_sign_are_offered() {
+    struct Has(Vec<Certificate>);
+    impl KeyStore for Has {
+        fn list(&self) -> Vec<Certificate> {
+            self.0.clone()
+        }
+        fn issuers(&self, _: &Certificate, _: i64) -> Vec<Certificate> {
+            Vec::new()
+        }
+        fn sign(
+            &self,
+            _: &Certificate,
+            _: KeyKind,
+            _: &[u8],
+            _: Option<isize>,
+        ) -> Result<Vec<u8>, Error> {
+            Err(Error::Cancelled)
+        }
+    }
+    // One an authority issued, for signing documents.
+    let signed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/signatures/plain.pdf");
+    let issued = pdf_core::signature::check_file(&signed, None, &[])
+        .unwrap()
+        .remove(0)
+        .certificate
+        .unwrap();
+    assert!(!issued.self_issued());
+    let at = issued.not_before + 3600;
+    let made = |name: &str| {
+        let new = NewCertificate {
+            name: name.into(),
+            organization: None,
+            email: None,
+            years: 1,
+        };
+        let (identity, _) = SigningIdentity::create(&new, "secret", at).unwrap();
+        identity.certificate.clone()
+    };
+    let mut has = [
+        "cy",
+        "Bo",
+        "3f2a9c10-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+        "Device 3F2A9C10-1B2C-4D5E-8F90-A1B2C3D4E5F6",
+        "Ann-Marie Smith-Jones-Lee-Fox",
+    ]
+    .map(made)
+    .to_vec();
+    has.push(issued.clone());
+    let names = |at: i64| -> Vec<String> {
+        let found = offered(&Has(has.clone()), at);
+        found.iter().map(Certificate::name).collect()
+    };
+    // Those somebody vouches for come first.
+    let expected = [&issued.name(), "Ann-Marie Smith-Jones-Lee-Fox", "Bo", "cy"];
+    assert_eq!(names(at), expected);
+    assert_eq!(names(at + 100 * 366 * 86_400), Vec::<String>::new());
+}
+
+/// A key the system keeps: it is asked once, since each time can ask for a PIN, and where the
+/// user says no, or what it gives is wrong, nothing is written.
+#[test]
+fn a_system_that_does_not_sign_changes_nothing() {
+    struct Keeps {
+        asked: AtomicUsize,
+        answer: fn() -> Result<Vec<u8>, Error>,
+    }
+    impl KeyStore for Keeps {
+        fn list(&self) -> Vec<Certificate> {
+            Vec::new()
+        }
+        fn issuers(&self, _: &Certificate, _: i64) -> Vec<Certificate> {
+            Vec::new()
+        }
+        fn sign(
+            &self,
+            _: &Certificate,
+            _: KeyKind,
+            digest: &[u8],
+            window: Option<isize>,
+        ) -> Result<Vec<u8>, Error> {
+            assert_eq!((digest.len(), window), (32, Some(7)));
+            self.asked.fetch_add(1, Ordering::Relaxed);
+            (self.answer)()
+        }
+    }
+    type Answer = fn() -> Result<Vec<u8>, Error>;
+    let answers: [Answer; 3] = [
+        || Err(Error::Cancelled),
+        || Ok(vec![1; 64]),
+        || Ok(vec![1; 10]),
+    ];
+    for (i, answer) in answers.into_iter().enumerate() {
+        let store: &'static Keeps = Box::leak(Box::new(Keeps {
+            asked: AtomicUsize::new(0),
+            answer,
+        }));
+        let dir = out(&format!("system-{i}"));
+        let source = dir.join("a.pdf");
+        sample(&source, SampleSpec::default());
+        let before = std::fs::read(&source).unwrap();
+        let identity =
+            SigningIdentity::of_system(ada().certificate.clone(), store, NOW, Some(7)).unwrap();
+        let (session, _) = Session::open(&source, None).unwrap();
+        let failed = session
+            .sign(Arc::new(identity), request(in_box(0)), source.clone())
+            .unwrap_err();
+        assert_eq!(matches!(failed, Error::Cancelled), i == 0, "{failed}");
+        assert_eq!(store.asked.load(Ordering::Relaxed), 1);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
+        assert_eq!(names(&dir), ["a.pdf"]);
+    }
 }
 
 #[test]

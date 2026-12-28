@@ -950,6 +950,7 @@ impl Documents {
             annotations: crate::annotations::changed(saved.annotations),
             pdfa_removed: saved.pdfa_removed.map(Into::into),
             flags: saved.flags.into(),
+            read_only: saved.read_only,
         };
         Ok((saved, more))
     }

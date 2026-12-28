@@ -4,11 +4,15 @@
 
 use crate::fonts::index::FontFace;
 use crate::print::{PrintSetup, Sheet, Target};
+use crate::signature::KeyKind;
+use crate::signature::x509::Certificate;
 
 #[cfg(any(unix, test))]
 mod cups;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_keys;
 #[cfg(windows)]
 mod windows_print;
 #[cfg(windows)]
@@ -276,6 +280,74 @@ pub fn trust_store() -> &'static dyn crate::signature::trust::TrustStore {
     }
 }
 
+/// The certificates the system keeps with their private keys, and signing with them (section
+/// 6.17, ADR 0053). A key never enters Lectrix.
+pub trait KeyStore: Send + Sync {
+    /// The certificates with a private key. Asks the user for nothing, so whether a key can
+    /// be used now (its card is there) isn't known.
+    fn list(&self) -> Vec<Certificate>;
+    /// The certificates between `certificate` and the one at the top, as far as the system
+    /// knows them offline.
+    fn issuers(&self, certificate: &Certificate, at: i64) -> Vec<Certificate>;
+    /// Signs `digest`, a hash by `kind.hash()`: an RSA signature (PKCS #1 v1.5), or ECDSA's
+    /// two numbers one after the other. The system may ask the user for a PIN or permission,
+    /// over `window` (a raw window handle), and this waits: [`crate::Error::Cancelled`] if
+    /// they say no.
+    fn sign(
+        &self,
+        certificate: &Certificate,
+        kind: KeyKind,
+        digest: &[u8],
+        window: Option<isize>,
+    ) -> crate::Result<Vec<u8>>;
+}
+
+/// The keys of the platform this build runs on: Windows' certificate store; elsewhere none.
+pub fn key_store() -> &'static dyn KeyStore {
+    #[cfg(windows)]
+    {
+        &windows_keys::WindowsKeys
+    }
+    #[cfg(not(windows))]
+    {
+        &NoKeys
+    }
+}
+
+/// Signs as with a key only the older CryptoAPI knows, which a computer that runs the tests
+/// may not have.
+#[cfg(windows)]
+#[doc(hidden)]
+pub fn sign_through_cryptoapi(
+    certificate: &Certificate,
+    kind: KeyKind,
+    digest: &[u8],
+) -> crate::error::Result<Vec<u8>> {
+    windows_keys::through_cryptoapi(certificate, kind, digest)
+}
+
+#[cfg(not(windows))]
+struct NoKeys;
+
+#[cfg(not(windows))]
+impl KeyStore for NoKeys {
+    fn list(&self) -> Vec<Certificate> {
+        Vec::new()
+    }
+    fn issuers(&self, _: &Certificate, _: i64) -> Vec<Certificate> {
+        Vec::new()
+    }
+    fn sign(
+        &self,
+        _: &Certificate,
+        _: KeyKind,
+        _: &[u8],
+        _: Option<isize>,
+    ) -> crate::Result<Vec<u8>> {
+        Err(crate::signature::identity::Problem::NoKey.into())
+    }
+}
+
 /// Linux and macOS: the roots the system lists, followed by Lectrix's own chain building.
 #[cfg(not(windows))]
 struct NativeRoots;
@@ -284,11 +356,10 @@ struct NativeRoots;
 impl crate::signature::trust::TrustStore for NativeRoots {
     fn judge(
         &self,
-        leaf: &crate::signature::x509::Certificate,
-        others: &[crate::signature::x509::Certificate],
+        leaf: &Certificate,
+        others: &[Certificate],
         at: i64,
     ) -> crate::signature::trust::Identity {
-        use crate::signature::x509::Certificate;
         static ROOTS: std::sync::OnceLock<Vec<Certificate>> = std::sync::OnceLock::new();
         let roots = ROOTS.get_or_init(|| {
             rustls_native_certs::load_native_certs()

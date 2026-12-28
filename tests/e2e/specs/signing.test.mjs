@@ -1,11 +1,14 @@
-// Signing with a certificate (section 6.17, ADR 0052): Document > Sign with certificate
+// Signing with a certificate (section 6.17, ADR 0052 and 0053): Document > Sign with certificate
 // shows its bar; a box dragged on the page opens the dialog, where a certificate is made
 // and saved, and the signature's look shows; Sign and save writes the signed document
 // beside the unsigned one, which stays as it was, with the unsaved changes. A wrong
 // password is said under its field. An empty signature field is signed by a click with the
-// Select tool, and an invisible signature shows nothing.
+// Select tool, and an invisible signature shows nothing. A document can be certified, and
+// what its certification doesn't allow is asked about first. A certificate Windows keeps
+// signs without a password.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -212,5 +215,103 @@ test('a signature drawn in the dialog shows in place of the name, and Esc closes
 		assert.equal(signatures(target).length, 1);
 	} finally {
 		await stop();
+	}
+});
+
+const question = (browser) => browser.$('[role="alertdialog"]');
+
+test('a document is certified, and a change it doesn’t allow is asked about first', async () => {
+	const pfx = certificate('certifier.pfx');
+	const target = fresh('certified-signed.pdf');
+	const { browser, stop } = await launch([sample('to-certify.pdf', 2)], { dialogs: [pfx, target] });
+	try {
+		await waitForDocument(browser);
+		await startSigning(browser);
+		await drag(browser, await pagePoint(browser, 0, 300, 120), await pagePoint(browser, 0, 520, 190));
+		await dialogOf(browser);
+		await (await browser.$('[data-sign-choose]')).click();
+		await typeIn(browser, '[data-password="sign"]', PASSWORD);
+		await (await browser.$('//label[normalize-space()="Certify the document"]')).click();
+		const allowed = await browser.$('[data-sign-allowed]');
+		await allowed.waitForDisplayed({ timeoutMsg: 'nothing asks what is allowed afterwards' });
+		assert.match(await allowed.getText(), /Filling in forms and signing/);
+		await (await browser.$('[data-sign-preview="shown"]')).waitForDisplayed({ timeout: 10_000 });
+		await browser.pause(400);
+		await browser.saveScreenshot(join(OUT, 'signing-certify.png'));
+		const inside = await browser.execute(() => {
+			const dialog = document.querySelector('[data-sign-dialog]');
+			const r = dialog.getBoundingClientRect();
+			return r.top >= 0 && r.bottom <= innerHeight && dialog.scrollHeight <= dialog.clientHeight;
+		});
+		assert.ok(inside, 'the dialog runs past the window, or has to scroll');
+		await (await browser.$('[data-sign-save]')).click();
+		assert.match(await waitSigned(browser), /^Certified by Ada Example/);
+		assert.match(signatures(target)[0], /^Certification name=.* document=Unchanged/);
+
+		// A bookmark is a change it doesn't allow.
+		await browser.keys(['Control', 'b']);
+		await (await question(browser)).waitForDisplayed({ timeoutMsg: 'nothing was asked before the change' });
+		const text = await (await question(browser)).getText();
+		assert.match(text, /certification doesn’t allow this change/);
+		assert.match(text, /Only filling in forms and signing are allowed\./);
+		await (await (await question(browser)).$('button=Cancel')).click();
+		await (await question(browser)).waitForExist({ reverse: true });
+		assert.equal(await (await browser.$('input.tree-rename')).isExisting(), false);
+		await browser.keys(['Control', 'b']);
+		await (await (await question(browser)).$('button=Edit anyway')).click();
+		await (await browser.$('input.tree-rename')).waitForDisplayed({ timeoutMsg: 'no bookmark was added' });
+		await browser.keys(['Enter']);
+
+		// Asked once.
+		await browser.keys(['Control', 'b']);
+		await (await browser.$('input.tree-rename')).waitForDisplayed({ timeoutMsg: 'no second bookmark was added' });
+		await browser.keys(['Enter']);
+	} finally {
+		await stop();
+	}
+});
+
+test('a certificate Windows keeps signs without a password', { skip: process.platform !== 'win32' }, async () => {
+	const powershell = (script) => {
+		const { PSModulePath, ...env } = process.env;
+		execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${script}`], { env });
+	};
+	// Nobody's certificates but this test's are named so.
+	const name = 'Lectrix e2e test of signing';
+	const remove = () =>
+		powershell(
+			`Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Subject -eq 'CN=${name}' } | ForEach-Object { Remove-Item -LiteralPath $_.PSPath -DeleteKey }`
+		);
+	remove();
+	const target = fresh('windows-signed.pdf');
+	try {
+		powershell(
+			`New-SelfSignedCertificate -Subject 'CN=${name}' -CertStoreLocation Cert:\\CurrentUser\\My -NotAfter (Get-Date).AddDays(1) -Type Custom -KeyUsage DigitalSignature -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.36' | Out-Null`
+		);
+		const { browser, stop } = await launch([sample('windows.pdf', 1)], { dialogs: [target] });
+		try {
+			await waitForDocument(browser);
+			await startSigning(browser);
+			await drag(browser, await pagePoint(browser, 0, 300, 120), await pagePoint(browser, 0, 520, 190));
+			await dialogOf(browser);
+			const list = await browser.$('[data-sign-certificate] button');
+			await list.waitForDisplayed({ timeoutMsg: 'no certificate is listed' });
+			if (!(await list.getText()).includes(name)) {
+				await list.click();
+				await (await browser.$(`//*[@role="option"][contains(., "${name}")]`)).click();
+			}
+			assert.match(await list.getText(), /\(Windows, self-signed\)/);
+			assert.equal(await (await browser.$('[data-password="sign"]')).isExisting(), false);
+			await (await browser.$('[data-sign-preview="shown"]')).waitForDisplayed({ timeout: 10_000, timeoutMsg: 'the look does not show' });
+			await browser.pause(400);
+			await browser.saveScreenshot(join(OUT, 'signing-windows.png'));
+			await (await browser.$('[data-sign-save]')).click();
+			await waitSigned(browser);
+			assert.match(signatures(target)[0], new RegExp(`signer="${name}" document=Unchanged`));
+		} finally {
+			await stop();
+		}
+	} finally {
+		remove();
 	}
 });

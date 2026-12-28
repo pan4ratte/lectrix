@@ -1,10 +1,10 @@
 // What signing with a certificate shows and asks (section 6.17), without the interface: the
-// certificate files' names and problems, where a signature goes, and the form that makes a
+// certificates' names and problems, where a signature goes, and the form that makes a
 // certificate.
 
-import type { FormField, NewCertificateInput, SignatureInfo, SigningFile, SignPlace } from '#lib/ipc/index.ts';
+import type { FormField, NewCertificateInput, SigningCertificate, SignPlace } from '#lib/ipc/index.ts';
 
-import { limitBeforeEdit, longDate } from './signatures.ts';
+import { longDate } from './signatures.ts';
 
 export type Box = [number, number, number, number];
 
@@ -35,33 +35,40 @@ export function placeText(place: SignPlace, field: string | null): string {
 	return `On page ${place.page + 1}.`;
 }
 
-/** A certificate file as the list names it. */
-export function fileLabel(file: SigningFile): string {
-	return file.name ? `${file.name} (${file.fileName})` : file.fileName;
+/** The certificates as the list names them: whose, and the file, or that Windows keeps it.
+ * Two alike, as when one was renewed, are told apart by their last days. */
+export function certificateLabels(list: readonly SigningCertificate[], locale?: string): string[] {
+	const labels = list.map((c) => {
+		if (c.source === 'file') return c.name ? `${c.name} (${c.fileName})` : (c.fileName ?? '');
+		return `${c.name} (Windows, ${c.selfSigned ? 'self-signed' : `issued by ${c.issuer}`})`;
+	});
+	return labels.map((label, i) => {
+		const until = list[i]!.validTo;
+		return until !== null && labels.filter((l) => l === label).length > 1 ? `${label}, until ${longDate(until, locale)}` : label;
+	});
 }
 
-/** Why a certificate file can't sign, or what to know of it; null for nothing. */
-export function fileNote(file: SigningFile, now = Date.now()): { text: string; blocks: boolean } | null {
-	if (!file.exists) return { text: 'The file is no longer where it was. Choose it again, or another one.', blocks: true };
-	if (!file.valid && file.validTo !== null) {
-		return file.validTo < now
-			? { text: `This certificate expired on ${longDate(file.validTo)}, so it can’t sign.`, blocks: true }
+/** Why a certificate can't sign, or what to know of it; null for nothing. */
+export function certificateNote(c: SigningCertificate, now = Date.now()): { text: string; blocks: boolean } | null {
+	if (!c.exists) return { text: 'The file is no longer where it was. Choose it again, or another one.', blocks: true };
+	if (!c.valid && c.validTo !== null) {
+		return c.validTo < now
+			? { text: `This certificate expired on ${longDate(c.validTo)}, so it can’t sign.`, blocks: true }
 			: { text: 'This certificate isn’t valid yet, so it can’t sign.', blocks: true };
 	}
-	if (!file.forSigning) return { text: 'This certificate isn’t meant for signing documents, and other apps may say so.', blocks: false };
-	if (file.selfSigned) return { text: 'You made this certificate yourself, so others see you as an unconfirmed signer until they trust it.', blocks: false };
-	return null;
+	const notes: string[] = [];
+	if (c.source === 'system') notes.push('Windows keeps this certificate, and may ask for a PIN or for your permission to sign with it.');
+	if (!c.forSigning) notes.push('This certificate isn’t meant for signing documents, and other apps may say so.');
+	else if (c.selfSigned) notes.push('Nobody but its owner vouches for this certificate, so others see an unconfirmed signer until they trust it.');
+	return notes.length ? { text: notes.join(' '), blocks: false } : null;
 }
 
-/** What a certification of the document says against the signature about to be made, to ask
- * about first; null if it is allowed. (After a signature that isn't one, signing always is.) */
-export function limitBeforeSigning(list: readonly SignatureInfo[] | null, place: SignPlace): string | null {
-	// What signing needs a certification to allow: signing in a field that was there or that
-	// shows nothing, or adding one that shows.
-	const needs = place.kind === 'box' ? 3 : 2;
-	const forbids = list?.some((s) => s.kind === 'certification' && s.document !== 'invalid' && (s.permission ?? 3) < needs);
-	return forbids ? limitBeforeEdit(list) : null;
-}
+/** What a certified document can allow after it (section 6.17), as Rust numbers it. */
+export const ALLOWED_AFTER = [
+	{ value: 1, label: 'No changes' },
+	{ value: 2, label: 'Filling in forms and signing' },
+	{ value: 3, label: 'Forms, signing and comments' }
+] as const;
 
 export interface CertificateDraft {
 	name: string;

@@ -5,6 +5,7 @@ use mupdf::pdf::{PdfDocument, PdfObject, Permission};
 
 use crate::error::Result;
 use crate::protection::Printing;
+use crate::signature::limits::EditLimits;
 
 /// What the document allows and how it must be saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -14,6 +15,10 @@ pub struct DocumentFlags {
     /// At least one signature field holds a signature: warn before the first edit, and
     /// always save incrementally.
     pub signed: bool,
+    /// What a certification, or a lock, of the document's signatures allows to change
+    /// (section 6.17): 1 nothing, 2 filling in and signing, 3 annotations too. `None` if no
+    /// signature sets a limit.
+    pub edit_limit: Option<u8>,
     /// MuPDF repaired a damaged cross-reference table on open, so the next save must be
     /// a full save.
     pub repaired: bool,
@@ -60,9 +65,15 @@ pub fn read_flags(doc: &PdfDocument) -> Result<DocumentFlags> {
     } else {
         Permission::all()
     };
+    let signed = is_signed(doc)?;
     Ok(DocumentFlags {
         encrypted,
-        signed: is_signed(doc)?,
+        signed,
+        edit_limit: if signed {
+            EditLimits::read(doc)?.permission
+        } else {
+            None
+        },
         repaired: crate::ffi::was_repaired(doc)?,
         can_assemble: permissions.intersects(Permission::MODIFY | Permission::ASSEMBLE),
         can_annotate: permissions.contains(Permission::ANNOTATE),
@@ -482,6 +493,7 @@ mod tests {
             DocumentFlags {
                 encrypted: false,
                 signed: false,
+                edit_limit: None,
                 repaired: false,
                 can_assemble: true,
                 can_annotate: true,

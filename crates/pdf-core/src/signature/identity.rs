@@ -1,5 +1,6 @@
-//! Who signs: a private key with its certificate, from a certificate file or made here
-//! (section 6.17, ADR 0052), and the signature container (CMS) it makes.
+//! Who signs: a private key with its certificate, from a certificate file, made here (section
+//! 6.17, ADR 0052) or kept by the system (ADR 0053), and the signature container (CMS) it
+//! makes.
 
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{self as sig, EcdsaKeyPair, KeyPair, RsaKeyPair};
@@ -7,11 +8,12 @@ use zeroize::Zeroizing;
 
 use super::asn1::{self, Tlv};
 use super::cms;
-use super::crypto::{Algorithm, Hash, oid};
+use super::crypto::{Algorithm, Hash, KeyKind, oid};
 use super::der;
 use super::pkcs12;
 use super::x509::{self, Certificate};
 use crate::error::{Error, Result};
+use crate::platform::KeyStore;
 
 /// Why a certificate can't be signed with.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -30,6 +32,10 @@ pub enum Problem {
     UnsupportedProtection,
     #[error("the certificate is not valid now")]
     NotValidNow,
+    /// The system can't use the key now: its card is not there, or its certificate is gone.
+    /// The detail is for the log.
+    #[error("the system can't use the certificate's private key: {0}")]
+    KeyUnavailable(String),
 }
 
 impl From<Problem> for Error {
@@ -42,11 +48,42 @@ enum Key {
     Rsa(Box<RsaKeyPair>),
     P256(EcdsaKeyPair),
     P384(EcdsaKeyPair),
+    /// Kept by the system, which may ask the user before it signs, over this window.
+    System(&'static dyn KeyStore, Option<isize>),
+}
+
+/// The certificates of `store` to offer: those valid at `now`, meant for signing documents,
+/// with a key Lectrix can sign with, and a person's or an organization's.
+pub fn offered(store: &dyn KeyStore, now: i64) -> Vec<Certificate> {
+    let mut out = store.list();
+    out.retain(|c| {
+        c.valid_at(now)
+            && c.may_sign_documents()
+            && KeyKind::of(&c.key).is_some()
+            && !names_a_machine(&c.name())
+    });
+    // Those somebody vouches for first.
+    out.sort_by_key(|c| (c.self_issued(), c.name().to_lowercase()));
+    out
+}
+
+/// Whether a name ends in a GUID: Windows and apps give themselves such certificates, to
+/// know a computer or an account by.
+fn names_a_machine(name: &str) -> bool {
+    let groups: Vec<&str> = name.rsplitn(5, '-').collect();
+    let hex =
+        |text: &str, len: usize| text.len() == len && text.bytes().all(|b| b.is_ascii_hexdigit());
+    let [e, d, c, b, a] = groups[..] else {
+        return false;
+    };
+    let first = a.len().checked_sub(8).and_then(|start| a.get(start..));
+    hex(e, 12) && hex(d, 4) && hex(c, 4) && hex(b, 4) && first.is_some_and(|a| hex(a, 8))
 }
 
 /// A certificate with its private key.
 pub struct SigningIdentity {
     key: Key,
+    kind: KeyKind,
     pub certificate: Certificate,
     /// The certificates between it and the one at the top, as far as they are known.
     chain: Vec<Certificate>,
@@ -72,6 +109,24 @@ pub struct NewCertificate {
 }
 
 impl SigningIdentity {
+    /// A certificate whose key `store` keeps. If the user has to be asked, it is over
+    /// `window` (a raw window handle).
+    pub fn of_system(
+        certificate: Certificate,
+        store: &'static dyn KeyStore,
+        now: i64,
+        window: Option<isize>,
+    ) -> Result<SigningIdentity> {
+        let kind = KeyKind::of(&certificate.key)
+            .ok_or_else(|| Problem::UnsupportedKey(certificate.key.describe()))?;
+        Ok(SigningIdentity {
+            key: Key::System(store, window),
+            kind,
+            chain: store.issuers(&certificate, now),
+            certificate,
+        })
+    }
+
     /// Reads a certificate file (PFX or P12). Of several certificates with keys, the first
     /// that may sign documents and is valid at `now` is taken.
     pub fn read(data: &[u8], password: &str, now: i64) -> Result<SigningIdentity> {
@@ -88,10 +143,15 @@ impl SigningIdentity {
                         continue;
                     }
                 };
+                let Some(kind) = KeyKind::of(&certificate.key) else {
+                    problem = Problem::UnsupportedKey(certificate.key.describe());
+                    continue;
+                };
                 let good = certificate.may_sign_documents() && certificate.valid_at(now);
                 if good || best.is_none() {
                     best = Some(SigningIdentity {
                         key,
+                        kind,
                         chain: chain_of(certificate, &contents.certificates),
                         certificate: certificate.clone(),
                     });
@@ -150,6 +210,7 @@ impl SigningIdentity {
         Ok((
             SigningIdentity {
                 key: Key::P256(pair),
+                kind: KeyKind::P256,
                 certificate,
                 chain: Vec::new(),
             },
@@ -159,10 +220,7 @@ impl SigningIdentity {
 
     /// The hash that goes with the key.
     pub(super) fn hash(&self) -> Hash {
-        match self.key {
-            Key::P384(_) => Hash::Sha384,
-            _ => Hash::Sha256,
-        }
+        self.kind.hash()
     }
 
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>> {
@@ -180,6 +238,24 @@ impl SigningIdentity {
                 .map_err(failed)?
                 .as_ref()
                 .to_vec()),
+            Key::System(store, window) => {
+                let digest = self.hash().of(message);
+                let raw = store.sign(&self.certificate, self.kind, &digest, *window)?;
+                if raw.len() != self.kind.raw_len() {
+                    return Err(Problem::KeyUnavailable(format!(
+                        "a signature of {} bytes",
+                        raw.len()
+                    ))
+                    .into());
+                }
+                Ok(match self.kind {
+                    KeyKind::Rsa { .. } => raw,
+                    _ => {
+                        let (r, s) = raw.split_at(raw.len() / 2);
+                        der::sequence(&[&der::unsigned(r), &der::unsigned(s)])
+                    }
+                })
+            }
         }
     }
 
@@ -187,19 +263,31 @@ impl SigningIdentity {
     /// container as PAdES asks for it (ETSI EN 319 142-1, level B-B): the certificate named
     /// in what is signed, and no signing time, which the signature's `/M` gives.
     pub(super) fn container(&self, digest: &[u8]) -> Result<Vec<u8>> {
-        let hash = der::algorithm(self.hash().oid(), &[]);
-        let method = match self.key {
-            Key::Rsa(_) => der::algorithm(&[oid::PKCS1, &[11]].concat(), &der::null()),
-            Key::P256(_) => der::algorithm(&[oid::ECDSA_SHA2, &[2]].concat(), &[]),
-            Key::P384(_) => der::algorithm(&[oid::ECDSA_SHA2, &[3]].concat(), &[]),
-        };
         let attributes = cms::attributes(digest, &self.certificate.fingerprint());
         let signature = self.sign(&der::set_of(asn1::SET, attributes.clone()))?;
+        Ok(self.wrap(attributes, &signature))
+    }
+
+    /// The most bytes [`Self::container`] takes. Nothing is signed to know it: a key can
+    /// ask for a PIN each time.
+    pub(super) fn container_len(&self) -> usize {
+        let digest = vec![0; self.hash().algorithm().output_len()];
+        let attributes = cms::attributes(&digest, &self.certificate.fingerprint());
+        self.wrap(attributes, &vec![0; self.kind.max_len()]).len()
+    }
+
+    fn wrap(&self, attributes: Vec<Vec<u8>>, signature: &[u8]) -> Vec<u8> {
+        let hash = der::algorithm(self.hash().oid(), &[]);
+        let method = match self.kind {
+            KeyKind::Rsa { .. } => der::algorithm(&[oid::PKCS1, &[11]].concat(), &der::null()),
+            KeyKind::P256 => der::algorithm(&[oid::ECDSA_SHA2, &[2]].concat(), &[]),
+            KeyKind::P384 => der::algorithm(&[oid::ECDSA_SHA2, &[3]].concat(), &[]),
+        };
         let certificates = std::iter::once(&self.certificate)
             .chain(&self.chain)
             .map(|c| c.der.clone())
             .collect();
-        Ok(cms::signed_data(
+        cms::signed_data(
             &hash,
             certificates,
             &der::sequence(&[
@@ -211,9 +299,9 @@ impl SigningIdentity {
                 &hash,
                 &der::set_of(asn1::context(0), attributes),
                 &method,
-                &der::octets(&signature),
+                &der::octets(signature),
             ]),
-        ))
+        )
     }
 }
 

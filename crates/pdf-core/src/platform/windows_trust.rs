@@ -18,12 +18,12 @@ use crate::signature::x509::Certificate;
 
 pub struct WindowsStore;
 
-/// A store in memory with the certificates a file brought.
-struct Store(HCERTSTORE);
+/// An open store: one in memory with the certificates a file brought, or the user's.
+pub(super) struct Store(pub(super) HCERTSTORE);
 
 impl Drop for Store {
     fn drop(&mut self) {
-        // SAFETY: the store was opened by `Store::with` and is closed once.
+        // SAFETY: whoever made this opened the store, and it is closed once.
         let _ = unsafe { CertCloseStore(Some(self.0), 0) };
     }
 }
@@ -60,11 +60,11 @@ impl Store {
 }
 
 /// A certificate as Windows holds it.
-struct Context(*mut CERT_CONTEXT);
+pub(super) struct Context(pub(super) *mut CERT_CONTEXT);
 
 impl Drop for Context {
     fn drop(&mut self) {
-        // SAFETY: made by `CertCreateCertificateContext`, not null, and freed once.
+        // SAFETY: a context Windows gave, not null, whose owner this is; freed once.
         let _ = unsafe { CertFreeCertificateContext(Some(self.0)) };
     }
 }
@@ -89,6 +89,45 @@ impl TrustStore for WindowsStore {
 
 /// The errors Windows finds in the best chain it can build, `None` if it can build none.
 fn chain_errors(leaf: &Certificate, others: &[Certificate], at: i64) -> Option<u32> {
+    with_chain(leaf, others, at, |chain| chain.TrustStatus.dwErrorStatus)
+}
+
+/// The certificates between `leaf` and the one at the top, as far as Windows knows them.
+pub(super) fn issuers(leaf: &Certificate, at: i64) -> Vec<Certificate> {
+    let all = with_chain(leaf, &[], at, |chain| {
+        let mut out = Vec::new();
+        if chain.cChain == 0 {
+            return out;
+        }
+        // SAFETY: a chain context has `cChain` simple chains, and each `cElement` elements
+        // with a certificate, all alive as long as the context is.
+        unsafe {
+            let first = &**chain.rgpChain;
+            for i in 1..first.cElement as usize {
+                let context = &*(**first.rgpElement.add(i)).pCertContext;
+                let der = std::slice::from_raw_parts(
+                    context.pbCertEncoded,
+                    context.cbCertEncoded as usize,
+                );
+                out.extend(Certificate::parse(der));
+            }
+        }
+        out
+    });
+    let mut all = all.unwrap_or_default();
+    // Whoever checks a signature has the one at the top, or doesn't trust it.
+    all.retain(|c| !c.self_issued());
+    all
+}
+
+/// Has Windows build the best chain it can for `leaf`, and `read` read it; `None` if it can
+/// build none.
+fn with_chain<T>(
+    leaf: &Certificate,
+    others: &[Certificate],
+    at: i64,
+    read: impl FnOnce(&CERT_CHAIN_CONTEXT) -> T,
+) -> Option<T> {
     let store = Store::with(others)?;
     // SAFETY: the bytes are copied; a null return (bytes Windows can't read) is checked.
     let context = unsafe { CertCreateCertificateContext(X509_ASN_ENCODING, &leaf.der) };
@@ -124,9 +163,9 @@ fn chain_errors(leaf: &Certificate, others: &[Certificate], at: i64) -> Option<u
     }
     // SAFETY: the call succeeded, so `chain` points to a chain context, freed once here.
     unsafe {
-        let errors = (*chain).TrustStatus.dwErrorStatus;
+        let out = read(&*chain);
         CertFreeCertificateChain(chain);
-        Some(errors)
+        Some(out)
     }
 }
 

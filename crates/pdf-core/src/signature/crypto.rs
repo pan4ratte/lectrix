@@ -129,6 +129,63 @@ fn is_rsa(oid: &[u8]) -> bool {
         .is_some_and(|rest| matches!(rest, [1 | 10]))
 }
 
+/// A key Lectrix signs with: its kind, which settles the hash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyKind {
+    /// With a modulus of so many bytes.
+    Rsa {
+        bytes: usize,
+    },
+    P256,
+    P384,
+}
+
+impl KeyKind {
+    /// The kind of `key`, `None` for one Lectrix can't sign with (and check after).
+    pub fn of(key: &PublicKey) -> Option<KeyKind> {
+        if key.algorithm.oid == [oid::PKCS1, &[1]].concat() {
+            let bits = key.rsa_bits()?;
+            return (2048..=8192).contains(&bits).then(|| KeyKind::Rsa {
+                bytes: bits.div_ceil(8),
+            });
+        }
+        if key.algorithm.oid != oid::EC_KEY {
+            return None;
+        }
+        match key.curve()? {
+            oid::P256 => Some(KeyKind::P256),
+            oid::P384 => Some(KeyKind::P384),
+            _ => None,
+        }
+    }
+
+    pub fn hash(self) -> Hash {
+        match self {
+            // ECDSA wants a hash as long as its key.
+            KeyKind::P384 => Hash::Sha384,
+            _ => Hash::Sha256,
+        }
+    }
+
+    /// How long its signatures are, in bytes, as the bare numbers.
+    pub fn raw_len(self) -> usize {
+        match self {
+            KeyKind::Rsa { bytes } => bytes,
+            KeyKind::P256 => 64,
+            KeyKind::P384 => 96,
+        }
+    }
+
+    /// The most bytes its signatures take as they are written.
+    pub fn max_len(self) -> usize {
+        match self {
+            KeyKind::Rsa { bytes } => bytes,
+            // Two numbers, each with a head and perhaps a zero, in a sequence.
+            _ => self.raw_len() + 2 * 3 + 3,
+        }
+    }
+}
+
 /// What checking a signature value gave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {

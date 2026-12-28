@@ -397,7 +397,7 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 ## Digital signatures
 
-Checking them and signing (section 6.17, ADR 0051 and 0052).
+Checking them and signing (section 6.17, ADR 0051 to 0053).
 
 - **Never tried on a file signed by Acrobat or with a certificate authority's certificate:**
   neither the local corpus nor the user has one. The samples are pyHanko's, and pyHanko
@@ -407,6 +407,13 @@ Checking them and signing (section 6.17, ADR 0051 and 0052).
   turned page, an encrypted file). Of two signatures, Acrobat's scripting reports the first as status 2 with
   the document intact, as it does for files pyHanko signed twice; what its panel shows is
   for a person to see, as are Foxit and a certificate from an authority.
+- **No smart card or token was at hand:** signing with Windows' keys is tested with
+  certificates in software, through CNG and CryptoAPI. The PIN prompt, a card pulled out and
+  the time a card takes are for a person to try. While Windows waits for a PIN the document
+  waits too: its pages keep their pictures, and new ones come after.
+- **Certifying was checked with pyHanko and qpdf,** not in Acrobat yet.
+- **A certification that is broken already** still limits the document, which is not checked
+  before it opens; **Edit anyway** has to be chosen each time it is opened.
 - **`/SV`,** what a signature field asks of its signature, is not read: Lectrix signs with
   any certificate and reason.
 - **An encrypted file signed by Lectrix** is one pyHanko refuses to read strictly, since

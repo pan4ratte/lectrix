@@ -1020,14 +1020,18 @@ pub fn print_printer_settings(
     state: State<'_, AppState>,
     printer: String,
 ) -> Result<Option<PrinterDetails>, AppError> {
+    state.print.settings_dialog(&printer, handle(&window))
+}
+
+/// The window's handle, for a dialog of Windows' over it.
+fn handle(window: &WebviewWindow) -> Option<isize> {
     #[cfg(windows)]
-    let parent = window.hwnd().ok().map(|h| h.0 as isize);
+    return window.hwnd().ok().map(|h| h.0 as isize);
     #[cfg(not(windows))]
-    let parent = {
-        let _ = &window;
+    {
+        let _ = window;
         None
-    };
-    state.print.settings_dialog(&printer, parent)
+    }
 }
 
 /// Where each page `settings` asks for goes on its sheet: the dialog's preview.
@@ -1804,9 +1808,12 @@ pub fn check_signatures(
     Ok(state.certificates.report(found, &own))
 }
 
-/// The certificate files the user signs with (section 6.17), the one used last first.
+/// The certificates the user signs with (section 6.17), the one used last first, then the
+/// others Windows keeps.
 #[tauri::command(async)]
-pub fn list_signing_certificates(state: State<'_, AppState>) -> Vec<crate::signing::SigningFile> {
+pub fn list_signing_certificates(
+    state: State<'_, AppState>,
+) -> Vec<crate::signing::SigningCertificate> {
     state.signing.list()
 }
 
@@ -1816,7 +1823,7 @@ pub fn list_signing_certificates(state: State<'_, AppState>) -> Vec<crate::signi
 pub fn pick_signing_certificate(
     window: WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<Option<Vec<crate::signing::SigningFile>>, AppError> {
+) -> Result<Option<Vec<crate::signing::SigningCertificate>>, AppError> {
     let picked = match scripted_answer() {
         Some(answer) => answer.and_then(|paths| paths.into_iter().next()),
         None => window
@@ -1837,9 +1844,9 @@ pub fn pick_signing_certificate(
 #[tauri::command(async)]
 pub fn forget_signing_certificate(
     state: State<'_, AppState>,
-    path: String,
-) -> Vec<crate::signing::SigningFile> {
-    state.signing.forget(&path)
+    certificate: String,
+) -> Vec<crate::signing::SigningCertificate> {
+    state.signing.forget(&certificate)
 }
 
 /// Makes a self-signed certificate and saves it as a certificate file where the user picks,
@@ -1849,7 +1856,7 @@ pub fn create_signing_certificate(
     window: WebviewWindow,
     state: State<'_, AppState>,
     new: crate::signing::NewCertificateInput,
-) -> Result<Option<Vec<crate::signing::SigningFile>>, AppError> {
+) -> Result<Option<Vec<crate::signing::SigningCertificate>>, AppError> {
     let (identity, file) = state.signing.make(new)?;
     // A name such as "A/B" is no file name.
     let name: String = identity
@@ -1883,30 +1890,30 @@ pub fn create_signing_certificate(
     Ok(Some(list))
 }
 
-/// Opens a certificate file with its password, to say whose it is; returns the files, that
+/// Opens a certificate file with its password, to say whose it is; returns the list, that
 /// one first. Neither the password nor the key is kept.
 #[tauri::command(async)]
 pub fn open_signing_certificate(
     state: State<'_, AppState>,
-    path: String,
+    certificate: String,
     password: String,
-) -> Result<Vec<crate::signing::SigningFile>, AppError> {
-    state.signing.open(&path, &password.into())?;
+) -> Result<Vec<crate::signing::SigningCertificate>, AppError> {
+    state.signing.open(&certificate, &password.into(), None)?;
     Ok(state.signing.list())
 }
 
-/// How a signature with the certificate file at `path` will look, `width` by `height`
-/// points, as a PNG in base64; null until that file was opened once.
+/// How a signature with a certificate will look, `width` by `height` points, as a PNG in
+/// base64; null for a certificate file until it was opened once.
 #[tauri::command(async)]
 pub fn preview_signature(
     state: State<'_, AppState>,
-    path: String,
+    certificate: String,
     look: crate::signing::SignLook,
     width: f64,
     height: f64,
     scale: f32,
 ) -> Result<Option<String>, AppError> {
-    let Some(certificate) = state.signing.certificate(&path) else {
+    let Some(certificate) = state.signing.certificate(&certificate) else {
         return Ok(None);
     };
     let request = crate::signing::request(crate::signing::SignPlace::Invisible, look)?;
@@ -1919,21 +1926,24 @@ pub fn preview_signature(
     Ok(Some(crate::fillsign::base64_encode(&png)))
 }
 
-/// Signs document `id` with the certificate file at `path` and saves it, with its unsaved
-/// changes, where the user picks: the Save dialog opens beside the document, offering a name
-/// of its own ("contract-signed.pdf"). Null if the user cancels.
+/// Signs document `id` and saves it, with its unsaved changes, where the user picks: the
+/// Save dialog opens beside the document, offering a name of its own
+/// ("contract-signed.pdf"). Null if the user cancels there; refusing Windows the PIN it asks
+/// for is an error of its own (`Cancelled`), which leaves everything as it was.
 #[tauri::command(async)]
 pub fn sign_document(
     app: AppHandle,
+    window: WebviewWindow,
     state: State<'_, AppState>,
     id: u32,
-    path: String,
-    password: String,
-    place: crate::signing::SignPlace,
-    look: crate::signing::SignLook,
+    request: crate::signing::SignRequestInput,
 ) -> Result<Option<crate::signing::SignedSave>, AppError> {
     // First what can be wrong: nobody wants to pick a name for nothing.
-    let identity = Arc::new(state.signing.open(&path, &password.into())?);
+    let identity = Arc::new(state.signing.open(
+        &request.certificate,
+        &request.password.into(),
+        handle(&window),
+    )?);
     let (name, folder) = state.documents.save_suggestion(id)?;
     let stem = name
         .as_deref()
@@ -1953,7 +1963,11 @@ pub fn sign_document(
         return Ok(None);
     };
     // The time is now, not when the dialog opened.
-    let request = crate::signing::request(place, look)?;
+    let request = pdf_core::signature::write::Request {
+        certify: request.certify,
+        anyway: request.anyway,
+        ..crate::signing::request(request.place, request.look)?
+    };
     let started = Instant::now();
     let (saved, (field, xfa_removed)) = state.documents.save_with(
         id,
@@ -3595,12 +3609,50 @@ pub fn set_bookmark_open(
         .set_bookmark_open(bookmark, open)?)
 }
 
-/// Lets a document that was opened for reading only (a file that claims PDF/A, section
-/// 5.4) be changed, for as long as it stays open.
+/// Lets a document that was opened for reading only (a file that claims PDF/A, or is
+/// certified with no changes allowed, section 5.4) be changed, for as long as it stays open.
 #[tauri::command(async)]
 pub fn enable_editing(state: State<'_, AppState>, id: u32) -> Result<(), AppError> {
     state.documents.session(id)?.enable_editing()?;
     crate::applog::info(format!("document {id}: editing enabled"));
+    Ok(())
+}
+
+/// Whether the signatures in document `id` allow a change about to be made, null for
+/// Repair annotations (section 6.17): refused with `SignatureLimits` if not. A form's
+/// scripts can reach a locked field all the same, which refuses the change itself.
+#[tauri::command(async)]
+pub fn check_edit(
+    state: State<'_, AppState>,
+    id: u32,
+    operation: Option<OperationInput>,
+) -> Result<(), AppError> {
+    let operation = match operation {
+        Some(operation) => operation.into_operation(&state.documents, &author(&state)?)?,
+        None => pdf_core::ops::Operation::RepairAnnotations,
+    };
+    Ok(state.documents.session(id)?.check_limits(operation)?)
+}
+
+/// Whether the signatures in document `id` allow another one at `place`: refused with
+/// `SignatureLimits` if not.
+#[tauri::command(async)]
+pub fn check_signing(
+    state: State<'_, AppState>,
+    id: u32,
+    place: crate::signing::SignPlace,
+) -> Result<(), AppError> {
+    Ok(state.documents.session(id)?.check_signing(place.into())?)
+}
+
+/// Makes changes from now on even if a signature doesn't allow them, as the user chose:
+/// it will show as broken. Until the document is signed again, or closed.
+#[tauri::command(async)]
+pub fn break_signatures(state: State<'_, AppState>, id: u32) -> Result<(), AppError> {
+    state.documents.session(id)?.break_signatures()?;
+    crate::applog::info(format!(
+        "document {id}: edited although a signature forbids it"
+    ));
     Ok(())
 }
 

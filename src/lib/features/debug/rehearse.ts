@@ -336,8 +336,8 @@ export function rehearseXfa() {
 	tab.doc.xfaBannerDismissed = false;
 }
 
-/** The documents shown as PDF/A files by a rehearsal, with what they really claim. */
-const rehearsedPdfa = new Map<number, PdfaLevel | null>();
+/** The documents shown for reading only by a rehearsal, with what they really claim. */
+const rehearsedPdfa = new Map<number, { pdfa: PdfaLevel | null; editLimit: number | null }>();
 
 /**
  * The banner of a file that claims PDF/A, opened for reading only (needs a document open):
@@ -346,8 +346,20 @@ const rehearsedPdfa = new Map<number, PdfaLevel | null>();
 export function rehearsePdfa() {
 	const tab = app.active;
 	if (!tab || tab.readOnly) return;
-	if (!rehearsedPdfa.has(tab.id)) rehearsedPdfa.set(tab.id, tab.fileFlags.pdfa);
-	tab.fileFlags = { ...tab.fileFlags, pdfa: tab.fileFlags.pdfa ?? { part: 1, conformance: 'B' } };
+	const { pdfa, editLimit } = tab.fileFlags;
+	if (!rehearsedPdfa.has(tab.id)) rehearsedPdfa.set(tab.id, { pdfa, editLimit });
+	tab.fileFlags = { ...tab.fileFlags, pdfa: pdfa ?? { part: 1, conformance: 'B' } };
+	tab.readOnly = true;
+}
+
+/** The banner of a document certified with no changes allowed (needs a document open), which
+ * asks before it lets the document be edited. */
+export function rehearseCertified() {
+	const tab = app.active;
+	if (!tab || tab.readOnly) return;
+	const { pdfa, editLimit } = tab.fileFlags;
+	if (!rehearsedPdfa.has(tab.id)) rehearsedPdfa.set(tab.id, { pdfa, editLimit });
+	tab.fileFlags = { ...tab.fileFlags, editLimit: 1 };
 	tab.readOnly = true;
 }
 
@@ -433,7 +445,7 @@ export function clearRehearsals() {
 		if (xfa !== undefined) tab.doc.xfa = xfa;
 		if (!rehearsedPdfa.has(tab.id)) continue;
 		tab.readOnly = false;
-		tab.fileFlags = { ...tab.fileFlags, pdfa: rehearsedPdfa.get(tab.id) ?? null };
+		tab.fileFlags = { ...tab.fileFlags, ...rehearsedPdfa.get(tab.id) };
 	}
 	rehearsedPdfa.clear();
 	rehearsedXfa.clear();

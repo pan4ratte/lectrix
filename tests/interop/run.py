@@ -1884,6 +1884,59 @@ def signing(cli: str, work: Path, report: Report) -> None:
     report.check(len(theirs) == 2 and all(holds for _, holds, _ in theirs), f"signed-twice.pdf: pyHanko finds both signatures holding {theirs}")
     ours = lectrix_signatures(cli, twice)
     report.check(len(ours) == 2 and all(state in HOLDS for state in ours.values()), f"signed-twice.pdf: so does Lectrix {ours}")
+    certifying(cli, work, form, made, report)
+
+
+def certifying(cli: str, work: Path, form: Path, made: Path, report: Report) -> None:
+    """Certified files (ADR 0053): for pyHanko too they are certified, with what is allowed
+    after it; Lectrix makes the changes that are allowed, which hold for both, and refuses
+    the others."""
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    key = ["--certificate", str(made), "--certificate-password", "secret"]
+
+    def refused(*command: str) -> bool:
+        return subprocess.run([cli, *command], capture_output=True, encoding="utf-8").returncode != 0
+
+    for level in (1, 2, 3):
+        out = work / f"certified-{level}.pdf"
+        run([cli, "sign", str(form), str(out), *key, "--certify", str(level), "--box", "1:300,120,520,190"])
+        qpdf_check(out, report)
+        theirs = hanko(out)
+        alone = set(lectrix_signatures(cli, out).values()) == {"Unchanged"} and [(h, k) for _, h, k in theirs] == [(True, "NONE")]
+        with out.open("rb") as file:
+            found = PdfFileReader(file).embedded_signatures[0]
+            certified = found.docmdp_level is not None and found.docmdp_level.value == level
+            certified = certified and found.sig_object == PdfFileReader(file).root["/Perms"]["/DocMDP"]
+        report.check(alone and certified, f"{out.name}: certified for pyHanko too, allowing {level}" + ("" if alone and certified else f" ({theirs})"))
+
+        # What is made after it: filling in, another signature, a highlight.
+        name, value = next((f["name"], "Ada") for f in map(json.loads, run([cli, "forms", "list", str(out)]).stdout.splitlines()) if f.get("kind") == "text" and not f.get("readOnly"))
+        field = work / f"certified-{level}-filled.pdf"
+        fill = ["forms", "set", str(out), str(field), "--field", f"{name}={value}"]
+        mark = work / f"certified-{level}-marked.pdf"
+        # (`annot markup` writes to the file without the session, which is what refuses.)
+        markup = ["annot", "markup", str(out), str(mark), "--rect", "20,30,120,60"]
+        note = ["annot", "note", str(out), str(work / f"certified-{level}-noted.pdf"), "--at", "100,100", "--text", "Hello"]
+        if level == 1:
+            report.check(refused(*fill), f"{out.name}: filling in is refused")
+        else:
+            run([cli, *fill])
+            qpdf_check(field, report)
+            theirs = hanko(field)
+            holds = set(lectrix_signatures(cli, field).values()) == {"ChangedAsAllowed"} and theirs[0][1:] == (True, "FORM_FILLING")
+            report.check(holds, f"{field.name}: filled in, the certification holds for both" + ("" if holds else f" ({theirs})"))
+        if level < 3:
+            report.check(refused(*note), f"{out.name}: a note is refused")
+            more = ["sign", str(out), str(work / f"certified-{level}-signed.pdf"), *key]
+            if level == 1:
+                report.check(refused(*more), f"{out.name}: another signature is refused")
+        else:
+            run([cli, *note])
+            run([cli, *markup])
+            qpdf_check(mark, report)
+            ours = lectrix_signatures(cli, mark)
+            report.check(set(ours.values()) == {"ChangedAsAllowed"}, f"{mark.name}: a highlight is allowed")
 
 
 def main(argv: list[str]) -> int:

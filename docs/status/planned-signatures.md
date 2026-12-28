@@ -3,7 +3,7 @@
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the plan in full. Keep both current.
 
 Planned 2026-12-26. Checking the digital signatures of a document, and signing one with a
-certificate, in four jobs; the first two are built.
+certificate, in four jobs; the first three are built.
 Fill & Sign's signature is a drawing in the page, not a digital signature, and stays so.
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -19,13 +19,15 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
 1. **Checking signatures, offline** (2026-12-27): section 6.17, ADR 0051.
 2. **Signing with a PFX file or a certificate made in Lectrix** (2026-12-27): section 6.17,
    ADR 0052.
+3. **The Windows store, certifying, and limits respected** (2026-12-28): section 6.17,
+   ADR 0053.
 
 ## What job 1 left to build on
 
 - **pdf-core `signature/`:** `mod.rs` (`check_file`, `Signature`, `write_revision`),
   `asn1.rs` (reads BER and DER; writes nothing), `cms.rs`, `x509.rs`, `crypto.rs` (over
   `ring`), `trust.rs` (`TrustStore`, the user's list first), `changes.rs` (`between`,
-  `Limits`, `limits_of`: what job 3 has to respect).
+  `Limits`, `limits_of`).
 - **`platform::trust_store()`:** Windows' chains (`windows_trust.rs`), offline by its flags,
   which job 4 changes; `NativeRoots` elsewhere.
 - **`Session::source`** (the file and password to check) and **`Session::open_version`**.
@@ -38,21 +40,31 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
 ## What job 2 left to build on
 
 - **pdf-core `signature/`:** `identity.rs` (`SigningIdentity`: `read`, `create`,
-  `container`, which builds the CMS and has it signed; job 3 needs a second kind of key
-  behind it, one that Windows signs with), `pkcs12.rs`, `der.rs` (the writer), `write.rs`
-  (`Request`, `Place`, `sign_file`, `preview`, `keeps_claim`; the room in `/Contents` is
-  measured by signing an empty hash, which a key with a PIN must not be asked for twice, and
-  which has no place for job 4's time stamp yet), `save_atomic_finished` in `save.rs` (what
+  `container`, which builds the CMS and has it signed), `pkcs12.rs`, `der.rs` (the writer), `write.rs`
+  (`Request`, `Place`, `sign_file`, `preview`, `keeps_claim`; the room in `/Contents`
+  has no place for job 4's time stamp yet), `save_atomic_finished` in `save.rs` (what
   runs between writing the file and putting it in place), `Session::sign`.
-- **App:** `src-tauri/src/signing.rs` (the list of certificate files, `SigningFiles`; the
-  words for each `Problem`), the commands `list_`, `pick_`, `open_`, `create_` and
+- **App:** `src-tauri/src/signing.rs` (the list of certificates; the words for
+  each `Problem`), the commands `list_`, `pick_`, `open_`, `create_` and
   `forget_signing_certificate`, `preview_signature` and `sign_document`;
   `src/lib/features/signatures/`: `sign.ts` (the flow), `signing.ts` (texts and checks),
-  `SignBar`, `SignLayer`, `SignDialog`; `limitBeforeSigning` asks before a signature a
-  certification forbids, which job 3 does for every change.
+  `SignBar`, `SignLayer`, `SignDialog`.
 - **Tests:** `crates/pdf-core/tests/signing.rs`, certificate files of other programs in
   `tests/signatures/pfx/`, `signing` in the interop suite `signatures`,
   `tests/e2e/specs/signing.test.mjs`, and `pdf-cli sign` and `gen-certificate`.
+
+## What job 3 left to build on
+
+- **pdf-core:** `platform::KeyStore` and `windows_keys.rs` (`issuers` builds chains offline,
+  as `windows_trust.rs` does: job 4 may let both go online), `signature/limits.rs`
+  (`EditLimits`), `Operation::change_kind`, `Session::check_limits`, `check_signing` and
+  `break_signatures`. `SigningIdentity::container_len` computes the room in `/Contents`:
+  job 4's time stamp needs room there too, before the server is asked.
+- **App:** `SigningCertificates` (files and the system's, named by `id`), `SignRequestInput`,
+  the commands `check_edit`, `check_signing` and `break_signatures`, the error code
+  `signatureLimits`; `app.change` asks and makes a change again.
+- **Tests:** `signature_limits.rs` and `windows_keys.rs` in `crates/pdf-core/tests/`,
+  `certifying` in the interop suite `signatures`, and `pdf-cli sign --certify`.
 
 ## Decided by the user (2026-12-26)
 
@@ -121,19 +133,6 @@ The banner shows the worst of all signatures. Green needs a good answer to both.
 - **Private keys:** passwords are never stored or logged, and keys are wiped from memory
   after use (`zeroize`, already in the tree).
 
-## Job 3: the Windows store, certifying, and limits respected
-
-- **Windows certificates** in the dialog's list, without expired ones or ones not meant for
-  signing; signing through Windows, with its own PIN prompt, off the UI thread.
-- **Certify,** for a document without signatures: afterwards allow *nothing*, *filling in
-  forms and signing*, or *these and comments* (`/DocMDP` 1 to 3, `/Perms`).
-- **Limits respected, in any file:** a certified document, and fields a signature locks
-  (`/FieldMDP`, `/Lock`), refuse edits that would break the signature, in the session and not
-  only in the interface. Under *nothing*, the document opens for reading only with a reason,
-  as PDF/A files do. **Edit anyway** warns that the signature will show as broken.
-- **Tests:** every `Operation` against every limit; a certificate made for the test in the
-  user store and removed after it. By hand: a smart card or token, if one can be had.
-
 ## Job 4: online: revocation and timestamps
 
 - **ADR** amending AGENTS.md section 2 and ADR 0011. The same commit changes the README,
@@ -155,4 +154,4 @@ The banner shows the worst of all signatures. Green needs a good answer to both.
 
 ## Open questions
 
-None for job 3. A later job's go here as they come up.
+None for job 4. Those that come up go here.

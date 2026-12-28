@@ -389,7 +389,8 @@ describe('floating bars', () => {
 			canCopy: false,
 			canFillForms: true,
 			printing: 'highResolution',
-			pdfa: null
+			pdfa: null,
+			editLimit: null
 		};
 		expect(quickToolAllowed('highlight', flags, true)).toBe(true);
 		expect(quickToolAllowed('highlightNote', { ...flags, canAnnotate: false }, true)).toBe(false);

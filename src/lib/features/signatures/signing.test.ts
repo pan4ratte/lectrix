@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FormField, SignatureInfo, SigningFile, SignPlace } from '#lib/ipc/index.ts';
+import type { FormField, SigningCertificate } from '#lib/ipc/index.ts';
 
 import {
 	certificateInput,
+	certificateLabels,
+	certificateNote,
 	certificateProblems,
 	emptyCertificate,
-	fileLabel,
-	fileNote,
-	limitBeforeSigning,
 	placeText,
 	signable,
 	signatureBox
 } from './signing.ts';
 
-const file = (extra: Partial<SigningFile> = {}): SigningFile => ({
-	path: 'C:\\a\\ada.pfx',
+const file = (extra: Partial<SigningCertificate> = {}): SigningCertificate => ({
+	id: 'C:\\a\\ada.pfx',
+	source: 'file',
 	fileName: 'ada.pfx',
 	exists: true,
 	name: 'Ada',
+	issuer: 'Example CA',
 	validTo: 2000,
 	valid: true,
 	forSigning: true,
@@ -50,33 +51,36 @@ describe('where a signature goes', () => {
 	});
 });
 
-describe('certificate files', () => {
+const kept = (extra: Partial<SigningCertificate> = {}) => file({ id: 'system:01', source: 'system', fileName: null, ...extra });
+
+describe('the certificates to sign with', () => {
 	it('are named by whose they are, once that is known', () => {
-		expect(fileLabel(file())).toBe('Ada (ada.pfx)');
-		expect(fileLabel(file({ name: null }))).toBe('ada.pfx');
+		expect(certificateLabels([file(), file({ name: null })])).toEqual(['Ada (ada.pfx)', 'ada.pfx']);
+		expect(certificateLabels([kept(), kept({ selfSigned: true })])).toEqual([
+			'Ada (Windows, issued by Example CA)',
+			'Ada (Windows, self-signed)'
+		]);
+	});
+	it('are told apart by their last days where they are named alike', () => {
+		const day = 86_400_000;
+		const renewed = certificateLabels([kept({ validTo: 400 * day }), kept({ validTo: 800 * day }), file()], 'en-US');
+		expect(renewed).toEqual([
+			'Ada (Windows, issued by Example CA), until February 5, 1971',
+			'Ada (Windows, issued by Example CA), until March 11, 1972',
+			'Ada (ada.pfx)'
+		]);
 	});
 	it('say why they can’t sign', () => {
-		expect(fileNote(file(), 1000)).toBeNull();
-		expect(fileNote(file({ exists: false }), 1000)?.blocks).toBe(true);
-		expect(fileNote(file({ valid: false }), 3000)).toMatchObject({ blocks: true, text: expect.stringContaining('expired') });
-		expect(fileNote(file({ valid: false }), 1000)).toMatchObject({ blocks: true, text: expect.stringContaining('yet') });
-		expect(fileNote(file({ selfSigned: true }), 1000)?.blocks).toBe(false);
-		expect(fileNote(file({ forSigning: false }), 1000)?.blocks).toBe(false);
+		expect(certificateNote(file(), 1000)).toBeNull();
+		expect(certificateNote(file({ exists: false }), 1000)?.blocks).toBe(true);
+		expect(certificateNote(file({ valid: false }), 3000)).toMatchObject({ blocks: true, text: expect.stringContaining('expired') });
+		expect(certificateNote(file({ valid: false }), 1000)).toMatchObject({ blocks: true, text: expect.stringContaining('yet') });
+		expect(certificateNote(file({ selfSigned: true }), 1000)?.blocks).toBe(false);
+		expect(certificateNote(file({ forSigning: false }), 1000)?.blocks).toBe(false);
 	});
-});
-
-describe('a certified document', () => {
-	const certified = (permission: number, extra: Partial<SignatureInfo> = {}) =>
-		[{ kind: 'certification', document: 'unchanged', permission, certificate: null, statedName: 'Ann', ...extra }] as unknown as SignatureInfo[];
-	it('is asked about only where it doesn’t allow the signature', () => {
-		const box: SignPlace = { kind: 'box', page: 0, rect: [0, 0, 1, 1] };
-		const field = { kind: 'field', page: 0, id: 1 } as const;
-		expect(limitBeforeSigning(null, box)).toBeNull();
-		expect(limitBeforeSigning(certified(3), box)).toBeNull();
-		expect(limitBeforeSigning(certified(2), field)).toBeNull();
-		expect(limitBeforeSigning(certified(2), box)).toMatch(/Ann certified/);
-		expect(limitBeforeSigning(certified(1), field)).toMatch(/Ann certified/);
-		expect(limitBeforeSigning(certified(1, { document: 'invalid' }), field)).toBeNull();
+	it('say that Windows may ask for a PIN', () => {
+		expect(certificateNote(kept(), 1000)).toMatchObject({ blocks: false, text: expect.stringContaining('PIN') });
+		expect(certificateNote(kept({ selfSigned: true }), 1000)?.text).toMatch(/PIN.*unconfirmed/);
 	});
 });
 

@@ -9,6 +9,8 @@ import {
 	closeDocument,
 	closeOtherWindows as closeOtherWindowsCommand,
 	discardRecovered,
+	breakSignatures as breakSignaturesCommand,
+	checkEdit,
 	enableEditing as enableEditingCommand,
 	exitConfirmed,
 	listOpenDocuments,
@@ -161,6 +163,8 @@ export interface SignRequest {
 	size: [number, number] | null;
 	/** The signature field, by name. */
 	field: string | null;
+	/** A signature that is there doesn't allow another, and the user signs all the same. */
+	anyway: boolean;
 }
 
 /** A signer's certificate, and what is known of who is behind it (section 6.17). */
@@ -1937,9 +1941,17 @@ class AppStore {
 
 	// ----- editing -----
 
-	/** Warns once before the first edit of a signed document (section 5.4). */
-	async allowEdit(tab: DocTab): Promise<boolean> {
+	/** Asks once before the first edit of a signed document (section 5.4): whether to break
+	 * its signature, if that doesn't allow `operation` (null: Repair annotations). */
+	private async allowEdit(tab: DocTab, operation: OperationInput | null): Promise<boolean> {
 		if (!tab.flags.signed || tab.signedWarningAccepted) return true;
+		try {
+			await checkEdit(tab.id, operation);
+		} catch (e) {
+			const error = toAppError(e);
+			if (error.code === 'signatureLimits') return this.breakSignatures(tab, error);
+			// Anything else is said when the change itself is refused.
+		}
 		const choice = await this.ask({
 			title: 'This document is signed',
 			message: 'Changes you make will show as edits made after it was signed.',
@@ -1956,32 +1968,82 @@ class AppStore {
 		return tab.signedWarningAccepted;
 	}
 
+	/** Asks whether to change the document although a signature forbids it (section 6.17),
+	 * `error` saying how, and lets Rust do so from then on. */
+	private async breakSignatures(tab: DocTab, error: AppError): Promise<boolean> {
+		if (!(await this.askToBreak(tab, error.message))) return false;
+		try {
+			await breakSignaturesCommand(tab.id);
+		} catch (e) {
+			this.showError(toAppError(e));
+			return false;
+		}
+		tab.signedWarningAccepted = true;
+		return true;
+	}
+
+	private async askToBreak(tab: DocTab, title: string): Promise<boolean> {
+		const choice = await this.ask({
+			// (A title has no full stop.)
+			title: title.replace(/\.$/, ''),
+			message: limitBeforeEdit(tab.doc.signatures) ?? 'If you make the change, Lectrix and other apps show the signature as broken.',
+			detail: 'The version that was signed stays in the file, and opens from the Signatures panel.',
+			buttons: [
+				{ id: 'edit', label: 'Edit anyway', primary: true },
+				{ id: 'cancel', label: 'Cancel' }
+			],
+			cancel: 'cancel'
+		});
+		return choice === 'edit';
+	}
+
+	/** Makes a change the signatures allow, or the user does; null if not. Throws what else
+	 * Rust says. `operation` is what `make` does, null for Repair annotations. */
+	async change(tab: DocTab, operation: OperationInput | null, make: () => Promise<DocumentChange>): Promise<DocumentChange | null> {
+		if (!(await this.allowEdit(tab, operation))) return null;
+		try {
+			return await make();
+		} catch (e) {
+			const error = toAppError(e);
+			if (error.code !== 'signatureLimits') throw error;
+			return (await this.breakSignatures(tab, error)) ? make() : null;
+		}
+	}
+
 	/**
 	 * Tells the user why nothing happens in a document open for reading only (a file that
-	 * claims PDF/A, section 5.4), and offers to enable editing. Returns true if it is.
+	 * claims PDF/A, or is certified with no changes allowed, section 5.4), and offers to
+	 * enable editing. Returns true if it is.
 	 */
 	refuseReadOnly(tab: DocTab): boolean {
 		if (!tab.readOnly) return false;
+		const certified = !tab.untitled && tab.fileFlags.editLimit === 1;
 		const message = tab.untitled
 			? `${tab.name} is open for reading only, because it is the document as it was signed.`
-			: `${tab.name} is open for reading only, because it is a PDF/A file.`;
+			: certified
+				? `${tab.name} is open for reading only, because it is certified and allows no changes.`
+				: `${tab.name} is open for reading only, because it is a PDF/A file.`;
 		// Said once, however often the document is clicked with a tool meanwhile.
 		if (this.toasts.some((t) => t.message === message)) return true;
 		this.notify({
 			kind: 'info',
 			message,
-			suggestion: 'Enable editing to change it.',
-			action: { label: 'Enable editing', run: () => void this.enableEditing(tab) }
+			suggestion: certified ? 'If you edit it, its signature shows as broken.' : 'Enable editing to change it.',
+			action: { label: certified ? 'Edit anyway…' : 'Enable editing', run: () => void this.enableEditing(tab) }
 		});
 		return true;
 	}
 
-	/** Lets a document that is open for reading only be changed, in Rust first. */
+	/** Lets a document that is open for reading only be changed, in Rust first; one certified
+	 * with no changes allowed only once the user agrees to break the signature. */
 	async enableEditing(tab: DocTab) {
 		if (!tab.readOnly) return;
+		const certified = tab.fileFlags.editLimit === 1;
+		if (certified && !(await this.askToBreak(tab, 'This document’s certification allows no changes'))) return;
 		try {
 			await enableEditingCommand(tab.id);
 			tab.readOnly = false;
+			if (certified) tab.signedWarningAccepted = true;
 		} catch (e) {
 			this.showError(toAppError(e));
 		}
@@ -2029,10 +2091,9 @@ class AppStore {
 	}
 
 	private async applyNow(tab: DocTab, operation: OperationInput): Promise<DocumentChange | null> {
-		if (!(await this.allowEdit(tab))) return null;
 		try {
-			const change = await applyOperation(tab.id, operation);
-			tab.applyChange(change);
+			const change = await this.change(tab, operation, () => applyOperation(tab.id, operation));
+			if (change) tab.applyChange(change);
 			return change;
 		} catch (e) {
 			const error = toAppError(e);
@@ -2123,6 +2184,7 @@ class AppStore {
 				this.afterSave(tab, signed.saved, true);
 				// What it says now is news, even if the banner was closed before.
 				tab.doc.signatureBannerDismissed = false;
+				tab.signedWarningAccepted = false;
 				void this.refreshRecent();
 			}
 			return signed;

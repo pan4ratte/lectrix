@@ -429,11 +429,13 @@ export class DocModel {
 		canCopy: true,
 		canFillForms: true,
 		printing: 'highResolution',
-		pdfa: null
+		pdfa: null,
+		editLimit: null
 	});
 	/**
-	 * Open for reading only, as a file that claims PDF/A opens (section 5.4), until the user
-	 * enables editing: Rust says so, and refuses every change meanwhile.
+	 * Open for reading only, as a file that claims PDF/A opens, and one certified with no
+	 * changes allowed (section 5.4), until the user enables editing: Rust says so, and refuses
+	 * every change meanwhile.
 	 */
 	readOnly = $state(false);
 	/** What the document allows now: the file's flags, and no change of any kind while it
@@ -493,7 +495,7 @@ export class DocModel {
 	fileVersion = $state(0);
 	banner = $state<BannerKind | null>(null);
 	saving = $state(false);
-	/** The signed-document warning was accepted for this session. */
+	/** The signed-document warning was accepted, until it is signed again. */
 	signedWarningAccepted = false;
 	/** Bumps when cached text arrives, so overlays re-read the cache. */
 	textVersion = $state(0);
@@ -577,14 +579,12 @@ export class DocModel {
 		if (result.outline) this.setOutline(result.outline);
 		// What the file allows now: a change of its protection changes it (section 6.9).
 		this.fileFlags = result.flags;
-		// (As Rust: a signed version saved to a file of its own can be changed.)
-		if (!result.flags.pdfa) this.readOnly = false;
+		// (A signed version saved to a file of its own can be changed; a document certified
+		// with no changes allowed can't any more.)
+		this.readOnly = result.readOnly;
 		this.fileVersion++;
 		// A save that may have broken PDF/A took the claim out of the file (section 5.4).
-		if (result.pdfaRemoved) {
-			this.fileFlags = { ...this.fileFlags, pdfa: null };
-			this.readOnly = false;
-		}
+		if (result.pdfaRemoved) this.fileFlags = { ...this.fileFlags, pdfa: null };
 		if (result.annotations.length) this.setAnnotations(result.annotations, false);
 	}
 

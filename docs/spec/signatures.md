@@ -1,6 +1,6 @@
 # 6.17 Digital signatures
 
-What a digital signature says, checked: whether the document is what was signed, and who signed it. And signing a document with a certificate, from a file or made in Lectrix. Fill & Sign's signature (section 6.15) is a drawing on the page, not a digital one. Certificates in the Windows store, certifying, and going online are planned ([planned-signatures.md](../status/planned-signatures.md)). Decisions: ADR 0051 (checking), ADR 0052 (signing).
+What a digital signature says, checked: whether the document is what was signed, and who signed it. And signing a document with a certificate: from a file, made in Lectrix, or kept by Windows. Fill & Sign's signature (section 6.15) is a drawing on the page, not a digital one. Going online is planned ([planned-signatures.md](../status/planned-signatures.md)). Decisions: ADR 0051 (checking), ADR 0052 (signing), ADR 0053 (Windows' certificates, certifying, limits).
 
 ## Checking
 
@@ -10,21 +10,29 @@ What a digital signature says, checked: whether the document is what was signed,
 - **View signed version,** on a signature the file goes on after: opens the document as it was signed in a tab of its own, "report (as signed).pdf", for reading only. Nothing in it is unsaved, so it closes without a question; **Save as…** in its banner saves it, byte for byte as signed, and then it is a document like any other.
 - **Certificate…** shows the signer's certificate: the name, organization, email, issuer, validity, key, serial number and SHA-256 fingerprint. For a signer nothing else confirms, **Trust this certificate** adds it to the user's list, after saying to compare the fingerprint with the signer first. **Settings > Signatures** lists the certificates trusted, each with **Stop trusting**. Open documents, in every window, follow at once.
 - **When it is checked:** as the document opens, after each save or reload, and when the trusted certificates change; on a thread of its own, so the pages don't wait. What is checked is the file: with unsaved changes the panel says so.
-- **Before the first change** of a signed document, the question of section 5.4. Of a certified one it says who certified it and what they allow. **Edit anyway** is offered whatever they allow; the change then shows in the panel once it is saved.
+- **Before the first change** of a signed document, the question of section 5.4. Of a certified one it says who certified it and what they allow.
+
+## What signers allow
+
+- **A change a signature forbids is refused,** in any file: what a certification doesn't allow, and filling in a field a signature locks, by hand or by the form's scripts. A question says so ("This document's certification doesn't allow this change", "A signature locks the form field “Total”"), what the signer allows, and that Lectrix and other apps show the signature as broken after it. **Edit anyway** makes the change, and isn't asked again until the document is signed again or closed; **Cancel** leaves everything as it was. It is asked instead of the question before the first change, not after it.
+- **Certified with no changes allowed,** a document opens for reading only, as a PDF/A file does (section 5.4), also right after it was certified here. The bar above the pages says why; its **Edit anyway…** asks first. A change tried meanwhile says why nothing happens. One restored after a crash with unsaved changes can be edited, and asks at the next change.
+- **An ordinary signature** forbids nothing by itself.
+- **Always allowed:** undoing, turning the view, and what isn't written into the document.
 
 ## Signing
 
 - **Starting it:** Document > Sign with certificate, a command without a default shortcut, or the start screen's card, which asks for a file first. A bar under the view bar says "Drag a box where your signature goes, or click an empty signature field.", with **Invisible signature** and **Cancel** (Esc too). The pointer is a cross over the pages; a drag draws the box, and a click without a drag puts one of 200 × 60 points there. The empty signature fields are outlined and take a click. With the Select tool a click on an empty signature field starts signing in it at once, without the bar.
 - **The dialog,** "Sign with a certificate", says where the signature goes, then has:
-  - **Certificate:** the certificate files used before, each by its owner's name and file; **Choose…** (a .pfx or .p12 file), **Create…**, and a button that takes the one shown off the list (the file stays). A certificate that has expired or isn't valid yet can't sign, one not meant for signing documents can, and one a reader won't confirm; each is said under it.
-  - **Password of the certificate file,** tried as the field is left. A wrong one is said under it.
+  - **Certificate:** the certificates used before, the last one first, then the others Windows keeps, those on a smart card or token that is plugged in included. A file is named by its owner and file name; one of Windows by its owner and issuer ("Ada Example (Windows, issued by Example CA)"), and by its last day too where two are named alike. **Choose…** (a .pfx or .p12 file), **Create…**, and for a file a button that takes it off the list (the file stays). Of Windows' certificates only those that can sign are offered: valid now, meant for signing documents, and not one a computer or an app made for itself. A certificate that has expired or isn't valid yet can't sign, one not meant for signing documents can, and one a reader won't confirm; each is said under it.
+  - **Password of the certificate file,** tried as the field is left. A wrong one is said under it. A certificate of Windows has none here: Windows asks for a PIN or for permission itself, after the Save dialog, if the key needs it. Refused there, the dialog stays as it was filled in and nothing is written.
   - **Reason** and **Location,** both optional.
   - **Show:** *My name* in large type, or *My signature*, the one Fill & Sign keeps (made there and then if there is none, **Change…** after); and **Details**, a switch: the name, date, reason and location in small type. A preview shows the signature at the shape of its box, once the file has been opened with its password. An invisible signature has none of this.
+  - **Certify the document,** a switch, off at first, only in a document without signatures; on, **Allowed afterwards** asks what may change after it: *No changes*, *Filling in forms and signing* (chosen at first), or *Forms, signing and comments*.
   - **Sign and save…**, after saying that signing saves the document with its unsaved changes and can't be undone.
 - **Sign and save…** opens the Save dialog in the document's folder with "contract-signed.pdf", so the unsigned file stays; a name that ends in "-signed" is offered as it is. The tab goes on with the signed file, as after Save As, and the banner and the panel show the signature. The unsaved changes are in the signed file only. A cancelled Save dialog leaves the signing dialog as it was filled in. If anything fails, both files and the open document are as they were, and the dialog says what went wrong.
 - **Another signature** never breaks the ones before it.
 - **Create a certificate:** the name, an organization and an email (both optional), 1, 2, 3, 5 or 10 years, and a password of at least 8 characters, typed twice. It is saved as a .pfx file where the user picks, and chosen in the dialog with its password filled in. The dialog says that others see an unconfirmed signer until they trust the certificate, and that Lectrix remembers where the file is, never the password, which nobody can recover.
-- **What can't be signed,** each with a reason: a document whose restrictions forbid it (with those that allow filling in, only a signature field can be signed), one open for reading only, and a dynamic XFA form. Where a certification or an earlier signature doesn't allow the new one, a question says so, with **Sign anyway**.
+- **What can't be signed,** each with a reason: a document whose restrictions forbid it (with those that allow filling in, only a signature field can be signed), one open for reading only, and a dynamic XFA form. Where a certification or an earlier signature doesn't allow the new one, a question says so before the dialog opens, with **Sign anyway**.
 
 ## Settled details
 
@@ -39,5 +47,7 @@ What a digital signature says, checked: whether the document is what was signed,
 - **A signature field that locks others** locks them once it is signed. What else a field asks of its signature (`/SV`) is not read.
 - **PDF/A:** an invisible signature keeps the claim (levels 1b, 2b, 2u, 3b, 3u); a visible one, or one in a file of level A or PDF/A-4, takes it away, as section 5.4 has it, and the notification says so.
 - **A hybrid XFA form** loses its XFA part when signed, as at its first change (section 5.5).
-- Lectrix keeps the list of certificate files in `signing-certificates.json` in the app's data folder: where each is, and its public certificate. The password is never kept or logged. The webview gets neither the key nor the file.
+- **A key Windows keeps** never leaves it: Windows signs. No card or token is asked for by the list, only by signing.
+- **Expanding and collapsing bookmarks** in a signed document isn't written into the file, which would break a certification.
+- Lectrix keeps the list of certificates used in `signing-certificates.json` in the app's data folder: where each file is, and the public certificate, also of those of Windows. The password is never kept or logged. The webview gets neither the key nor the file.
 - Trusted certificates are kept in `trusted-certificates.json` in the app's data folder, on this computer only. Only a certificate Lectrix read from a document can be added (Rust checks).

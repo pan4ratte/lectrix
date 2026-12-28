@@ -244,6 +244,9 @@
 											{#if tab.untitled}
 												This is the document as it was signed, open for reading only. Save it to a file of its own to change
 												its description.
+											{:else if tab.fileFlags.editLimit === 1}
+												This file is open for reading only, because it is certified and allows no changes. Choose Edit anyway in
+												the bar above the pages to change its description.
 											{:else}
 												This file is open for reading only, because it is a PDF/A file. Choose Enable editing in the bar
 												above the pages to change its description.

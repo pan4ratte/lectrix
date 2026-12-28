@@ -10,6 +10,7 @@ import {
 	clearRehearsals,
 	rehearseArea,
 	rehearseBanner,
+	rehearseCertified,
 	rehearseCopied,
 	rehearseError,
 	rehearseExported,
@@ -127,6 +128,7 @@ export function debugMenu(): AppMenu {
 				hasDoc
 			),
 			item('pdfa', 'PDF/A file, for reading only', rehearsePdfa, hasDoc),
+			item('certified', 'Certified, no changes allowed', rehearseCertified, hasDoc),
 			item('xfa', 'Dynamic XFA form', rehearseXfa, hasDoc),
 			submenu(
 				'Signed document',

@@ -22,10 +22,12 @@ Check who signed a PDF, and sign your own with a certificate.
 - **View signed version** opens the document exactly as it was signed.
 - **Document > Sign with certificate** signs a PDF digitally, so anyone can check that it is yours and hasn't changed since. Drag a box where the signature goes, click a signature field, or keep the signature invisible.
 - Sign with a certificate file (.pfx or .p12), or create a certificate of your own in Lectrix.
+- On Windows, sign with the certificates Windows keeps too, including those on a smart card or a USB token. Windows asks for the PIN.
+- **Certify the document** when you sign it, and choose what others may do afterwards: nothing, fill in forms and sign, or comment as well.
 - Choose how your signature looks: your name or your handwritten signature, with or without the date, reason and location.
 - The signed PDF is saved beside the original, which stays as it was. Signing a PDF again keeps the earlier signatures valid.
 - Trust a signer's certificate yourself, once you have compared its fingerprint with them. **Settings > Signatures** lists the ones you trust.
-- Changed: Before you edit a certified document, Lectrix tells you what its signer allows.
+- Changed: Lectrix keeps to what the signers of a document allow. It asks before a change that would break a signature, and opens a document certified against all changes for reading only.
 
 ### Installation and updates
 

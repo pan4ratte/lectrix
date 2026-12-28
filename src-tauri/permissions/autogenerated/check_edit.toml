@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-check-edit"
+description = "Enables the check_edit command without any pre-configured scope."
+commands.allow = ["check_edit"]
+
+[[permission]]
+identifier = "deny-check-edit"
+description = "Denies the check_edit command without any pre-configured scope."
+commands.deny = ["check_edit"]

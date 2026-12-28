@@ -86,7 +86,13 @@ pub enum Error {
     /// The signature field is signed already, is gone, or is not one.
     #[error("the signature field can't be signed")]
     FieldNotToSign,
-    /// The user stopped a long operation (combining files).
+    /// A signature doesn't allow the change (section 6.17): a certification's limit, or a
+    /// lock on the field named. It can still be made, breaking the signature
+    /// (`Session::break_signatures`).
+    #[error("a signature does not allow this change")]
+    SignatureLimits { field: Option<String> },
+    /// The user stopped a long operation (combining files), or said no when the system asked
+    /// for a PIN.
     #[error("cancelled")]
     Cancelled,
     /// A file's security settings do not allow copying its pages into another document.

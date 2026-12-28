@@ -912,8 +912,15 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       form from a public office): the banner names the signer Acrobat names, and the panel
       agrees with Acrobat's Signature panel on whether the document changed. Lectrix can say
       that the signer isn't confirmed where Acrobat trusts them through its own lists.
-- [ ] Certify a document in Acrobat allowing nothing: Lectrix says so before the first
-      change. **Edit anyway**, add a highlight, save: both apps show the signature as broken.
+- [ ] Certify a document in Acrobat allowing nothing: Lectrix opens it for reading only, and
+      the bar says why. **Edit anyway…**, add a highlight, save: both apps show the
+      signature as broken.
+- [ ] Certify one in Lectrix (**Certify the document** in the signing dialog) with each of the
+      three choices: Acrobat's Signature panel names it a certification and says the same of
+      what is allowed. With *Filling in forms and signing*, fill in a field in Acrobat and
+      save: Lectrix says the document changed only as allowed.
+- [ ] A form in which signing a field locks others (Acrobat: the field's properties, Signed >
+      Mark as read-only): once signed, changing one of them in Lectrix asks first.
 - [ ] Add a highlight in Lectrix to a document signed in Acrobat, and save: Acrobat still
       shows the signature as valid, with changes after it. **View signed version** shows the
       document without the highlight; saved as a copy, Acrobat shows no change in it.
@@ -932,6 +939,11 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
 - [ ] The same with a certificate you were issued (a PFX or P12 file of an authority or a
       company), and with **My signature** in place of the name: Acrobat names you, and
       trusts the certificate if it trusts its issuer.
+- [ ] On Windows, with a certificate on a smart card or a USB token: the dialog lists it while
+      the card is in, without asking for anything; **Sign and save…** has Windows ask for
+      the PIN, once, over Lectrix's window. Cancelled there, the dialog stays as it was and
+      no file is written. Pulled out, the certificate leaves the list the next time the
+      dialog opens.
 - [ ] Sign a signed document again, in Lectrix and then in Acrobat: Acrobat's Signature
       panel shows every signature as valid, the first ones with the later ones after them.
       (Acrobat's scripting calls the first of two "invalid" while it says the document is

@@ -15,9 +15,9 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 use super::identity::{Problem, SigningIdentity};
 use super::trust::{Identity, TrustStore};
 use super::x509::{self, Certificate};
-use super::{DocumentState, check_file_at, unlocked};
+use super::{ChangeKind, DocumentState, check_file_at, unlocked};
 use crate::annot::{Rgb, meta};
-use crate::docinfo::PdfA;
+use crate::docinfo::{self, PdfA};
 use crate::error::{Error, Result};
 use crate::fillsign::{SignatureInk, signature_form};
 use crate::forms::{self, FieldKind, appearance, design::find_widget, tree};
@@ -35,6 +35,16 @@ pub enum Place {
     Box { page: usize, rect: Rect },
     /// A field that shows nowhere.
     Invisible,
+}
+
+impl Place {
+    /// What a signature there is among the changes others may allow.
+    pub(crate) fn change(self) -> ChangeKind {
+        match self {
+            Place::Box { .. } => ChangeKind::SignatureAdded,
+            Place::Field { .. } | Place::Invisible => ChangeKind::Signed,
+        }
+    }
 }
 
 /// What a signature shows on the page.
@@ -57,6 +67,11 @@ pub struct Request {
     /// UTC, in minutes.
     pub at: i64,
     pub offset: i32,
+    /// Certifies the document (ISO 32000-2, 12.8.2.2), allowing after it: 1 nothing, 2
+    /// filling in and signing, 3 annotations too. Only for the first signature of a document.
+    pub certify: Option<u8>,
+    /// Sign even where a signature that is there doesn't allow another one.
+    pub anyway: bool,
 }
 
 /// The most characters of a reason or a place.
@@ -87,6 +102,9 @@ impl Request {
         let long = |t: &Option<String>| t.as_ref().is_some_and(|t| t.chars().count() > MAX_TEXT);
         if long(&self.reason) || long(&self.location) || self.offset.abs() > 24 * 60 {
             return Err(Error::InvalidArgument("the reason is too long".into()));
+        }
+        if self.certify.is_some_and(|p| !(1..=3).contains(&p)) {
+            return Err(Error::InvalidArgument("not a limit to certify with".into()));
         }
         Ok(())
     }
@@ -146,11 +164,12 @@ pub fn sign_file(
         // Its pages are a placeholder: nobody would see what is signed.
         return Err(Error::FieldNotToSign);
     }
-    // As long as the real one will be, but for a few bytes.
-    let room = identity
-        .container(&vec![0; identity.hash().algorithm().output_len()])?
-        .len()
-        + SPARE;
+    if request.certify.is_some() && docinfo::is_signed(&doc)? {
+        return Err(Error::InvalidArgument(
+            "only the first signature of a document can certify it".into(),
+        ));
+    }
+    let room = identity.container_len() + SPARE;
     let xfa_removed = forms::xfa::remove_from_hybrid(&mut doc)?;
     let (field, value) = write_field(&mut doc, identity, request, room)?;
     let save = save_atomic_finished(
@@ -223,10 +242,29 @@ fn write_field(
         value.dict_put("Location", objects::text_string(doc, &location)?)?;
     }
     let mut field = forms::field_of(&widget)?;
-    if let Some(reference) = locks(doc, &field)? {
-        value.dict_put("Reference", reference)?;
+    let references = [certifies(doc, request)?, locks(doc, &field)?];
+    if references.iter().any(Option::is_some) {
+        let mut list = doc.new_array()?;
+        for reference in references.into_iter().flatten() {
+            list.array_push(reference)?;
+        }
+        value.dict_put("Reference", list)?;
     }
     let value = doc.add_object(&value)?;
+    if request.certify.is_some() {
+        // Usage rights (`/UR3`) are the only other thing there, and stay.
+        let mut catalog = doc.catalog()?;
+        let mut perms = match catalog.get_dict("Perms")? {
+            Some(p) if p.is_dict()? => p,
+            _ => {
+                catalog.dict_put("Perms", doc.new_dict()?)?;
+                catalog
+                    .get_dict("Perms")?
+                    .ok_or_else(|| Error::InvalidArgument("no permissions made".into()))?
+            }
+        };
+        perms.dict_put("DocMDP", value.clone())?;
+    }
     let num = value.as_indirect()?;
     field.dict_put("V", value)?;
 
@@ -295,7 +333,23 @@ fn new_widget(doc: &mut PdfDocument, page: usize, rect: Option<Rect>) -> Result<
     Ok(widget)
 }
 
-/// The `/Reference` of a signature in a field whose `/Lock` names fields that may not be
+/// The reference that makes a signature a certification.
+fn certifies(doc: &PdfDocument, request: &Request) -> Result<Option<PdfObject>> {
+    let Some(permission) = request.certify else {
+        return Ok(None);
+    };
+    let mut params = doc.new_dict()?;
+    params.dict_put("Type", PdfObject::new_name("TransformParams")?)?;
+    params.dict_put("P", PdfObject::new_int(i32::from(permission))?)?;
+    params.dict_put("V", PdfObject::new_name("1.2")?)?;
+    let mut reference = doc.new_dict()?;
+    reference.dict_put("Type", PdfObject::new_name("SigRef")?)?;
+    reference.dict_put("TransformMethod", PdfObject::new_name("DocMDP")?)?;
+    reference.dict_put("TransformParams", params)?;
+    Ok(Some(reference))
+}
+
+/// The reference of a signature in a field whose `/Lock` names fields that may not be
 /// filled in once it is signed.
 fn locks(doc: &PdfDocument, field: &PdfObject) -> Result<Option<PdfObject>> {
     let Some(lock) = field.get_dict("Lock")? else {
@@ -316,9 +370,7 @@ fn locks(doc: &PdfDocument, field: &PdfObject) -> Result<Option<PdfObject>> {
     reference.dict_put("TransformMethod", PdfObject::new_name("FieldMDP")?)?;
     reference.dict_put("TransformParams", params)?;
     reference.dict_put("Data", doc.catalog()?)?;
-    let mut list = doc.new_array()?;
-    list.array_push(reference)?;
-    Ok(Some(list))
+    Ok(Some(reference))
 }
 
 /// The small type of a signature: one line for each thing it says.
