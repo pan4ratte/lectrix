@@ -13,6 +13,7 @@
 	import { onMount } from 'svelte';
 
 	import PageGrid from '#lib/components/PageGrid.svelte';
+	import { noticeArea } from '#lib/components/noticePlace.svelte.ts';
 	import type { GridPicture } from '#lib/components/pagegrid.ts';
 	import { copyPage, openExport } from '#lib/features/export/actions.ts';
 	import { showLabels } from '#lib/features/labels/actions.ts';
@@ -60,7 +61,7 @@
 <ContextMenu.Root>
 	<ContextMenu.Trigger>
 		{#snippet child({ props })}
-			<div {...props} bind:this={host} class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-organize-view>
+			<div {...props} bind:this={host} class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-organize-view {@attach noticeArea}>
 				{#if organize.filePoint}
 					<div
 						class="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-control border border-line bg-surface-raised px-3 py-1.5 text-sm"

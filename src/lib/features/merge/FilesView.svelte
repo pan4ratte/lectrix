@@ -19,6 +19,7 @@
 	import type { Component, Snippet } from 'svelte';
 
 	import PanelEmpty from '#lib/components/PanelEmpty.svelte';
+	import { noticeArea } from '#lib/components/noticePlace.svelte.ts';
 	import ToolPane from '#lib/components/ToolPane.svelte';
 	import ViewToolbar from '#lib/components/ViewToolbar.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
@@ -86,7 +87,7 @@
 		{/if}
 	</ToolPane>
 
-	<section class="flex min-w-0 flex-1 flex-col" aria-label={name}>
+	<section class="flex min-w-0 flex-1 flex-col" aria-label={name} {@attach noticeArea}>
 		<ViewToolbar label="{name}: tools" left="files" right="settings">
 			<button type="button" class="bar-button" disabled={combine.running} onclick={() => void combine.addFiles()}>
 				<FilePlus size={16} aria-hidden="true" />Add files…

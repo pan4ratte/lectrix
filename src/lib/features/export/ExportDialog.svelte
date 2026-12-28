@@ -272,9 +272,8 @@
 			const done = await exportRun(doc.id, skipExisting, (p) => (progress = p));
 			app.exportRequest = null;
 			app.notify({
-				kind: 'info',
-				message: ofArea ? areaSavedMessage(done) : doneMessage(name, done, exported),
-				action: done.files > 0 ? { label: SHOW_IN_FOLDER, run: () => void showFolder(done.token) } : undefined
+				...(ofArea ? areaSavedMessage(done) : doneMessage(name, done, exported)),
+				actions: done.files > 0 ? [{ label: SHOW_IN_FOLDER, run: () => void showFolder(done.token) }] : undefined
 			});
 		} catch (e) {
 			const error = toAppError(e);

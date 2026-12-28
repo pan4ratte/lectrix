@@ -194,7 +194,7 @@ export class OrganizeState extends GridSelection {
 			if (!change?.deleted) return;
 			// As in a file list: the page after the deleted ones is selected.
 			this.show(Math.min(pages[0]!, tab.pageCount - 1));
-			notifyDeleted(change.deleted, () => void app.saveAs(tab, true));
+			notifyDeleted(change.deleted, app.undoAction(tab), () => void app.saveAs(tab, true));
 		});
 	}
 
@@ -225,7 +225,7 @@ export class OrganizeState extends GridSelection {
 					made.organize = new OrganizeState(made);
 					made.organize.zoom.zoomTo(this.zoom.thumbTarget);
 				}
-				app.notify({ kind: 'info', ...extractedMessage(outcome.report) }, 12000);
+				app.notify({ kind: 'done', ...extractedMessage(outcome.report) });
 			} catch (e) {
 				const error = toAppError(e);
 				if (error.code === 'cancelled') app.notify({ kind: 'info', message: error.message });
@@ -260,14 +260,11 @@ export class OrganizeState extends GridSelection {
 				});
 				if (!outcome) return;
 				const token = outcome.token;
-				app.notify(
-					{
-						kind: 'info',
-						...splitMessage(outcome),
-						action: { label: SHOW_IN_FOLDER, run: () => void exportShowInFolder(token).catch((e) => app.showError(toAppError(e))) }
-					},
-					15000
-				);
+				app.notify({
+					kind: 'done',
+					...splitMessage(outcome),
+					actions: [{ label: SHOW_IN_FOLDER, run: () => void exportShowInFolder(token).catch((e) => app.showError(toAppError(e))) }]
+				});
 			} catch (e) {
 				const error = toAppError(e);
 				if (error.code === 'cancelled') app.notify({ kind: 'info', message: error.message });

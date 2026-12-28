@@ -29,7 +29,8 @@ import {
 } from '#lib/ipc/index.ts';
 import type { ZoomMode } from '#lib/features/viewer/zoom.ts';
 import { zoomKey } from '#lib/features/split/sync.ts';
-import type { DialogRequest, Toast } from '#lib/stores/app.svelte.ts';
+import type { DialogRequest } from '#lib/stores/app.svelte.ts';
+import type { NewToast } from '#lib/stores/notifications.svelte.ts';
 import { DocTab } from '#lib/stores/doc.svelte.ts';
 
 import {
@@ -61,7 +62,7 @@ export interface ComparePane {
 
 /** What the Compare view needs from the rest of the app. */
 export interface CompareHost {
-	notify(toast: Omit<Toast, 'id'>, timeoutMs?: number): void;
+	notify(toast: NewToast): void;
 	showError(error: AppError): void;
 	ask(request: Omit<DialogRequest, 'resolve'>): Promise<string>;
 	askPassword(token: number, name: string, retry: boolean, answer: (password: string | null) => Promise<void>): void;
@@ -274,10 +275,7 @@ export class CompareState {
 				});
 				return;
 			case 'failed':
-				this.host.notify(
-					{ kind: 'error', message: `${result.name}: ${result.error.message}`, suggestion: result.error.suggestion },
-					12000
-				);
+				this.host.notify({ kind: 'error', message: `${result.name}: ${result.error.message}`, suggestion: result.error.suggestion });
 				return;
 			case 'alreadyOpen':
 				// Sources are never matched to tabs.
@@ -523,9 +521,9 @@ export class CompareState {
 			this.host.opened(saved.opened);
 			const count = result.differences.length - this.ignored.size;
 			this.host.notify({
-				kind: 'info',
+				kind: 'done',
 				message: `Saved ${saved.name}, with ${count === 1 ? '1 difference' : `${count.toLocaleString()} differences`} marked.`,
-				suggestion: `The document compared is unchanged.`
+				suggestion: 'The document compared is unchanged.'
 			});
 		} catch (e) {
 			this.host.showError(toAppError(e));

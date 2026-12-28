@@ -254,7 +254,7 @@ export class FillSignState {
 	refuse(): boolean {
 		if (app.refuseReadOnly(this.tab)) return true;
 		if (this.editable) return false;
-		notifyFillSignRefused();
+		notifyFillSignRefused(this.tab);
 		return true;
 	}
 

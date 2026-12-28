@@ -6,6 +6,7 @@ import { toldXfaRemoved } from '#lib/features/forms/actions.ts';
 import { leavePrepare } from '#lib/features/forms/mode.ts';
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { leaveOrganize } from '#lib/features/organize/actions.ts';
+import { refuseRestricted } from '#lib/features/unprotect/actions.ts';
 import { checkSigning, signDocument, toAppError, type SignedSave, type SignPlace, type SignRequestInput } from '#lib/ipc/index.ts';
 import { isTextInput } from '#lib/shortcuts.ts';
 import { app } from '#lib/stores/app.svelte.ts';
@@ -14,12 +15,8 @@ import type { DocTab } from '#lib/stores/doc.svelte.ts';
 import { limitBeforeEdit } from './signatures.ts';
 
 /** Says that the document's permissions don't allow signing it. */
-export function notifySigningRefused() {
-	app.notify({
-		kind: 'info',
-		message: 'This document’s security settings don’t allow signing it.',
-		suggestion: 'Unlock it to remove its restrictions (File > Unlock…).'
-	});
+export function notifySigningRefused(tab: DocTab | null) {
+	refuseRestricted(tab, 'This document’s security settings don’t allow signing it.');
 }
 
 /** Whether the document can't be signed now, telling the user why not. */
@@ -34,7 +31,7 @@ function refuseSigning(tab: DocTab, field: boolean): boolean {
 		return true;
 	}
 	if (tab.flags.canAnnotate || (field && tab.flags.canFillForms)) return false;
-	notifySigningRefused();
+	notifySigningRefused(tab);
 	return true;
 }
 
@@ -87,12 +84,11 @@ export async function askToSign(tab: DocTab, place: SignPlace, size: [number, nu
 		const error = toAppError(e);
 		if (error.code !== 'signatureLimits') return app.showError(error);
 		const choice = await app.ask({
-			title: 'This document’s certification doesn’t allow this signature',
-			message: 'Other apps, and Lectrix, will show the certification as broken.',
-			detail: limitBeforeEdit(tab.doc.signatures) ?? undefined,
+			title: 'Signing breaks the certification',
+			message: limitBeforeEdit(tab.doc.signatures) ?? 'If you sign, Lectrix and other apps show the certification as broken.',
 			buttons: [
-				{ id: 'sign', label: 'Sign anyway', primary: true },
-				{ id: 'cancel', label: 'Cancel' }
+				{ id: 'sign', label: 'Sign anyway' },
+				{ id: 'cancel', label: 'Cancel', primary: true }
 			],
 			cancel: 'cancel'
 		});

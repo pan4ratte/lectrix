@@ -94,7 +94,7 @@ export function answerLink(question: ScriptQuestion & { kind: 'link' }, open: bo
 	if (question.link.token === 0) return;
 	openFormLink(question.link.token, open).then(
 		() => {
-			if (open) app.notify({ kind: 'info', message: 'Opened in your browser', suggestion: question.link.url }, 5000);
+			if (open) app.notify({ kind: 'done', topic: 'browser', message: 'Opened in your browser.', suggestion: question.link.url });
 		},
 		(e) => app.showError(toAppError(e))
 	);
@@ -129,7 +129,7 @@ export function scriptPrint(id: number) {
 function refusalText(action: FormRefusal): string {
 	switch (action.kind) {
 		case 'mail':
-			return 'send it by email';
+			return 'send themselves by email';
 		case 'submit':
 			return 'send what was filled in';
 		case 'menuItem':
@@ -148,17 +148,15 @@ export function scriptRefused(event: FormRefused) {
 }
 
 export function notifyScriptRefused(name: string, action: FormRefusal) {
-	app.notify(
-		{
-			kind: 'info',
-			message: `The form in ${name} asked to ${refusalText(action)}, which Lectrix doesn’t let forms do.`,
-			suggestion:
-				action.kind === 'submit' || action.kind === 'mail'
-					? 'Save the filled-in form and send the file as its instructions say.'
-					: 'Everything else in the form works as usual.'
-		},
-		12000
-	);
+	app.notify({
+		kind: 'refused',
+		message: `Lectrix doesn’t let forms ${refusalText(action)}.`,
+		suggestion: `The form in ${name} asked to. ${
+			action.kind === 'submit' || action.kind === 'mail'
+				? 'Save it, and send the file as its instructions say.'
+				: 'Everything else in it works as usual.'
+		}`
+	});
 }
 
 /** Takes what scripts changed into the document's views. */

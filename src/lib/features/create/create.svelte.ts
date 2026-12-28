@@ -237,14 +237,11 @@ export class CreateState extends CombineState {
 			this.version++;
 		}
 		if (failed.length) {
-			this.host.notify(
-				{
-					kind: 'error',
-					message: `${failed.join(', ')} couldn’t be made again with the new options.`,
-					suggestion
-				},
-				12000
-			);
+			this.host.notify({
+				kind: 'error',
+				message: `${failed.join(', ')} couldn’t be made again with the new options.`,
+				suggestion
+			});
 		}
 	}
 
@@ -280,14 +277,11 @@ export class CreateState extends CombineState {
 			const plan = await planMerge(used);
 			if (plan.missing.length) {
 				const one = plan.missing.length === 1;
-				this.host.notify(
-					{
-						kind: 'error',
-						message: `${plan.missing.join(', ')} ${one ? 'was' : 'were'} moved or deleted.`,
-						suggestion: `Remove ${one ? 'it' : 'them'} from the list, then add ${one ? 'it' : 'them'} again from the new place.`
-					},
-					12000
-				);
+				this.host.notify({
+					kind: 'error',
+					message: `${plan.missing.join(', ')} ${one ? 'was' : 'were'} moved or deleted.`,
+					suggestion: `Remove ${one ? 'it' : 'them'} from the list, then add ${one ? 'it' : 'them'} again from the new place.`
+				});
 				return;
 			}
 			if (plan.unsaved.length) {
@@ -339,7 +333,7 @@ export class CreateState extends CombineState {
 				? `Created a PDF of ${pages.toLocaleString()} ${pages === 1 ? 'page' : 'pages'}.`
 				: `Created ${outcome.names.length.toLocaleString()} PDFs.`;
 			const keep = one ? 'It is not saved yet: save it to keep it.' : 'They are not saved yet: save them to keep them.';
-			this.host.notify({ kind: 'info', message, suggestion: detail ? `${keep} ${detail}` : keep }, detail ? 15000 : 8000);
+			this.host.notify({ kind: 'done', message, suggestion: detail ? `${keep} ${detail}` : keep });
 		} catch (e) {
 			const error = toAppError(e);
 			if (error.code === 'cancelled') this.host.notify({ kind: 'info', message: error.message });

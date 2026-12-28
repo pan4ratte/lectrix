@@ -23,7 +23,7 @@ A PDF given a password to open it, restrictions on printing, changing and copyin
   - A document that is no file yet (section 7) can be protected; its first save writes the protection.
   - A file opened for reading only as PDF/A (section 5.4) refuses this as any change, until Enable editing.
 - **Signed files.** Rewriting the whole file means its signatures will not be valid in what is saved, as with Unlock. The question (the tool) or the dialog (a document) says so: "This file is signed. Its signatures will not be valid once it is saved with new protection, because the whole file is rewritten."
-- **PDF/A.** PDF/A does not allow encryption, so a file saved with a password or restrictions no longer claims PDF/A, and says so in the notification that a save removed the claim (section 5.4), which then gives this as the reason ("PDF/A doesn’t allow a password or restrictions, so Lectrix removed the claim when saving the file with them."). Removing protection keeps the claim.
+- **PDF/A.** PDF/A does not allow encryption, so a file saved with a password or restrictions no longer claims PDF/A, and says so in the notification that a save removed the claim (section 5.4), which then gives this as the reason ("That standard doesn’t allow a password or restrictions."). Removing protection keeps the claim.
 - **A file that can't be opened** (damaged, not a PDF, protected with a certificate) says so in an error notification, as opening it does.
 
 ## How it is written

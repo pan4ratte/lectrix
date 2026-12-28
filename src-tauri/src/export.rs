@@ -173,7 +173,7 @@ impl Export {
             || (settings.area.is_some() && pages.len() > 1)
         {
             return Err(AppError::new(
-                "Those pages aren't in this document.",
+                "Those pages aren’t in this document.",
                 Some("Check the pages to export."),
             ));
         }

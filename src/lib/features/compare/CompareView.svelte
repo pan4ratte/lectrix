@@ -9,6 +9,7 @@
 	import { untrack } from 'svelte';
 
 	import ProgressBar from '#lib/components/ProgressBar.svelte';
+	import { noticeArea } from '#lib/components/noticePlace.svelte.ts';
 	import ToolPane from '#lib/components/ToolPane.svelte';
 	import ViewToolbar from '#lib/components/ViewToolbar.svelte';
 	import Viewer from '#lib/features/viewer/Viewer.svelte';
@@ -48,7 +49,7 @@
 </script>
 
 <div class="relative flex min-h-0 flex-1">
-	<section class="flex min-w-0 flex-1 flex-col" aria-label="Compare documents">
+	<section class="flex min-w-0 flex-1 flex-col" aria-label="Compare documents" {@attach noticeArea}>
 		<ViewToolbar label="Compare" right="compare">
 			<button
 				type="button"

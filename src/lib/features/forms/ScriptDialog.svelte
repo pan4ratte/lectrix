@@ -52,7 +52,7 @@
 						{/if}
 					</span>
 					<div class="min-w-0 flex-1">
-						<AlertDialog.Title class="text-base font-semibold">Message from the form</AlertDialog.Title>
+						<AlertDialog.Title class="question-title">Message from the form</AlertDialog.Title>
 						<p class="truncate text-sm text-fg-muted">
 							{shown.name}{shown.alert.title ? ` · ${shown.alert.title}` : ''}
 						</p>
@@ -67,7 +67,7 @@
 						{/if}
 					</div>
 				</div>
-				<div class="mt-6 flex justify-end gap-2">
+				<div class="question-buttons">
 					{#each alertGroup?.buttons ?? [] as button, i (button.id)}
 						<!-- (Once answered, the question is gone, and a second press does nothing.) -->
 						<button
@@ -84,14 +84,14 @@
 				<div class="flex items-start gap-3">
 					<span class="mt-0.5 shrink-0 text-accent" aria-hidden="true"><Globe size={22} /></span>
 					<div class="min-w-0 flex-1">
-						<AlertDialog.Title class="text-base font-semibold">Open {shown.link.site}?</AlertDialog.Title>
+						<AlertDialog.Title class="question-title">Open {shown.link.site}?</AlertDialog.Title>
 						<AlertDialog.Description class="mt-2">
 							<p>The form in {shown.name} wants to open this page in your browser:</p>
 							<p class="mt-2 max-h-24 overflow-x-hidden overflow-y-auto text-sm break-all text-fg-muted select-text">{shown.link.url}</p>
 						</AlertDialog.Description>
 					</div>
 				</div>
-				<div class="mt-6 flex justify-end gap-2">
+				<div class="question-buttons">
 					<button type="button" class="button button-primary" onclick={() => request?.kind === 'link' && answerLink(request, true)}>Open</button>
 					<button type="button" class="button" onclick={() => request?.kind === 'link' && answerLink(request, false)}>Cancel</button>
 				</div>

@@ -262,13 +262,12 @@ test('pages are moved, turned and deleted in the grid, and the document follows'
 		await (await browser.$('button=Delete')).click();
 		const left = [k[0], k[1], k[5], k[3], k[4]];
 		await waitForKeys(browser, left, 'deleted');
-		await browser.waitUntil(async () => (await bodyText(browser)).includes('Deleted 1 page.'), {
+		await browser.waitUntil(async () => (await bodyText(browser)).includes('Deleted 1 page and 1 bookmark.'), {
 			timeoutMsg: 'nothing said about the deletion'
 		});
-		const said = await bodyText(browser);
-		assert.match(said, /1 bookmark that led to it was deleted too/);
-		assert.match(said, /stays inside the file, where it can be recovered, until you save with Save As \(optimized\)/);
-		assert.equal(await (await browser.$('button=Save As (optimized)…')).isExisting(), true);
+		assert.match(await bodyText(browser), /The page can be recovered from the file until you save it as optimized\./);
+		assert.equal(await (await browser.$('.notice')).$('button=Undo').isExisting(), true);
+		assert.equal(await (await browser.$('button=Save as (optimized)…')).isExisting(), true);
 		await browser.saveScreenshot(join(OUT, 'organize-view.png'));
 
 		// Esc with a page selected deselects; Esc again goes back to reading.

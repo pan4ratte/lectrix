@@ -178,7 +178,7 @@ test('a file open for reading only has its pages turned on screen all the same',
 		await until(browser, 0, 'the page did not turn', (s) => landscape(s.page) && turnedBy(s.page, 90));
 		// Still open for reading only, and nothing was refused.
 		assert.equal(await banner.isDisplayed(), true, 'the banner went');
-		const refused = await browser.$('//*[@role="status"][contains(., "open for reading only")]');
+		const refused = await browser.$('//*[contains(@class, "notice-plain")][contains(., "open for reading only")]');
 		assert.equal(await refused.isExisting(), false, 'turning the page was refused');
 		assert.match(await statusText(browser), /All changes saved/);
 	} finally {

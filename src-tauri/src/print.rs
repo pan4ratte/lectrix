@@ -242,7 +242,7 @@ fn pages(settings: &PrintSettings, count: usize) -> Result<Vec<usize>, AppError>
     let pages: Vec<usize> = settings.pages.iter().map(|&p| p as usize).collect();
     if pages.is_empty() || pages.iter().any(|&p| p >= count) {
         return Err(AppError::new(
-            "Those pages aren't in this document.",
+            "Those pages aren’t in this document.",
             Some("Check the pages to print."),
         ));
     }

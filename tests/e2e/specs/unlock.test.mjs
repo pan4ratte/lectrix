@@ -56,7 +56,7 @@ test('Unlock asks for the password, asks again after a wrong one, and saves a co
 		await tile.click();
 		await typePassword(browser, 'wrong');
 		await browser.waitUntil(
-			async () => (await browser.execute(() => document.body.innerText)).includes('That password didn’t open unlock-password.pdf'),
+			async () => (await browser.execute(() => document.body.innerText)).includes('That password didn’t open it. Try again.'),
 			{ timeoutMsg: 'a wrong password was not asked again' }
 		);
 		await typePassword(browser, 'open sesame');
@@ -102,7 +102,7 @@ test('a file that forbids changes opens with them turned off, and what it allows
 		const tabs = () => browser.execute(() => document.querySelectorAll('[role="tab"]').length);
 		const before = await tabs();
 		// The refusal's Unlock… unlocks this document: Save, and the tab reads it again.
-		await (await (await browser.$('[role="alert"]')).$('button=Unlock…')).click();
+		await (await (await browser.$('.notice[data-kind="refused"]')).$('button=Unlock…')).click();
 		await choose(browser, 'Save');
 		await waitForNotice(browser, 'unlock-forbidden.pdf no longer has a password or restrictions.', 'nothing said the file was saved');
 		assert.equal(encrypted(restricted), false, 'the file is still encrypted');
@@ -130,7 +130,7 @@ test('a protected document shows a lock in its tab; a locked tool says why; File
 	const refusal = 'security settings don’t allow adding or changing annotations';
 	const refusals = () =>
 		browser.execute(
-			(text) => [...document.querySelectorAll('[role="alert"]')].filter((n) => n.textContent.includes(text)).length,
+			(text) => [...document.querySelectorAll('.notice[data-kind="refused"]')].filter((n) => n.textContent.includes(text)).length,
 			refusal
 		);
 	try {
@@ -145,7 +145,7 @@ test('a protected document shows a lock in its tab; a locked tool says why; File
 		await highlight.click();
 		await browser.waitUntil(async () => (await refusals()) > 0, { timeoutMsg: 'clicking a locked tool said nothing' });
 		assert.equal(await highlight.getAttribute('aria-pressed'), 'false', 'the locked tool was picked');
-		await browser.execute(() => document.querySelectorAll('[role="alert"] button[aria-label^="Dismiss"], [role="alert"] [data-dismiss]').forEach((b) => b.click()));
+		await browser.execute(() => document.querySelectorAll('.notice button[aria-label="Dismiss"]').forEach((b) => b.click()));
 
 		// File > Unlock… with the protected document shown: no Open dialog, the question.
 		await (await browser.$('button[role="menuitem"]=File')).click();

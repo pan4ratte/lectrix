@@ -21,16 +21,13 @@ export async function showUpdated(version: string, where: 'start screen' | 'noti
 		app.updatedTo = { version, headline };
 		return;
 	}
-	app.notify(
-		{
-			kind: 'info',
-			news: true,
-			message: version ? `${APP_NAME} was updated to ${version}` : `${APP_NAME} was updated`,
-			suggestion: headline || null,
-			action: { label: 'See what’s new', run: openWhatsNew }
-		},
-		0
-	);
+	app.notify({
+		kind: 'info',
+		news: true,
+		message: version ? `${APP_NAME} was updated to ${version}.` : `${APP_NAME} was updated.`,
+		suggestion: headline || null,
+		actions: [{ label: 'See what’s new', run: openWhatsNew }]
+	});
 }
 
 export async function announceUpdate() {

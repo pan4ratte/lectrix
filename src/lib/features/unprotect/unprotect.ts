@@ -46,9 +46,9 @@ export function notProtectedMessage(name: string) {
  * `replaced` when it was written over the protected file itself. */
 export function unlockedMessage(name: string, replaced: boolean) {
 	return replaced
-		? { kind: 'info' as const, message: `${name} no longer has a password or restrictions.` }
+		? { kind: 'done' as const, message: `${name} no longer has a password or restrictions.` }
 		: {
-				kind: 'info' as const,
+				kind: 'done' as const,
 				message: `Saved ${name} without a password or restrictions.`,
 				suggestion: 'The original file is unchanged.'
 			};

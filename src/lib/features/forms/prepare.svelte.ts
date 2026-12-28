@@ -190,7 +190,7 @@ export class PrepareState {
 	refuse(): boolean {
 		if (app.refuseReadOnly(this.tab)) return true;
 		if (this.editable) return false;
-		notifyFormChangeRefused();
+		notifyFormChangeRefused(this.tab);
 		return true;
 	}
 
@@ -236,7 +236,7 @@ export class PrepareState {
 		const made = await this.edit({ kind: 'addFound', fields: found });
 		if (made?.length) {
 			const pages = new Set(found.map((f) => f.page)).size;
-			notifyFieldsFound(made.length, pages, () => void app.undo(this.tab));
+			notifyFieldsFound(made.length, pages, app.undoAction(this.tab));
 		}
 	}
 

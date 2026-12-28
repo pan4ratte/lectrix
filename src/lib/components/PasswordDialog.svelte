@@ -1,9 +1,10 @@
 <script lang="ts">
 	// Asks for the password of an encrypted document (section 5.4), to open it, to remove
 	// the password (Unlock, ADR 0025) or to change its protection (Protect, ADR 0026).
-	import { Lock } from '@lucide/svelte';
+	import { CircleAlert, Lock } from '@lucide/svelte';
 	import { Dialog } from 'bits-ui';
 
+	import { PLATFORM } from '#lib/platform.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
 	import { held } from './held.svelte.ts';
@@ -42,32 +43,35 @@
 			{#if prompt}
 				<div class="flex items-center gap-2">
 					<Lock size={18} aria-hidden="true" />
-					<Dialog.Title class="text-base font-semibold">Password required</Dialog.Title>
+					<Dialog.Title class="question-title">Password required</Dialog.Title>
 				</div>
-				<Dialog.Description class="mt-2 text-sm text-fg-muted">
-					{prompt.retry
-						? `That password didn’t open ${prompt.name}. Check it and try again.`
-						: prompt.purpose === 'unlock'
-							? `${prompt.name} is protected. Enter its password to remove it.`
-							: prompt.purpose === 'protect'
-								? `${prompt.name} is protected. Enter its password to change its protection.`
-								: prompt.purpose === 'compress'
-									? `${prompt.name} is protected. Enter its password to compress it.`
-									: `${prompt.name} is protected. Enter its password to open it.`}
+				<Dialog.Description class="mt-[8px]">
+					{prompt.purpose === 'unlock'
+						? `${prompt.name} is protected. Enter its password to remove it.`
+						: prompt.purpose === 'protect'
+							? `${prompt.name} is protected. Enter its password to change its protection.`
+							: prompt.purpose === 'compress'
+								? `${prompt.name} is protected. Enter its password to compress it.`
+								: `${prompt.name} is protected. Enter its password to open it.`}
 				</Dialog.Description>
-				<form class="mt-4 flex flex-col gap-4" onsubmit={submit}>
+				<form class="mt-[16px]" onsubmit={submit}>
 					<input
 						type="password"
-						class="field h-8"
-						class:border-line={!prompt.retry}
-						class:border-danger={prompt.retry}
+						class={['field h-[32px] w-full', prompt.retry && 'field-invalid']}
 						bind:value={password}
 						aria-label="Password"
 						aria-invalid={prompt.retry}
+						aria-describedby={prompt.retry ? 'password-refused' : undefined}
 						autocomplete="off"
 					/>
-					<div class="flex justify-end gap-2">
-						<button type="button" class="button" onclick={cancel}>Cancel</button>
+					{#if prompt.retry}
+						<p id="password-refused" class="mt-[8px] flex items-center gap-[6px] text-[13px] leading-[18px] text-danger" role="alert">
+							<CircleAlert size={14} aria-hidden="true" class="shrink-0" />
+							That password didn’t open it. Try again.
+						</p>
+					{/if}
+					<!-- As in the questions: the action, then Cancel; on macOS the main button is at the right. -->
+					<div class={['question-buttons', PLATFORM === 'macos' && 'flex-row-reverse justify-start']}>
 						<button type="submit" class="button button-primary">
 							{prompt.purpose === 'unlock'
 								? 'Unlock'
@@ -75,6 +79,7 @@
 									? 'Continue'
 									: 'Open'}
 						</button>
+						<button type="button" class="button" onclick={cancel}>Cancel</button>
 					</div>
 				</form>
 			{/if}

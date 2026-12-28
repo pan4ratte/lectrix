@@ -42,13 +42,13 @@ export async function unlockDocument(tab: DocTab) {
 }
 
 /** Says that `tab`'s security settings refuse a change (`message`), with a button that
- * unlocks it. */
-export function refuseRestricted(tab: DocTab, message: string) {
+ * unlocks it (none in the Debug menu's rehearsal without a document). */
+export function refuseRestricted(tab: DocTab | null, message: string) {
 	app.notify({
-		kind: 'error',
+		kind: 'refused',
 		message,
 		suggestion: 'Unlock it to remove its restrictions.',
-		action: { label: 'Unlock…', run: () => void unlockDocument(tab) }
+		actions: tab ? [{ label: 'Unlock…', run: () => void unlockDocument(tab) }] : undefined
 	});
 }
 
@@ -86,10 +86,7 @@ async function advance(step: UnprotectStep) {
 				}
 			}
 		case 'failed':
-			app.notify(
-				{ kind: 'error', message: `${step.name}: ${step.error.message}`, suggestion: step.error.suggestion },
-				12000
-			);
+			app.notify({ kind: 'error', message: `${step.name}: ${step.error.message}`, suggestion: step.error.suggestion });
 			return;
 	}
 }

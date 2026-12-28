@@ -20,15 +20,12 @@ export function describeWhen(savedAt: number, now: number = Date.now()): string 
 	return `on ${date} at ${time}`;
 }
 
-function describeOne(doc: RecoveredDocument, now: number): string {
-	const moved = doc.exists ? '' : '; its file was moved or deleted';
-	return `${doc.name} (${describeWhen(doc.savedAt, now)}${moved})`;
-}
-
 export interface RecoveryQuestion {
 	title: string;
 	message: string;
 	detail: string;
+	/** The documents, when there are several. */
+	rows?: { name: string; when: string; note?: string }[];
 	buttons: { id: 'restore' | 'discard' | 'later'; label: string; primary?: boolean }[];
 	cancel: 'later';
 }
@@ -43,7 +40,14 @@ export function recoveryQuestion(found: RecoveredDocument[], now: number = Date.
 			: `Lectrix closed before you saved your changes to ${found.length} documents.`,
 		detail: one
 			? `The changes are from ${describeWhen(one.savedAt, now)}${one.exists ? '' : ', and the file was moved or deleted since'}. Restoring opens the document with them; save it to keep them.`
-			: `${found.map((d) => describeOne(d, now)).join(', ')}. Restoring opens the documents with them; save them to keep them.`,
+			: 'Restoring opens the documents with them; save them to keep them.',
+		rows: one
+			? undefined
+			: found.map((d) => ({
+					name: d.name,
+					when: describeWhen(d.savedAt, now),
+					note: d.exists ? undefined : 'The file was moved or deleted'
+				})),
 		buttons: [
 			{ id: 'restore', label: 'Restore', primary: true },
 			{ id: 'discard', label: 'Discard…' },
@@ -61,8 +65,9 @@ export function discardQuestion(count: number) {
 			count === 1
 				? 'The unsaved changes will be deleted. The file itself stays as it was last saved.'
 				: `The unsaved changes to ${count} documents will be deleted. The files themselves stay as they were last saved.`,
+		detail: 'This can’t be undone.',
 		buttons: [
-			{ id: 'discard', label: 'Discard', primary: true },
+			{ id: 'discard', label: 'Discard', danger: true },
 			{ id: 'cancel', label: 'Cancel' }
 		],
 		cancel: 'cancel'

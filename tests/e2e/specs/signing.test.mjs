@@ -253,8 +253,8 @@ test('a document is certified, and a change it doesn’t allow is asked about fi
 		await browser.keys(['Control', 'b']);
 		await (await question(browser)).waitForDisplayed({ timeoutMsg: 'nothing was asked before the change' });
 		const text = await (await question(browser)).getText();
-		assert.match(text, /certification doesn’t allow this change/);
-		assert.match(text, /Only filling in forms and signing are allowed\./);
+		assert.match(text, /This change breaks the signature/);
+		assert.match(text, /allows only filling in forms and signing/i);
 		await (await (await question(browser)).$('button=Cancel')).click();
 		await (await question(browser)).waitForExist({ reverse: true });
 		assert.equal(await (await browser.$('input.tree-rename')).isExisting(), false);

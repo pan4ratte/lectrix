@@ -46,7 +46,7 @@ const MAX_SEARCH_CHUNK: u32 = 64;
 fn picked_path(picked: tauri_plugin_dialog::FilePath) -> Result<PathBuf, AppError> {
     picked.into_path().map_err(|_| {
         AppError::new(
-            "That location can't be used.",
+            "That location can’t be used.",
             Some("Pick a file on a local or network drive."),
         )
     })

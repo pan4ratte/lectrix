@@ -57,24 +57,29 @@ describe('the notification', () => {
 	const done = { files: 12, unreadable: 0, folder: 'Pictures', first: 'report-001-1.jpg', token: 3 };
 
 	it('says how many images went where', () => {
-		expect(imagesDoneMessage('report.pdf', done)).toBe('Exported 12 images from report.pdf to Pictures.');
-		expect(imagesDoneMessage('report.pdf', { ...done, files: 1 })).toBe(
-			'Exported an image of report.pdf to report-001-1.jpg in Pictures.'
-		);
-		expect(imagesDoneMessage('report.pdf', { ...done, files: 0 })).toBe(
-			'Nothing was exported: every file was already in its folder.'
-		);
+		expect(imagesDoneMessage('report.pdf', done)).toEqual({
+			kind: 'done',
+			message: 'Exported 12 images.',
+			suggestion: 'From report.pdf, to Pictures.'
+		});
+		expect(imagesDoneMessage('report.pdf', { ...done, files: 1 }).message).toBe('Exported an image to report-001-1.jpg.');
+		expect(imagesDoneMessage('report.pdf', { ...done, files: 0 })).toMatchObject({
+			kind: 'info',
+			suggestion: 'Every file was already in its folder.'
+		});
 	});
 
 	it('says how many could not be read', () => {
-		expect(imagesDoneMessage('report.pdf', { ...done, unreadable: 1 })).toBe(
-			'Exported 12 images from report.pdf to Pictures. 1 image couldn’t be read and was left out.'
+		expect(imagesDoneMessage('report.pdf', { ...done, unreadable: 1 }).suggestion).toBe(
+			'From report.pdf, to Pictures. 1 image couldn’t be read and was left out.'
 		);
-		expect(imagesDoneMessage('report.pdf', { ...done, unreadable: 2 })).toBe(
-			'Exported 12 images from report.pdf to Pictures. 2 images couldn’t be read and were left out.'
+		expect(imagesDoneMessage('report.pdf', { ...done, unreadable: 2 }).suggestion).toBe(
+			'From report.pdf, to Pictures. 2 images couldn’t be read and were left out.'
 		);
-		expect(imagesDoneMessage('report.pdf', { ...done, files: 0, unreadable: 2 })).toBe(
-			'Nothing was exported: the images couldn’t be read.'
-		);
+		expect(imagesDoneMessage('report.pdf', { ...done, files: 0, unreadable: 2 })).toMatchObject({
+			kind: 'error',
+			message: 'Nothing was exported.',
+			suggestion: 'The images couldn’t be read.'
+		});
 	});
 });

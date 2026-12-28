@@ -1,11 +1,13 @@
 <script lang="ts">
 	// Tells the user that another program changed or removed the open file (section 7).
-	import { TriangleAlert } from '@lucide/svelte';
-
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
+	import Banner from './Banner.svelte';
+
 	let { tab }: { tab: DocTab } = $props();
+
+	const saveAs = { label: 'Save as…', primary: true, run: () => void app.saveAs(tab) };
 
 	async function reloadDiscarding() {
 		const choice = await app.ask({
@@ -19,29 +21,30 @@
 		});
 		if (choice === 'reload') await app.reload(tab);
 	}
+
+	function close() {
+		tab.banner = null;
+		tab.viewer?.focus();
+	}
 </script>
 
-{#if tab.banner}
-	<div class="flex items-center gap-3 border-b border-line bg-info-bg px-4 py-2" role="alert">
-		<TriangleAlert size={16} aria-hidden="true" class="shrink-0" />
-		<p class="min-w-0 flex-1">
-			{#if tab.banner === 'changedOnDisk'}
-				Another program changed this file.
-			{:else if tab.banner === 'changedOnDiskDirty'}
-				Another program changed this file, and you have unsaved changes here. Save your
-				version under a new name to keep both.
-			{:else}
-				This file was moved or deleted. Save it to keep your copy.
-			{/if}
-		</p>
-		{#if tab.banner === 'changedOnDisk'}
-			<button type="button" class="button button-primary" onclick={() => void app.reload(tab)}>Reload</button>
-		{:else if tab.banner === 'changedOnDiskDirty'}
-			<button type="button" class="button button-primary" onclick={() => void app.saveAs(tab)}>Save as…</button>
-			<button type="button" class="button" onclick={() => void reloadDiscarding()}>Reload</button>
-		{:else}
-			<button type="button" class="button button-primary" onclick={() => void app.saveAs(tab)}>Save as…</button>
-		{/if}
-		<button type="button" class="button" onclick={() => (tab.banner = null)}>Dismiss</button>
-	</div>
+{#if tab.banner === 'changedOnDisk'}
+	<Banner
+		role="alert"
+		lead="Another program changed this file."
+		text="Reload it to see the changes."
+		actions={[{ label: 'Reload', primary: true, run: () => void app.reload(tab) }]}
+		onclose={close}
+	/>
+{:else if tab.banner === 'changedOnDiskDirty'}
+	<Banner
+		role="alert"
+		tone="caution"
+		lead="Another program changed this file,"
+		text="and you have unsaved changes. Save under a new name to keep both."
+		actions={[saveAs, { label: 'Reload…', run: () => void reloadDiscarding() }]}
+		onclose={close}
+	/>
+{:else if tab.banner}
+	<Banner role="alert" tone="caution" lead="This file was moved or deleted." text="Save it to keep your copy." actions={[saveAs]} onclose={close} />
 {/if}

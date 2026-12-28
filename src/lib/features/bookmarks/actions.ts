@@ -25,7 +25,8 @@ function refuseEdit(tab: DocTab): boolean {
 	if (tab.outline.damaged) {
 		app.notify({
 			kind: 'error',
-			message: 'This document’s bookmarks are damaged, so Lectrix can show them but not change them.'
+			message: 'This document’s bookmarks are damaged.',
+			suggestion: 'Lectrix can show them, but not change them.'
 		});
 		return true;
 	}

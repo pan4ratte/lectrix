@@ -52,10 +52,7 @@ async function advance(step: CompressStep) {
 			app.compressRequest = step;
 			return;
 		case 'failed':
-			app.notify(
-				{ kind: 'error', message: `${step.name}: ${step.error.message}`, suggestion: step.error.suggestion },
-				12000
-			);
+			app.notify({ kind: 'error', message: `${step.name}: ${step.error.message}`, suggestion: step.error.suggestion });
 			return;
 	}
 }

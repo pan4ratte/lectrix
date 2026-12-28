@@ -115,14 +115,14 @@ export function follow(tab: DocTab, target: BookmarkTarget, from: LinkPlace, but
 		kind: notice.kind,
 		message: notice.message,
 		suggestion: notice.suggestion,
-		action: uri === undefined ? undefined : { label: 'Copy link', run: () => void copyLink(uri) }
+		actions: uri === undefined ? undefined : [{ label: 'Copy link', run: () => void copyLink(uri) }]
 	});
 }
 
 async function openInBrowser(tab: DocTab, from: LinkPlace, uri: string) {
 	try {
 		await openLink(tab.id, from, uri);
-		app.notify({ kind: 'info', message: 'Opened in your browser', suggestion: uri }, 5000);
+		app.notify({ kind: 'done', topic: 'browser', message: 'Opened in your browser.', suggestion: uri });
 	} catch (e) {
 		app.showError(toAppError(e), { label: 'Copy link', run: () => void copyLink(uri) });
 	}
@@ -160,7 +160,7 @@ export function linkPreview(target: BookmarkTarget, labels: readonly string[] | 
 export async function copyLink(uri: string) {
 	try {
 		await navigator.clipboard.writeText(uri);
-		app.notify({ kind: 'info', message: 'Link copied.' }, 3000);
+		app.notify({ kind: 'done', topic: 'copied', message: 'Link copied.' });
 	} catch {
 		app.notify({ kind: 'error', message: 'The link couldn’t be copied to the clipboard.', suggestion: 'Try again.' });
 	}

@@ -24,7 +24,8 @@ import {
 } from '#lib/ipc/index.ts';
 import { GridSelection } from '#lib/components/gridselection.svelte.ts';
 import { GridZoom } from '#lib/components/gridzoom.svelte.ts';
-import type { DialogRequest, Toast } from '#lib/stores/app.svelte.ts';
+import type { DialogRequest } from '#lib/stores/app.svelte.ts';
+import type { NewToast } from '#lib/stores/notifications.svelte.ts';
 
 import { FilesReading } from './reading.svelte.ts';
 
@@ -67,7 +68,7 @@ export interface CombineSource {
 
 /** What the Combine view needs from the rest of the app. */
 export interface CombineHost {
-	notify(toast: Omit<Toast, 'id'>, timeoutMs?: number): void;
+	notify(toast: NewToast): void;
 	showError(error: AppError): void;
 	ask(request: Omit<DialogRequest, 'resolve'>): Promise<string>;
 	askPassword(token: number, name: string, retry: boolean): void;
@@ -223,14 +224,11 @@ export class CombineState extends GridSelection {
 				case 'opened': {
 					const doc = result.document;
 					if (!doc.flags.canCopy) {
-						this.host.notify(
-							{
-								kind: 'error',
-								message: `${doc.name} doesn’t allow copying its pages into another document.`,
-								suggestion: 'Its security settings forbid it. Unlock it first (File > Unlock…), then add the unlocked file.'
-							},
-							12000
-						);
+						this.host.notify({
+							kind: 'refused',
+							message: `${doc.name} doesn’t allow copying its pages into another document.`,
+							suggestion: 'Unlock it first (File > Unlock…), then add the unlocked file.'
+						});
 						void closeDocument(doc.id).catch(() => {});
 						break;
 					}
@@ -256,10 +254,7 @@ export class CombineState extends GridSelection {
 					this.host.askPassword(result.token, result.name, result.retry);
 					break;
 				case 'failed':
-					this.host.notify(
-						{ kind: 'error', message: `${result.name}: ${result.error.message}`, suggestion: result.error.suggestion },
-						12000
-					);
+					this.host.notify({ kind: 'error', message: `${result.name}: ${result.error.message}`, suggestion: result.error.suggestion });
 					break;
 				case 'alreadyOpen':
 					// Sources are never matched to tabs, so this does not happen.
@@ -413,14 +408,11 @@ export class CombineState extends GridSelection {
 			const plan = await planMerge(used);
 			if (plan.missing.length) {
 				const one = plan.missing.length === 1;
-				this.host.notify(
-					{
-						kind: 'error',
-						message: `${plan.missing.join(', ')} ${one ? 'was' : 'were'} moved or deleted.`,
-						suggestion: `Remove ${one ? 'it' : 'them'} from the list, then add ${one ? 'it' : 'them'} again from the new place.`
-					},
-					12000
-				);
+				this.host.notify({
+					kind: 'error',
+					message: `${plan.missing.join(', ')} ${one ? 'was' : 'were'} moved or deleted.`,
+					suggestion: `Remove ${one ? 'it' : 'them'} from the list, then add ${one ? 'it' : 'them'} again from the new place.`
+				});
 				return;
 			}
 			if (plan.unsaved.length) {
@@ -466,10 +458,7 @@ export class CombineState extends GridSelection {
 			this.combinedAs = outcome.name;
 			this.host.opened(outcome.opened);
 			const detail = reportDetail(outcome.report);
-			this.host.notify(
-				{ kind: 'info', message: `Combined ${done} into ${outcome.name}.`, suggestion: detail },
-				detail ? 15000 : 8000
-			);
+			this.host.notify({ kind: 'done', message: `Combined ${done} into ${outcome.name}.`, suggestion: detail });
 		} catch (e) {
 			const error = toAppError(e);
 			if (error.code === 'cancelled') this.host.notify({ kind: 'info', message: error.message });

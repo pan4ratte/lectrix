@@ -40,8 +40,8 @@ test('a PDF/A file opens for reading only until editing is enabled', async () =>
 		await waitForDocument(browser);
 		await (await banner(browser)).waitForDisplayed({ timeoutMsg: 'no banner for a PDF/A file' });
 		const text = await (await banner(browser)).getText();
-		assert.match(text, /PDF\/A standard \(PDF\/A-1b\)/);
-		assert.match(text, /opened for reading only/);
+		assert.match(text, /This is a PDF\/A-1b file/);
+		assert.match(text, /Open for reading only\./);
 
 		// Nothing that changes the document is on offer.
 		assert.equal(await toolEnabled(browser, 'Select'), true);
@@ -50,7 +50,7 @@ test('a PDF/A file opens for reading only until editing is enabled', async () =>
 		}
 		// A shortcut that would change it says why it does not, and how to change that.
 		await browser.keys(['Control', 'b']);
-		const told = await browser.$('//*[@role="status"][contains(., "is open for reading only, because it is a PDF/A file")]');
+		const told = await browser.$('//*[@role="status"][contains(@class, "notice")][contains(., "is open for reading only.")]');
 		await told.waitForDisplayed({ timeoutMsg: 'Ctrl+B did not say why it did nothing' });
 		assert.equal(await (await browser.$('input.tree-rename')).isExisting(), false, 'no bookmark was added');
 		assert.match(await statusText(browser), /All changes saved/);
@@ -139,7 +139,7 @@ test('the Debug menu rehearses the PDF/A banner on any document', async () => {
 		assert.equal(await (await banner(browser)).isExisting(), false, 'a file without the claim has no banner');
 		await debugItem('PDF/A file, for reading only');
 		await (await banner(browser)).waitForDisplayed({ timeoutMsg: 'the rehearsal showed no banner' });
-		assert.match(await (await banner(browser)).getText(), /\(PDF\/A-1b\)/);
+		assert.match(await (await banner(browser)).getText(), /This is a PDF\/A-1b file/);
 		assert.equal(await toolEnabled(browser, 'Highlight'), false);
 
 		await debugItem('Clear all');

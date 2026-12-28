@@ -134,7 +134,7 @@ pub fn hex(c: Rgb) -> String {
 }
 
 pub fn parse_hex(s: &str) -> Result<Rgb, AppError> {
-    let bad = || AppError::new("That colour isn't valid.", Some("Pick another colour."));
+    let bad = || AppError::new("That colour isn’t valid.", Some("Pick another colour."));
     let s = s.strip_prefix('#').unwrap_or(s);
     if s.len() != 6 || !s.is_ascii() {
         return Err(bad());
@@ -327,7 +327,7 @@ fn markup_kind(kind: AnnotationKind) -> Option<MarkupKind> {
 impl NewAnnotationInput {
     /// The annotation, written by `author` (the name from Settings).
     pub fn into_core(self, author: &str) -> Result<core::NewAnnotation, AppError> {
-        let bad = || AppError::new("That annotation can't be made.", None);
+        let bad = || AppError::new("That annotation can’t be made.", None);
         let markup_kind = |kind| markup_kind(kind).ok_or_else(bad);
         let body = match self.body {
             AnnotationBody::TextMarkup { kind, ranges, note } => core::Body::TextMarkup {

@@ -109,7 +109,7 @@ test('File > Export > Images in the document… shows the images, writes a file 
 		// Export…: the files are named after the name the Save dialog gave.
 		await (await browser.$('[data-images-run]')).click();
 		await browser.waitUntil(async () => (await step(browser)) === null, { timeout: 60_000, timeoutMsg: 'exporting did not finish' });
-		await browser.waitUntil(async () => (await notices(browser)).includes('Exported 5 images from images.pdf to export-embedded.'), {
+		await browser.waitUntil(async () => (await notices(browser)).includes('Exported 5 images. From images.pdf, to export-embedded.'), {
 			timeoutMsg: `nothing said the images were exported: ${await notices(browser)}`
 		});
 		const files = ['pics-3-1.jpg', 'pics-3-2.png', 'pics-3-3.png', 'pics-3-4.png', 'pics-3-5.png'];

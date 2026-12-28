@@ -107,7 +107,7 @@ test('File > Export > Pages as images… previews a page, writes a file a page, 
 		await (await browser.$('[data-export-run]')).click();
 		await browser.waitUntil(async () => (await step(browser)) === null, { timeout: 60_000, timeoutMsg: 'exporting did not finish' });
 		await browser.waitUntil(
-			async () => (await notices(browser)).includes('Exported 2 pages of export.pdf as JPEG images to export-images.'),
+			async () => (await notices(browser)).includes('Exported 2 pages as JPEG images. From export.pdf, to export-images.'),
 			{ timeoutMsg: `nothing said the pages were exported: ${await notices(browser)}` }
 		);
 		assert.deepEqual(readdirSync(dir).sort(), ['pages-2.jpg', 'pages-3.jpg']);
@@ -148,7 +148,7 @@ test('File > Export > Pages as images… previews a page, writes a file a page, 
 		assert.match(await dialog.getText(), /This page \(1\)/);
 		await choose(browser, 'Format', 'PNG');
 		await (await browser.$('[data-export-run]')).click();
-		await browser.waitUntil(async () => (await notices(browser)).includes('Exported a page of export.pdf to one.png'), {
+		await browser.waitUntil(async () => (await notices(browser)).includes('Exported a page to one.png.'), {
 			timeout: 60_000,
 			timeoutMsg: `nothing said the page was exported: ${await notices(browser)}`
 		});
@@ -344,7 +344,7 @@ test('The Snapshot tool frames an area, copies it to the clipboard, and saves it
 			timeoutMsg: 'the preview does not show the area'
 		});
 		await (await browser.$('[data-export-run]')).click();
-		await browser.waitUntil(async () => (await notices(browser)).includes('Saved the area as area.png in export-snapshot.'), {
+		await browser.waitUntil(async () => (await notices(browser)).includes('Saved the area as area.png. In export-snapshot.'), {
 			timeout: 60_000,
 			timeoutMsg: `nothing said the area was saved: ${await notices(browser)}`
 		});

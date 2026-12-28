@@ -2,13 +2,13 @@
 	// Over a signed document (section 6.17): who signed it, whether it is what they signed,
 	// and the way to the details. It also has the signatures checked: when the document
 	// opens, and again whenever its file, the trusted certificates or the setting change.
-	import { X } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 
+	import Banner from '#lib/components/Banner.svelte';
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-	import { checkDocument, checkKey } from './check.svelte.ts';
+	import { askAgain, checkDocument, checkKey } from './check.svelte.ts';
 	import { bannerText, worstTone } from './signatures.ts';
 	import ToneIcon from './ToneIcon.svelte';
 
@@ -17,6 +17,9 @@
 	const doc = $derived(tab.doc);
 	const list = $derived(doc.signatures);
 	const tone = $derived(list ? worstTone(list) : 'caution');
+	const words = $derived(list ? bannerText(list) : null);
+	/** An issuer didn't answer, and may now. */
+	const unanswered = $derived(tone === 'caution' && !!list?.some((s) => s.lookup === 'noAnswer'));
 
 	$effect(() => {
 		const checked = doc;
@@ -26,32 +29,21 @@
 	});
 </script>
 
-{#if doc.fileFlags.signed && list && list.length > 0 && !doc.signatureBannerDismissed}
-	<div
-		class={['flex items-center gap-3 border-b border-line px-4 py-2', tone === 'bad' ? 'bg-danger-bg' : 'bg-info-bg']}
-		role="status"
+{#if doc.fileFlags.signed && list && list.length > 0 && words && !doc.signatureBannerDismissed}
+	<Banner
+		tone={tone === 'bad' ? 'danger' : tone === 'caution' ? 'caution' : 'info'}
+		lead={words.lead}
+		text={words.text}
+		actions={[
+			...(unanswered ? [{ label: 'Look it up again', run: () => void askAgain(doc) }] : []),
+			{ label: 'Show signatures', run: () => app.showPanel('signatures') }
+		]}
+		onclose={() => {
+			doc.signatureBannerDismissed = true;
+			tab.viewer?.focus();
+		}}
 		data-signature-banner={tone}
 	>
-		<ToneIcon {tone} />
-		<p class="min-w-0 flex-1">{bannerText(list)}</p>
-		<button
-			type="button"
-			class="button"
-			onclick={() => app.showPanel('signatures')}
-		>
-			Show signatures
-		</button>
-		<button
-			type="button"
-			class="icon-button"
-			aria-label="Close"
-			data-tip="Close"
-			onclick={() => {
-				doc.signatureBannerDismissed = true;
-				tab.viewer?.focus();
-			}}
-		>
-			<X size={16} aria-hidden="true" />
-		</button>
-	</div>
+		{#snippet icon()}<ToneIcon {tone} size={18} />{/snippet}
+	</Banner>
 {/if}

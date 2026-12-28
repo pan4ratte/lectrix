@@ -5,7 +5,7 @@
 import { fileSize } from '#lib/format.ts';
 import type { EmbeddedKind, FileNaming, FoundImage, ImagesDone, ImagesFound, ImagesPreferences } from '#lib/ipc/index.ts';
 
-import { safeLabel } from './export.ts';
+import { NOTHING_EXPORTED, safeLabel } from './export.ts';
 
 /** What the dialog starts with when nothing was exported before. */
 export const DEFAULT_IMAGES_PREFERENCES: ImagesPreferences = {
@@ -109,17 +109,22 @@ export function imageTip(image: FoundImage, pageName: string): string {
 }
 
 /** What the notification says once the files are written. */
-export function imagesDoneMessage(name: string, done: ImagesDone): string {
-	if (done.files === 0 && done.unreadable === 0) return 'Nothing was exported: every file was already in its folder.';
+export function imagesDoneMessage(name: string, done: ImagesDone) {
+	if (done.files === 0 && done.unreadable === 0) return NOTHING_EXPORTED;
+	if (done.files === 0) {
+		return { kind: 'error' as const, message: 'Nothing was exported.', suggestion: 'The images couldn’t be read.' };
+	}
 	const unreadable =
 		done.unreadable === 0
 			? ''
 			: done.unreadable === 1
 				? ' 1 image couldn’t be read and was left out.'
 				: ` ${done.unreadable.toLocaleString()} images couldn’t be read and were left out.`;
-	if (done.files === 0) return 'Nothing was exported: the images couldn’t be read.';
-	if (done.files === 1) return `Exported an image of ${name} to ${done.first} in ${done.folder}.${unreadable}`;
-	return `Exported ${imagesText(done.files)} from ${name} to ${done.folder}.${unreadable}`;
+	return {
+		kind: 'done' as const,
+		message: done.files === 1 ? `Exported an image to ${done.first}.` : `Exported ${imagesText(done.files)}.`,
+		suggestion: `From ${name}, to ${done.folder}.${unreadable}`
+	};
 }
 
 /** The size of an image's file, as the thumbnail's tip says it. */

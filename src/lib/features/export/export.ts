@@ -248,34 +248,50 @@ export function existingText(target: ExportTarget): string {
 	return `${count} already in ${target.folder}: ${list}.`;
 }
 
+/** Said when an export kept every file that was there. */
+export const NOTHING_EXPORTED = {
+	kind: 'info' as const,
+	message: 'Nothing was exported.',
+	suggestion: 'Every file was already in its folder.'
+};
+
 /** What the notification says once the files are written. */
-export function doneMessage(name: string, done: ExportDone, format: ExportFormat): string {
-	if (done.files === 0) return `Nothing was exported: every file was already in its folder.`;
-	if (done.files === 1 && done.pages > 1) {
-		return `Exported ${pagesText(done.pages)} of ${name} to ${done.first} in ${done.folder}.`;
-	}
-	if (done.pages === 1) return `Exported a page of ${name} to ${done.first} in ${done.folder}.`;
-	return `Exported ${pagesText(done.pages)} of ${name} as ${formatName(format)} images to ${done.folder}.`;
+export function doneMessage(name: string, done: ExportDone, format: ExportFormat) {
+	if (done.files === 0) return NOTHING_EXPORTED;
+	const what = done.pages === 1 ? 'a page' : pagesText(done.pages);
+	return {
+		kind: 'done' as const,
+		message: done.files === 1 ? `Exported ${what} to ${done.first}.` : `Exported ${what} as ${formatName(format)} images.`,
+		suggestion: `From ${name}, to ${done.folder}.`
+	};
 }
 
 /** The notification once page `name` is on the clipboard, drawn at `dpi` where Settings asks
  * for `asked` (less for a large page). */
-export function copiedMessage(name: string, dpi: number, asked: number): string {
-	if (dpi < asked) return `Copied page ${name} as an image, at ${dpi} dpi as the page is large.`;
-	return `Copied page ${name} as an image.`;
+export function copiedMessage(name: string, dpi: number, asked: number) {
+	return {
+		kind: 'done' as const,
+		topic: 'copied',
+		message: `Copied page ${name} as an image.`,
+		suggestion: dpi < asked ? `At ${dpi} dpi, as the page is large.` : undefined
+	};
 }
 
 /** The notification once the Snapshot tool's area is on the clipboard, drawn at `dpi` where
  * Settings asks for `asked` (less for a large area). */
-export function areaCopiedMessage(dpi: number, asked: number): string {
-	if (dpi < asked) return `Copied the area as an image, at ${dpi} dpi as the area is large.`;
-	return 'Copied the area as an image.';
+export function areaCopiedMessage(dpi: number, asked: number) {
+	return {
+		kind: 'done' as const,
+		topic: 'copied',
+		message: 'Copied the area as an image.',
+		suggestion: dpi < asked ? `At ${dpi} dpi, as the area is large.` : undefined
+	};
 }
 
 /** The notification once the Snapshot tool's area is saved (one file, which the Save dialog
  * asked about replacing). */
-export function areaSavedMessage(done: ExportDone): string {
-	return `Saved the area as ${done.first} in ${done.folder}.`;
+export function areaSavedMessage(done: ExportDone) {
+	return { kind: 'done' as const, message: `Saved the area as ${done.first}.`, suggestion: `In ${done.folder}.` };
 }
 
 /** The size in points of an `area` as its image shows it (turned). */

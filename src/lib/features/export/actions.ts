@@ -54,7 +54,7 @@ export async function copyPage(tab: DocTab, page: number | null = pageToCopy(tab
 	try {
 		const copied = await copyPageImage(tab.id, page);
 		const asked = app.settings?.copyImageDpi ?? copied.dpi;
-		app.notify({ kind: 'info', message: copiedMessage(pageName(page, tab.displayLabels), copied.dpi, asked) });
+		app.notify(copiedMessage(pageName(page, tab.displayLabels), copied.dpi, asked));
 	} catch (e) {
 		app.showError(toAppError(e));
 	} finally {
@@ -79,7 +79,7 @@ export async function copyArea(tab: DocTab) {
 	try {
 		const copied = await copyPageImage(tab.id, found.page, found.area);
 		const asked = app.settings?.copyImageDpi ?? copied.dpi;
-		app.notify({ kind: 'info', message: areaCopiedMessage(copied.dpi, asked) });
+		app.notify(areaCopiedMessage(copied.dpi, asked));
 	} catch (e) {
 		app.showError(toAppError(e));
 	} finally {

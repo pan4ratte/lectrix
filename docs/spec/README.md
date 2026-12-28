@@ -21,6 +21,7 @@ What each feature of Lectrix does, in detail. [AGENTS.md](../../AGENTS.md) holds
 | 6.15 | [forms.md](forms.md) | Filling in a form: text fields, checkboxes, radio buttons, dropdowns and list boxes, Tab order, Clear form, highlighting, scripts, XFA forms; Prepare form, form data, the flattened copy, Fill & Sign |
 | 6.16 | [create.md](create.md) | Making a PDF of pictures, e-books and PDFs: the view, picture page sizes and quality, the result |
 | 6.17 | [signatures.md](signatures.md) | Digital signatures: checked (the banner, the Signatures panel, the signed version, trusted certificates), and signing with a certificate |
-| 8.1–8.4 | [ui.md](ui.md) | The window layout, the app's own controls, motion, shortcuts on other keyboards and on macOS |
+| 8.1–8.5 | [ui.md](ui.md) | The window layout, the app's own controls, motion, shortcuts on other keyboards and on macOS, visual style and default shortcuts |
+| 8.6 | [notifications.md](notifications.md) | Notifications, banners and questions: which one to use, their words, kinds, buttons, time and place |
 
 Each file states the behavior first, then its **settled details**: choices made during the build with the user's agreement. Change them only with that agreement, and write a change in behavior into its file in the same commit as the code.

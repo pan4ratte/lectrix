@@ -17,14 +17,11 @@ const hint = () => {
 /** How to leave full screen and reach the panes, said the first time it starts while
  * Lectrix runs (and by the Debug menu). */
 export function hintFullScreen() {
-	app.notify(
-		{
-			kind: 'info',
-			message: hint(),
-			suggestion: 'Hold Alt to see the side panes and the toolbar, or move the pointer to a side of the screen.'
-		},
-		8000
-	);
+	app.notify({
+		kind: 'info',
+		message: hint(),
+		suggestion: 'Hold Alt to see the side panes and the toolbar, or move the pointer to a side of the screen.'
+	});
 }
 
 /** Full screen shows a document and nothing else, so it starts only with one on screen. */

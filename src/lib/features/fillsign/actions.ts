@@ -5,6 +5,7 @@ import { tools } from '#lib/features/annotations/state.svelte.ts';
 import { leavePrepare } from '#lib/features/forms/mode.ts';
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { leaveOrganize } from '#lib/features/organize/actions.ts';
+import { refuseRestricted } from '#lib/features/unprotect/actions.ts';
 import { isTextInput } from '#lib/shortcuts.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
@@ -13,12 +14,8 @@ import { signatures } from './signatures.svelte.ts';
 import { FillSignState } from './state.svelte.ts';
 
 /** Says that the document's permissions don't allow Fill & Sign. */
-export function notifyFillSignRefused() {
-	app.notify({
-		kind: 'info',
-		message: 'This document’s security settings don’t allow adding text or a signature.',
-		suggestion: 'Unlock it to remove its restrictions (File > Unlock…).'
-	});
+export function notifyFillSignRefused(tab: DocTab | null) {
+	refuseRestricted(tab, 'This document’s security settings don’t allow adding text or a signature.');
 }
 
 /** Says that the clipboard holds no Fill & Sign items to paste. */

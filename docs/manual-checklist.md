@@ -180,7 +180,7 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       a click anywhere on it opens the changelog, and its close button puts it away. The
       next start doesn't show it.
 - [ ] After an update, open a PDF from File Explorer as the first start: a notification
-      "Lectrix was updated to <version>" with the version's headline and See what's new,
+      "Lectrix was updated to <version>." with the version's headline and See what's new,
       instead of the start screen's.
 - [ ] Windows: Update, then Later, then close Lectrix: the installer runs and does not
       reopen Lectrix. The next start is the new version.
@@ -201,7 +201,7 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       `last_update_check` as above: no notice at the next start.
 - [ ] With that setting still off, Help > Check for updates…: "Checking for updates…",
       then the dialog for the new version (on the earlier version), its checkbox ticked, or
-      "Lectrix is up to date" (on the latest). Untick it: the setting is on again. Tick it,
+      "Lectrix is up to date." (on the latest). Untick it: the setting is on again. Tick it,
       then Not now: the setting is off, and Check for updates… still offers the version.
 - [ ] With the network unplugged, Check for updates…: a plain error naming the internet
       connection.
@@ -593,7 +593,7 @@ your way (a government form made in LiveCycle Designer).
       the letters.
 - [ ] A hybrid XFA form: the first change says the XFA version was taken out; Undo brings it
       back; saved, Acrobat shows what was filled in. **Debug > Dynamic XFA form** shows the
-      banner, and Dismiss hides it.
+      banner, and its cross hides it.
 - [ ] A form whose security forbids filling in says so and points to Unlock; a PDF/A form
       asks to Enable editing first.
 
@@ -973,6 +973,19 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
 - [ ] Same again, but answer "Not now": the question comes back at the next start. Then
       "Discard…" and confirm: it does not come back.
 - [ ] Quit normally with "Don't save": the next start asks nothing.
+
+## Notifications
+
+The rules are in `docs/spec/notifications.md`; the **Debug** menu shows each kind.
+
+- [ ] With both side panes open and the floating toolbar at the bottom, then at the right:
+      notifications sit in the corner of the pages, clear of the panes and the toolbar. In
+      split view, Organize pages, Combine files and Compare too.
+- [ ] Rest the pointer on a notification: it stays. Move away: it goes a little later. An
+      error with a button stays until it is closed.
+- [ ] Show four or more: at most three are on screen, and none is cut off.
+- [ ] Both appearances, over a white page and a dark one: edges, icons and text read well.
+- [ ] Narrow a split pane: a banner's buttons go under its text, and nothing is cut off.
 
 ## Accessibility
 

@@ -38,7 +38,8 @@ export async function importFormData(tab: DocTab): Promise<void> {
 	if (!file) return;
 	const change = await app.apply(tab, { kind: 'importFormData', values: file.values });
 	if (!change?.formImport) return;
-	app.notify(importedMessage(file.name, change.formImport), 12000);
+	const said = importedMessage(file.name, change.formImport);
+	app.notify({ ...said, actions: said.kind === 'done' ? [app.undoAction(tab)] : undefined });
 	if (change.xfaRemoved) toldXfaRemoved(tab);
 }
 
@@ -77,7 +78,7 @@ export async function flattenedCopy(tab: DocTab): Promise<void> {
 		const saved = await saveFlattenedCopy(tab.id, choice === 'all');
 		if (!saved) return;
 		app.handleOpenResults([saved.opened]);
-		app.notify(flattenedMessage(saved), 12000);
+		app.notify(flattenedMessage(saved));
 	} catch (e) {
 		app.showError(toAppError(e));
 	} finally {

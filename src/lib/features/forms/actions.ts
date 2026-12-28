@@ -1,9 +1,11 @@
 // Filling in forms (section 6.15): each change is one undo step in Rust, which draws what
 // the field shows. Clear form puts every field back to its default.
 
+import { refuseRestricted } from '#lib/features/unprotect/actions.ts';
 import type { FieldValueInput, FormField } from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
+import type { ToastAction } from '#lib/stores/notifications.svelte.ts';
 
 import { fillable, radioGroup } from './fields.ts';
 
@@ -14,17 +16,13 @@ const TAB_REACH = 200;
 export function refuseFill(tab: DocTab): boolean {
 	if (app.refuseReadOnly(tab)) return true;
 	if (tab.flags.canFillForms) return false;
-	notifyFillRefused();
+	notifyFillRefused(tab);
 	return true;
 }
 
 /** Says that the document's permissions don't allow filling its form in. */
-export function notifyFillRefused() {
-	app.notify({
-		kind: 'info',
-		message: 'This document’s security settings don’t allow filling in its form.',
-		suggestion: 'Unlock it to remove its restrictions (File > Unlock…).'
-	});
+export function notifyFillRefused(tab: DocTab | null) {
+	refuseRestricted(tab, 'This document’s security settings don’t allow filling in its form.');
 }
 
 /** Fills field `f` on `page` in with `value`. */
@@ -38,17 +36,13 @@ export async function fill(tab: DocTab, page: number, f: FormField, value: Field
 export function toldXfaRemoved(tab: DocTab) {
 	if (tab.doc.xfaRemovalTold) return;
 	tab.doc.xfaRemovalTold = true;
-	notifyXfaRemoved();
+	notifyXfaRemoved(app.undoAction(tab));
 }
 
 /** Says that the document's permissions don't allow changing its form's fields (Prepare
  * form). */
-export function notifyFormChangeRefused() {
-	app.notify({
-		kind: 'info',
-		message: 'This document’s security settings don’t allow changing its form.',
-		suggestion: 'Unlock it to remove its restrictions (File > Unlock…).'
-	});
+export function notifyFormChangeRefused(tab: DocTab | null) {
+	refuseRestricted(tab, 'This document’s security settings don’t allow changing its form.');
 }
 
 /** Says that Paste found no fields on the clipboard (section 6.15). */
@@ -61,15 +55,15 @@ export function notifyNoFieldsToPaste() {
 }
 
 /** Says what Find fields found: how many fields on how many pages, to check, with Undo
- * taking them all away. */
-export function notifyFieldsFound(fields: number, pages: number, undo: () => void) {
+ * (`undo`) taking them all away. */
+export function notifyFieldsFound(fields: number, pages: number, undo: ToastAction) {
 	const many = fields === 1 ? '1 field' : `${fields.toLocaleString()} fields`;
 	const where = pages === 1 ? '' : ` on ${pages.toLocaleString()} pages`;
 	app.notify({
 		kind: 'info',
-		message: `Lectrix found ${many}${where} and added ${fields === 1 ? 'it' : 'them'} to the form.`,
-		suggestion: 'Check their names and places; Undo takes them all away.',
-		action: { label: 'Undo', run: undo }
+		message: `Added ${many}${where} to the form.`,
+		suggestion: fields === 1 ? 'Check its name and place.' : 'Check their names and places.',
+		actions: [undo]
 	});
 }
 
@@ -78,16 +72,17 @@ export function notifyNoFieldsFound() {
 	app.notify({
 		kind: 'info',
 		message: 'Lectrix found no fields to add.',
-		suggestion: 'Fields are found from lines, boxes and their labels; a scanned page has none until its text is recognized. Add fields with the tools in the bar.'
+		suggestion: 'It looks for lines, boxes and their labels, which a scanned page doesn’t have. Add fields with the tools in the bar.'
 	});
 }
 
 /** Says that filling in took the form's XFA version out. */
-export function notifyXfaRemoved() {
+export function notifyXfaRemoved(undo: ToastAction) {
 	app.notify({
 		kind: 'info',
-		message: 'This form also had an XFA version, which Lectrix took out so that every app shows what you fill in.',
-		suggestion: 'Undo brings it back. Apps that showed the XFA version now show these fields, as Lectrix does.'
+		message: 'Removed the form’s XFA version.',
+		suggestion: 'Now every app shows what you fill in.',
+		actions: [undo]
 	});
 }
 

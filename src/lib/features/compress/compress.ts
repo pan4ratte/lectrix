@@ -279,9 +279,9 @@ export function saveFirstQuestion(name: string) {
 /** Said once the result is saved (and opened in a tab): `replaced` when over the file. */
 export function compressedMessage(name: string, replaced: boolean, before: number, after: number) {
 	return replaced
-		? { kind: 'info' as const, message: `${name} is now ${formatSize(after)} (it was ${formatSize(before)}).` }
+		? { kind: 'done' as const, message: `${name} is now ${formatSize(after)} (it was ${formatSize(before)}).` }
 		: {
-				kind: 'info' as const,
+				kind: 'done' as const,
 				message: `Saved ${name}: ${formatSize(after)}, ${savedPercent(before, after)} smaller.`,
 				suggestion: 'The original file is unchanged.'
 			};

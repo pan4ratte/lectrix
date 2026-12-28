@@ -13,18 +13,16 @@ const report = (r: Partial<FormImportReport>): FormImportReport => ({
 });
 
 describe('importedMessage', () => {
-	it('says how many fields were filled in, with Undo', () => {
+	it('says how many fields were filled in', () => {
 		const m = importedMessage('data.fdf', report({ filled: 12 }));
 		expect(m.message).toBe('Filled in 12 fields from data.fdf.');
-		expect(m.suggestion).toBe('Undo takes it back.');
+		expect(m).toMatchObject({ kind: 'done', suggestion: undefined });
 		expect(importedMessage('data.fdf', report({ filled: 1 })).message).toBe('Filled in 1 field from data.fdf.');
 	});
 
-	it('names fields the form lacks and values it refused, the first few', () => {
+	it('names the fields that refused their value, and counts those the form lacks', () => {
 		const m = importedMessage('data.xfdf', report({ filled: 2, unknown: ['a', 'b', 'c', 'd', 'e'], refused: ['country'] }));
-		expect(m.suggestion).toContain('A field couldn’t take its value (“country”)');
-		expect(m.suggestion).toContain('5 values are for fields this form doesn’t have (“a”, “b”, “c” and 2 more).');
-		expect(m.suggestion).toMatch(/Undo takes it back\.$/);
+		expect(m.suggestion).toBe('Not filled in: “country”, which can’t take its value, and 5 values for fields this form doesn’t have.');
 	});
 
 	it('says when the form has the values already', () => {

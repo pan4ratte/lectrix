@@ -184,7 +184,7 @@ pub fn nothing_to_paste() -> AppError {
 
 fn bad_picture() -> AppError {
     AppError::new(
-        "The signature's picture couldn't be read.",
+        "The signature’s picture couldn’t be read.",
         Some("Add the signature again."),
     )
 }
@@ -470,8 +470,8 @@ impl SignatureStore {
             if let Err(e) = written {
                 crate::applog::warn(format!("could not write {}: {e}", file.display()));
                 return Err(AppError::new(
-                    "The signature couldn't be kept for next time.",
-                    Some("It's on the page all the same. Check that your user folder isn't full."),
+                    "The signature couldn’t be kept for next time.",
+                    Some("It’s on the page all the same. Check that your user folder isn’t full."),
                 ));
             }
         }

@@ -101,6 +101,7 @@
 	--lectrix-danger-fg: #ffffff;
 	--lectrix-danger-bg: #f9edef;
 	--lectrix-info-bg: #eef4fd;
+	--lectrix-caution-bg: #fcf3e2;
 	/* A signature that holds, and one with something to know about it. */
 	--lectrix-success: #1a7340;
 	--lectrix-caution: #8a5600;
@@ -235,6 +236,7 @@
 		--lectrix-danger-fg: #1b0b0c;
 		--lectrix-danger-bg: #2f1618;
 		--lectrix-info-bg: #181f29;
+		--lectrix-caution-bg: #2b2213;
 		--lectrix-success: #5fc48c;
 		--lectrix-caution: #e0ad4c;
 		--lectrix-page-shadow: rgb(0 0 0 / 0.5);
@@ -291,6 +293,7 @@
 	--lectrix-danger-fg: #1b0b0c;
 	--lectrix-danger-bg: #2f1618;
 	--lectrix-info-bg: #181f29;
+	--lectrix-caution-bg: #2b2213;
 	--lectrix-success: #5fc48c;
 	--lectrix-caution: #e0ad4c;
 	--lectrix-page-shadow: rgb(0 0 0 / 0.5);
@@ -329,6 +332,7 @@
 	--color-danger: var(--lectrix-danger);
 	--color-danger-bg: var(--lectrix-danger-bg);
 	--color-info-bg: var(--lectrix-info-bg);
+	--color-caution-bg: var(--lectrix-caution-bg);
 	--color-success: var(--lectrix-success);
 	--color-caution: var(--lectrix-caution);
 	--color-page-shadow: var(--lectrix-page-shadow);
@@ -1208,7 +1212,7 @@ textarea.form-input {
 	border-color: transparent;
 	background: var(--lectrix-accent-hover);
 }
-/* Something that can't be undone (restoring the default settings). */
+/* Something that deletes, or can't be undone (restoring the default settings). */
 .button-danger {
 	border-color: transparent;
 	background: var(--lectrix-danger);
@@ -3622,11 +3626,132 @@ button.shortcut-key:hover,
 .notice-link:hover {
 	text-decoration: underline;
 }
-/* A notification: a slight shadow lifts it off the pages it lies over. */
+/* Notifications (docs/spec/notifications.md): a column in the lower right corner of the pages, where
+   noticePlace.svelte.ts puts it. Sizes in px, on the 4 px grid. */
+.notice-column {
+	position: fixed;
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	pointer-events: none;
+}
+/* A notification: it lies over pages that may be white, so its shadow is deeper than other
+   floating things'. */
 .notice {
 	flex-shrink: 0;
-	box-shadow: 0 4px 12px var(--lectrix-page-shadow);
+	border: 1px solid var(--lectrix-menu-line);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--lectrix-shadow-hover);
+	pointer-events: auto;
 }
+.notice-plain {
+	display: flex;
+	gap: 12px;
+	padding: 12px;
+	line-height: 20px;
+}
+.notice-title {
+	color: var(--lectrix-fg-strong);
+	font-weight: 500;
+}
+.notice-detail {
+	margin-top: 4px;
+	color: var(--lectrix-fg-muted);
+	font-size: 13px;
+	line-height: 18px;
+}
+.notice-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+.notice-close {
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+	margin: -2px -2px -2px 0;
+}
+/* A button in a notification or a banner, lighter than the words before it. */
+.button-small {
+	height: 28px;
+	min-width: 0;
+	flex-shrink: 0;
+	font-size: 13px;
+}
+
+/* A banner over the pages (Banner.svelte): one line, 41 px with its edge; in a narrow pane
+   its buttons go under its words. */
+.banner {
+	display: flex;
+	flex-wrap: wrap;
+	min-height: 41px;
+	align-items: center;
+	gap: 4px 12px;
+	padding: 4px 8px 4px 16px;
+	border-bottom: 1px solid var(--lectrix-line);
+	line-height: 20px;
+}
+.banner-text {
+	min-width: 0;
+	flex: 1 1 240px;
+}
+.banner-text strong {
+	color: var(--lectrix-fg-strong);
+	font-weight: 500;
+}
+.banner-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+.banner-close {
+	width: 28px;
+	height: 28px;
+}
+
+/* A question (DialogHost, the password's, a form script's): its title is read first. */
+.question-title {
+	color: var(--lectrix-fg-strong);
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 22px;
+}
+.question-detail {
+	margin-top: 8px;
+	color: var(--lectrix-fg-muted);
+	font-size: 13px;
+	line-height: 18px;
+}
+.question-buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 24px;
+}
+/* The documents a question is about. */
+.question-rows {
+	max-height: 40vh;
+	margin-top: 12px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	border: 1px solid var(--lectrix-line);
+	border-radius: var(--radius-control);
+	font-size: 13px;
+	line-height: 18px;
+	text-align: left;
+}
+.question-rows li {
+	display: flex;
+	gap: 12px;
+	padding: 7px 12px;
+}
+.question-rows li + li {
+	border-top: 1px solid var(--lectrix-line);
+}
+
 /* News of the app itself (an update): its icon, words and close button in one row, what it
    says more under them, both as wide as the notification, and a link last. The icon's rounded
    square is 28 px (the image has a margin round it). */
@@ -3662,7 +3787,18 @@ button.shortcut-key:hover,
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-end;
+	width: 100%;
 	margin-top: 8px;
+}
+/* A few words: only as wide as they are, to cover less of the page. */
+.notice-slot-short {
+	width: fit-content;
+	max-width: 100%;
+}
+/* News of the app itself keeps the width it is drawn for. */
+.notice-slot-news {
+	width: 336px;
+	max-width: 100%;
 }
 
 /* A progress bar (`ProgressBar.svelte`): a thin track, filled in the accent. The filled

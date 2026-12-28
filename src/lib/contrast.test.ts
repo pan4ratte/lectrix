@@ -131,6 +131,16 @@ describe.each([
 		for (const bg of ['--lectrix-surface', '--lectrix-surface-raised', '--lectrix-danger-bg']) {
 			expect(contrast(solid('--lectrix-danger', vars), solid(bg, vars)), `danger on ${bg}`).toBeGreaterThanOrEqual(4.5);
 		}
+		// A banner's caution, and the marks and words of notifications.
+		for (const text of ['--lectrix-fg', '--lectrix-fg-strong', '--lectrix-fg-muted', '--lectrix-caution']) {
+			expect(contrast(solid(text, vars), solid('--lectrix-caution-bg', vars)), `${text} on caution`).toBeGreaterThanOrEqual(4.5);
+		}
+		for (const text of ['--lectrix-fg-strong', '--lectrix-fg-muted']) {
+			expect(contrast(solid(text, vars), solid('--lectrix-danger-bg', vars)), `${text} on danger`).toBeGreaterThanOrEqual(4.5);
+		}
+		for (const mark of ['--lectrix-success', '--lectrix-caution', '--lectrix-accent']) {
+			expect(contrast(solid(mark, vars), solid('--lectrix-surface-raised', vars)), `${mark} on a notification`).toBeGreaterThanOrEqual(4.5);
+		}
 		// A signature's state, as icons in its panel and over the pages.
 		for (const mark of ['--lectrix-success', '--lectrix-caution', '--lectrix-danger']) {
 			for (const bg of ['--lectrix-bg', '--lectrix-chrome', '--lectrix-info-bg']) {

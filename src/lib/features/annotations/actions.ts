@@ -308,14 +308,12 @@ export async function lookUpInContext(tab: DocTab, site: WebLookup) {
 
 /** The notice that a lookup sent only the start of the text; its button calls `never`. */
 export function notifyLookupShortened(never: () => void) {
-	app.notify(
-		{
-			kind: 'info',
-			message: 'Only the start of the text was looked up: it is longer than a website takes at a time.',
-			action: { label: 'Don’t show again', run: never }
-		},
-		12000
-	);
+	app.notify({
+		kind: 'info',
+		message: 'Only the start of the text was looked up.',
+		suggestion: 'It is longer than a website takes at a time.',
+		actions: [{ label: 'Don’t show again', run: never }]
+	});
 }
 
 /** Whether a notice says a lookup sent only the start of the text (Settings, and the
@@ -476,8 +474,9 @@ export async function repair(tab: DocTab) {
 			kind: 'info',
 			message:
 				summary.unfixable > 0
-					? `${plural(summary.unfixable, 'annotation has', 'annotations have')} problems Lectrix can’t fix, and nothing else needs repair.`
-					: 'No annotations need repair.'
+					? `Lectrix can’t repair ${plural(summary.unfixable, 'annotation', 'annotations')}.`
+					: 'No annotations need repair.',
+			suggestion: summary.unfixable > 0 ? 'Nothing else needs repair.' : null
 		});
 		return;
 	}
@@ -499,10 +498,10 @@ export async function repair(tab: DocTab) {
 		const change = await app.change(tab, null, () => repairCommand(tab.id));
 		if (!change) return;
 		tab.applyChange(change);
-		const undo = app.shortcut('undo');
 		app.notify({
-			kind: 'info',
-			message: `Repaired ${plural(summary.fixable, 'annotation', 'annotations')}. Undo ${undo ? `with ${undo}` : 'from the Edit menu'}.`
+			kind: 'done',
+			message: `Repaired ${plural(summary.fixable, 'annotation', 'annotations')}.`,
+			actions: [app.undoAction(tab)]
 		});
 	} catch (e) {
 		app.showError(toAppError(e));

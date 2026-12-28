@@ -180,9 +180,8 @@
 			const done = await imagesRun(doc.id, skipExisting, (p) => (progress = p));
 			app.imagesRequest = null;
 			app.notify({
-				kind: 'info',
-				message: imagesDoneMessage(name, done),
-				action: done.files > 0 ? { label: SHOW_IN_FOLDER, run: () => void showFolder(done.token) } : undefined
+				...imagesDoneMessage(name, done),
+				actions: done.files > 0 ? [{ label: SHOW_IN_FOLDER, run: () => void showFolder(done.token) }] : undefined
 			});
 		} catch (e) {
 			const error = toAppError(e);

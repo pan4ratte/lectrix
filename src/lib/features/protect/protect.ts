@@ -129,9 +129,9 @@ export const SIGNED_WARNING =
  * when it was written over the file itself. */
 export function protectedMessage(name: string, replaced: boolean) {
 	return replaced
-		? { kind: 'info' as const, message: `${name} is now protected.` }
+		? { kind: 'done' as const, message: `${name} is now protected.` }
 		: {
-				kind: 'info' as const,
+				kind: 'done' as const,
 				message: `Saved ${name} with its protection.`,
 				suggestion: 'The original file is unchanged.'
 			};

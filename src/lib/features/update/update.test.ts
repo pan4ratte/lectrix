@@ -203,7 +203,7 @@ describe('Help > Check for updates', () => {
 		expect(update.stage.kind).toBe('idle');
 		expect(store.notify).toHaveBeenCalledWith({
 			kind: 'info',
-			message: 'Lectrix is up to date',
+			message: 'Lectrix is up to date.',
 			suggestion: 'You have the latest version, 1.1.0.'
 		});
 	});

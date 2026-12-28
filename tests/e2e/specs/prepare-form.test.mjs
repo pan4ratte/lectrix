@@ -258,7 +258,7 @@ test('Prepare form finds the fields of a form without them, and Undo takes them 
 			timeout: 15000,
 			timeoutMsg: 'Prepare form did not find the sample form’s 26 fields'
 		});
-		await browser.waitUntil(async () => /Lectrix found 26 fields and added them to the form/.test(await notices()), {
+		await browser.waitUntil(async () => /Added 26 fields to the form/.test(await notices()), {
 			timeoutMsg: 'no notice said what was found'
 		});
 		const names = await listed(browser);

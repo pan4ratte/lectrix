@@ -114,20 +114,28 @@ describe('names and messages', () => {
 
 	it('says what was exported', () => {
 		const done = { pages: 12, files: 12, folder: 'Pictures', first: 'r-01.png', token: 1 };
-		expect(doneMessage('r.pdf', done, 'jpeg')).toBe('Exported 12 pages of r.pdf as JPEG images to Pictures.');
-		expect(doneMessage('r.pdf', { ...done, files: 1, first: 'r.tif' }, 'tiff')).toBe(
-			'Exported 12 pages of r.pdf to r.tif in Pictures.'
+		expect(doneMessage('r.pdf', done, 'jpeg')).toEqual({
+			kind: 'done',
+			message: 'Exported 12 pages as JPEG images.',
+			suggestion: 'From r.pdf, to Pictures.'
+		});
+		expect(doneMessage('r.pdf', { ...done, files: 1, first: 'r.tif' }, 'tiff').message).toBe(
+			'Exported 12 pages to r.tif.'
 		);
-		expect(doneMessage('r.pdf', { ...done, pages: 1, files: 1, first: 'r-04.png' }, 'png')).toBe(
-			'Exported a page of r.pdf to r-04.png in Pictures.'
+		expect(doneMessage('r.pdf', { ...done, pages: 1, files: 1, first: 'r-04.png' }, 'png').message).toBe(
+			'Exported a page to r-04.png.'
 		);
-		expect(doneMessage('r.pdf', { ...done, pages: 0, files: 0 }, 'png')).toMatch(/^Nothing was exported/);
+		expect(doneMessage('r.pdf', { ...done, pages: 0, files: 0 }, 'png')).toEqual({
+			kind: 'info',
+			message: 'Nothing was exported.',
+			suggestion: 'Every file was already in its folder.'
+		});
 	});
 });
 
 describe('copying a page as an image', () => {
 	it('says which page, and the resolution when it was lower than asked', () => {
-		expect(copiedMessage('iv', 150, 150)).toBe('Copied page iv as an image.');
-		expect(copiedMessage('3', 212, 300)).toBe('Copied page 3 as an image, at 212 dpi as the page is large.');
+		expect(copiedMessage('iv', 150, 150)).toMatchObject({ message: 'Copied page iv as an image.', suggestion: undefined });
+		expect(copiedMessage('3', 212, 300).suggestion).toBe('At 212 dpi, as the page is large.');
 	});
 });

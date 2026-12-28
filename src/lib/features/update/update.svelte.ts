@@ -112,7 +112,7 @@ function rehearsal(installed: boolean): Backend {
 export function notifyUpToDate(version: string | null) {
 	app.notify({
 		kind: 'info',
-		message: `${APP_NAME} is up to date`,
+		message: `${APP_NAME} is up to date.`,
 		suggestion: version ? `You have the latest version, ${version}.` : 'You have the latest version.'
 	});
 }

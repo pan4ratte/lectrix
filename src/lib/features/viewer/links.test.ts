@@ -90,7 +90,7 @@ describe('following a link or a bookmark', () => {
 		follow(tab, { kind: 'uri', uri: 'https://example.org/a' }, ON_PAGE);
 		expect(ipc.openLink).toHaveBeenCalledWith(7, ON_PAGE, 'https://example.org/a');
 		await vi.waitFor(() => expect(store.notify).toHaveBeenCalled());
-		expect(store.notify.mock.calls[0]?.[0]).toMatchObject({ message: 'Opened in your browser', suggestion: 'https://example.org/a' });
+		expect(store.notify.mock.calls[0]?.[0]).toMatchObject({ message: 'Opened in your browser.', suggestion: 'https://example.org/a' });
 		expect(goToPoint).not.toHaveBeenCalled();
 		// A bookmark's web address opens the same way.
 		follow(tab, { kind: 'uri', uri: 'http://example.org' }, BOOKMARK);
@@ -114,7 +114,7 @@ describe('following a link or a bookmark', () => {
 		expect(ipc.openLink).not.toHaveBeenCalled();
 		const toast = store.notify.mock.calls[0]?.[0];
 		expect(toast.message).toBe('This link leads to: mailto:a@example.org');
-		expect(toast.action.label).toBe('Copy link');
+		expect(toast.actions[0].label).toBe('Copy link');
 		follow(tab, { kind: 'uri', uri: 'mailto:a@example.org' }, BOOKMARK);
 		expect(store.notify.mock.calls[1]?.[0].message).toBe('This bookmark leads to: mailto:a@example.org');
 	});

@@ -124,13 +124,21 @@ export function rehearseError(withAction: boolean) {
 	const name = app.active?.name ?? 'report.pdf';
 	app.showError(
 		{
-			message: `${name} is open in another program, so it can't be replaced.`,
-			suggestion: 'Close it in the other program (Acrobat locks files it has open), or use Save As.',
+			message: `${name} is open in another program.`,
+			suggestion: 'Close it there and try again, or save under another name.',
 			code: 'fileLocked'
 		},
-		withAction ? { label: 'Save As…', run: () => rehearseInfoAbout('Save As would open now.') } : undefined
+		...(withAction
+			? [
+					{ label: 'Try again', run: () => rehearseError(true) },
+					{ label: 'Save as…', run: () => rehearseInfoAbout('Save as would open now.') }
+				]
+			: [])
 	);
 }
+
+/** Undo in a notification, which takes nothing back here. */
+const UNDO = { label: 'Undo', run: () => rehearseInfoAbout('the change would be undone.') };
 
 function rehearseInfoAbout(what: string) {
 	app.notify({ kind: 'info', message: `Rehearsal: ${what}`, suggestion: 'Nothing was changed.' });
@@ -149,16 +157,15 @@ export function rehearseExported(oneFile: boolean) {
 		? { pages: 12, files: 1, folder: 'Pictures', first: 'report.tif', token: 0 }
 		: { pages: 12, files: 12, folder: 'Pictures', first: 'report-01.png', token: 0 };
 	app.notify({
-		kind: 'info',
-		message: doneMessage(name, done, oneFile ? 'tiff' : 'png'),
-		action: { label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${done.first} in its folder.`) }
+		...doneMessage(name, done, oneFile ? 'tiff' : 'png'),
+		actions: [{ label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${done.first} in its folder.`) }]
 	});
 }
 
 /** The notification once a page is copied as an image (section 6.14): at the resolution
  * Settings gives, or lower for a large page. */
 export function rehearseCopied(large: boolean) {
-	app.notify({ kind: 'info', message: large ? copiedMessage('3', 212, 300) : copiedMessage('iv', 150, 150) });
+	app.notify(large ? copiedMessage('3', 212, 300) : copiedMessage('iv', 150, 150));
 }
 
 /** The notice after a lookup of selected text sent only its start. Its button changes no
@@ -181,12 +188,12 @@ export function rehearsePicturesDropped(names: string[]) {
 /** The notification after pages are deleted, with what went with them. Its button does
  * nothing here. */
 export function rehearsePagesDeleted() {
-	notifyDeleted({ pages: 3, links: 2, bookmarks: 1, fields: 0 }, () => {});
+	notifyDeleted({ pages: 3, links: 2, bookmarks: 1, fields: 0 }, UNDO, () => {});
 }
 
 /** The notification once pages are replaced (section 6.7). */
 export function rehearsePagesReplaced() {
-	app.notify({ kind: 'info', message: replacedMessage([3, 4], [0, 1], 'Chapter 2 revised.pdf', ['i', 'ii', 'iii', '1', '2']) });
+	app.notify({ kind: 'done', message: replacedMessage([3, 4], [0, 1], 'Chapter 2 revised.pdf', ['i', 'ii', 'iii', '1', '2']) });
 }
 
 /** The notification once a document is split (section 6.7): plainly, or with names that
@@ -204,9 +211,9 @@ export function rehearseSplit(withNotes: boolean) {
 		token: 0
 	};
 	app.notify({
-		kind: 'info',
+		kind: 'done',
 		...splitMessage(outcome),
-		action: { label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${outcome.first} in its folder.`) }
+		actions: [{ label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${outcome.first} in its folder.`) }]
 	});
 }
 
@@ -238,17 +245,17 @@ export function rehearseForms(
 ) {
 	const name = app.active?.name ?? 'Application.pdf';
 	if (what === 'imported')
-		app.notify(
-			importedMessage('Application.xfdf', {
+		app.notify({
+			...importedMessage('Application.xfdf', {
 				filled: 18,
 				unchanged: 2,
 				unknown: ['Spouse name', 'Spouse birth date'],
 				refused: ['Country']
 			}),
-			12000
-		);
+			actions: [UNDO]
+		});
 	else if (what === 'importedNone')
-		app.notify(importedMessage('Other form.fdf', { filled: 0, unchanged: 0, unknown: ['a', 'b'], refused: [] }), 12000);
+		app.notify(importedMessage('Other form.fdf', { filled: 0, unchanged: 0, unknown: ['a', 'b'], refused: [] }));
 	else if (what === 'notFormData')
 		app.showError({
 			message: 'This file isn’t form data (FDF or XFDF), or it is damaged.',
@@ -264,18 +271,17 @@ export function rehearseForms(
 				opened: { kind: 'opened', id: 0 } as never,
 				flattened: { fields: 20, annotations: 0 },
 				pdfaRemoved: null
-			}),
-			12000
+			})
 		);
 	else if (what === 'nothingToFlatten') app.notify(nothingToFlattenMessage(name));
-	else if (what === 'xfaRemoved') notifyXfaRemoved();
-	else if (what === 'found') notifyFieldsFound(26, 2, () => {});
+	else if (what === 'xfaRemoved') notifyXfaRemoved(UNDO);
+	else if (what === 'found') notifyFieldsFound(26, 2, UNDO);
 	else if (what === 'noneFound') notifyNoFieldsFound();
-	else if (what === 'refused') notifyFillRefused();
-	else if (what === 'changeRefused') notifyFormChangeRefused();
+	else if (what === 'refused') notifyFillRefused(app.active);
+	else if (what === 'changeRefused') notifyFormChangeRefused(app.active);
 	else if (what === 'noFieldsToPaste') notifyNoFieldsToPaste();
-	else if (what === 'fillSignRefused') notifyFillSignRefused();
-	else if (what === 'signingRefused') notifySigningRefused();
+	else if (what === 'fillSignRefused') notifyFillSignRefused(app.active);
+	else if (what === 'signingRefused') notifySigningRefused(app.active);
 	else if (what === 'unwritableOnPage')
 		app.showError({
 			message: 'Lectrix can’t write these characters on the page: שלום',
@@ -439,7 +445,7 @@ export async function rehearseRecovery(count: 1 | 3) {
 
 /** Takes every rehearsal (and any real notification) off the screen. */
 export function clearRehearsals() {
-	app.toasts = [];
+	app.notifications.clear();
 	app.updatedTo = null;
 	update.endRehearsal();
 	for (const tab of app.tabs) {
@@ -466,13 +472,12 @@ export function clearRehearsals() {
  * resolution, `large`), or saved, with Open file location, which does nothing here but say so. */
 export function rehearseArea(what: 'copied' | 'copiedLarge' | 'saved') {
 	if (what !== 'saved') {
-		app.notify({ kind: 'info', message: what === 'copiedLarge' ? areaCopiedMessage(212, 300) : areaCopiedMessage(150, 150) });
+		app.notify(what === 'copiedLarge' ? areaCopiedMessage(212, 300) : areaCopiedMessage(150, 150));
 		return;
 	}
 	const done = { pages: 1, files: 1, folder: 'Pictures', first: 'report-iv.png', token: 0 };
 	app.notify({
-		kind: 'info',
-		message: areaSavedMessage(done),
-		action: { label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${done.first} in its folder.`) }
+		...areaSavedMessage(done),
+		actions: [{ label: SHOW_IN_FOLDER, run: () => rehearseInfoAbout(`the system would show ${done.first} in its folder.`) }]
 	});
 }

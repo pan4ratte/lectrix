@@ -33,12 +33,16 @@ describe('recoveryQuestion', () => {
 	it('lists several documents and says when a file is gone', () => {
 		const q = recoveryQuestion([doc('a.pdf', now), doc('b.pdf', now - 2 * 86_400_000, false)], now);
 		expect(q.message).toBe('Lectrix closed before you saved your changes to 2 documents.');
-		expect(q.detail).toMatch(/^a\.pdf \(today at [^)]*\), b\.pdf \(on .+; its file was moved or deleted\)\./);
+		expect(q.rows).toEqual([
+			{ name: 'a.pdf', when: expect.stringMatching(/^today at /), note: undefined },
+			{ name: 'b.pdf', when: expect.stringMatching(/^on /), note: 'The file was moved or deleted' }
+		]);
 	});
 
 	it('keeps the changes when the question is dismissed', () => {
 		expect(recoveryQuestion([doc('a.pdf', now)], now).cancel).toBe('later');
 		expect(discardQuestion(1).cancel).toBe('cancel');
+		expect(discardQuestion(1).buttons[0]).toMatchObject({ id: 'discard', danger: true });
 		expect(discardQuestion(3).message).toMatch(/3 documents/);
 	});
 });

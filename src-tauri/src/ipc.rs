@@ -3127,7 +3127,7 @@ impl From<pdf_core::Error> for AppError {
         crate::applog::warn(format!("{e:?}"));
         match e {
             E::NotPdf => AppError::new(
-                "This file isn't a PDF, or it is too damaged to open.",
+                "This file isn’t a PDF, or it is too damaged to open.",
                 Some("Check that you picked the right file."),
             ),
             E::ProtectedBook => AppError::new(
@@ -3139,23 +3139,23 @@ impl From<pdf_core::Error> for AppError {
                 Some("It may be damaged. If another app opens it, save it there as EPUB, then add that file."),
             ),
             E::Io(_) => AppError::new(
-                "The file couldn't be read or written.",
+                "The file couldn’t be read or written.",
                 Some("Check that it still exists and that you have permission to change it."),
             ),
             E::TargetLocked(path) => AppError::new(
                 format!(
-                    "{} is open in another program, so it can't be replaced.",
+                    "{} is open in another program.",
                     path.file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default()
                 ),
                 Some(
-                    "Close it in the other program (Acrobat locks files it has open), or use Save As.",
+                    "Close it there and try again, or save under another name.",
                 ),
             )
             .with_code(ErrorCode::FileLocked),
             E::NotPermitted => AppError::new(
-                "This document's security settings don't allow that change.",
+                "This document’s security settings don’t allow that change.",
                 Some("Unlock it to remove its restrictions (File > Unlock…)."),
             )
             .with_code(ErrorCode::NotPermitted),

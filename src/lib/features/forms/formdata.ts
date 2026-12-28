@@ -20,46 +20,33 @@ function names(list: string[]): string {
 
 /** What importing `file` did, for a notification. */
 export function importedMessage(file: string, report: FormImportReport) {
-	const notes: string[] = [];
+	const left: string[] = [];
 	const refused = report.refused.length;
-	if (refused > 0) {
-		notes.push(
-			refused === 1
-				? `A field couldn’t take its value (${names(report.refused)}): an item it doesn’t have, or characters Lectrix can’t write into a field yet.`
-				: `${refused.toLocaleString()} fields couldn’t take their values (${names(report.refused)}): an item they don’t have, or characters Lectrix can’t write into a field yet.`
-		);
-	}
-	if (report.unknown.length > 0) {
-		notes.push(
-			`${count(report.unknown.length, 'value is', 'values are')} for fields this form doesn’t have (${names(report.unknown)}).`
-		);
-	}
+	const unknown = report.unknown.length;
+	if (refused > 0) left.push(`${names(report.refused)}, which can’t take ${refused === 1 ? 'its value' : 'their values'}`);
+	if (unknown > 0) left.push(`${count(unknown, 'value', 'values')} for fields this form doesn’t have`);
+	const notes = left.length > 0 ? `Not filled in: ${left.join(', and ')}.` : undefined;
 	if (report.filled > 0) {
 		return {
-			kind: 'info' as const,
+			kind: 'done' as const,
 			message: `Filled in ${count(report.filled, 'field', 'fields')} from ${file}.`,
-			suggestion: [...notes, 'Undo takes it back.'].join(' ')
+			suggestion: notes
 		};
 	}
 	if (report.unchanged > 0) {
-		return {
-			kind: 'info' as const,
-			message: `The form has the values in ${file} already.`,
-			suggestion: notes.length > 0 ? notes.join(' ') : undefined
-		};
+		return { kind: 'info' as const, message: `The form has the values in ${file} already.`, suggestion: notes };
 	}
 	return {
-		kind: 'info' as const,
+		kind: 'error' as const,
 		message: `None of the values in ${file} could be filled in.`,
-		suggestion:
-			refused > 0 ? notes.join(' ') : 'The file may be for another form: its fields have other names than this one’s.'
+		suggestion: refused > 0 ? notes : 'The file may be for another form: its fields have other names than this one’s.'
 	};
 }
 
 /** What exporting form data did, for a notification. */
 export function exportedMessage(file: string, fields: number) {
 	return {
-		kind: 'info' as const,
+		kind: 'done' as const,
 		message: `Exported the values of ${count(fields, 'field', 'fields')} to ${file}.`,
 		suggestion: 'Import form data, in Lectrix, Acrobat or another app, fills a form in with them.'
 	};
@@ -122,10 +109,10 @@ export function flattenedMessage(saved: FlattenedSaved) {
 		.filter(Boolean)
 		.join(' and ');
 	const pdfa = saved.pdfaRemoved
-		? ` It no longer claims to be ${pdfaName(saved.pdfaRemoved)}: Lectrix can’t vouch that what it drew complies with that standard.`
+		? ` It no longer claims to be ${pdfaName(saved.pdfaRemoved)}.`
 		: '';
 	return {
-		kind: 'info' as const,
+		kind: 'done' as const,
 		message: `Saved ${saved.name}, with its ${what || 'fields'} drawn into its pages.`,
 		suggestion: `It shows and prints the same in every app.${pdfa}`
 	};

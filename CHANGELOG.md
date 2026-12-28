@@ -35,6 +35,14 @@ Check who signed a PDF, and sign your own with a certificate.
 
 - Changed: With a document open, the notification after an update sums up what the new version brings too.
 
+### General
+
+- Changed: Notifications are shorter and easier to read, and each shows at a glance whether something is done, isn't allowed or went wrong. They keep to the corner of the page, clear of the side panes and the toolbar.
+- Changed: A notification stays while the pointer is on it, longer texts stay longer, and an error that offers a way out stays until you close it.
+- Changed: **Undo** is a button in the notification after deleting pages, repairing annotations, finding form fields or importing form data.
+- Changed: The bars over a document look the same everywhere, and a yellow or red one marks what needs your attention.
+- Changed: When several documents have unsaved or recovered changes, Lectrix lists them, each on a line of its own. Discarding recovered changes is marked in red, as it can't be undone.
+
 ## 1.7.0
 
 Make a PDF of your photos, scans, screenshots and e-books with Create PDF, and split documents, crop, replace and add blank pages in Organize pages.

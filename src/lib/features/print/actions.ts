@@ -6,14 +6,11 @@ import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
 export function openPrint(tab: DocTab) {
 	if (tab.flags.printing === 'notAllowed') {
-		app.notify(
-			{
-				kind: 'error',
-				message: `${tab.name} doesn’t allow printing.`,
-				suggestion: 'Its security settings forbid it. Ask its author for a copy that can be printed.'
-			},
-			12000
-		);
+		app.notify({
+			kind: 'refused',
+			message: `${tab.name} doesn’t allow printing.`,
+			suggestion: 'Its security settings forbid it. Ask its author for a copy that can be printed.'
+		});
 		return;
 	}
 	app.printRequest = { tabId: tab.id };

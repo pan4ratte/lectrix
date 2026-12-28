@@ -90,25 +90,14 @@ export function deleteQuestion(indexes: readonly number[], labels: readonly stri
  * the file and keeps what was there (section 5.4).
  */
 export function deletedMessage(report: DeleteReport) {
-	const one = report.pages === 1;
-	const them = one ? 'it' : 'them';
-	const parts: string[] = [];
-	const leading: string[] = [];
-	if (report.links) leading.push(count(report.links, 'link', 'links'));
-	if (report.bookmarks) leading.push(count(report.bookmarks, 'bookmark', 'bookmarks'));
-	if (leading.length) {
-		const single = report.links + report.bookmarks === 1;
-		parts.push(`${leading.join(' and ')} that led to ${them} ${single ? 'was' : 'were'} deleted too.`);
-	}
-	if (report.fields) {
-		parts.push(`${count(report.fields, 'form field', 'form fields')} on ${them} ${report.fields === 1 ? 'was' : 'were'} deleted too.`);
-	}
-	parts.push(
-		`${one ? 'The page stays' : 'The pages stay'} inside the file, where ${one ? 'it' : 'they'} can be recovered, until you save with Save As (optimized).`
-	);
+	const what = [count(report.pages, 'page', 'pages')];
+	if (report.links) what.push(count(report.links, 'link', 'links'));
+	if (report.bookmarks) what.push(count(report.bookmarks, 'bookmark', 'bookmarks'));
+	if (report.fields) what.push(count(report.fields, 'form field', 'form fields'));
+	const last = what.pop()!;
 	return {
-		message: `Deleted ${count(report.pages, 'page', 'pages')}.`,
-		suggestion: parts.join(' ')
+		message: `Deleted ${what.length ? `${what.join(', ')} and ` : ''}${last}.`,
+		suggestion: `${report.pages === 1 ? 'The page' : 'The pages'} can be recovered from the file until you save it as optimized.`
 	};
 }
 

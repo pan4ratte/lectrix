@@ -124,11 +124,12 @@ The Rust session is the single source of truth: the frontend holds only a view o
 
 ## 8. UI and UX guidelines
 
-The app should feel like a native Windows 11 app: calm, fast and keyboard-friendly, with the document always the visual focus. The layout, controls, motion, visual style and default shortcuts are in [docs/spec/ui.md](docs/spec/ui.md) (sections 8.1 to 8.5).
+The app should feel like a native Windows 11 app: calm, fast and keyboard-friendly, with the document always the visual focus. The layout, controls, motion, visual style and default shortcuts are in [docs/spec/ui.md](docs/spec/ui.md) (sections 8.1 to 8.5; 8.6 below).
 
 - **Controls are the app's own:** dropdowns (`Dropdown.svelte`, never `<select>`), sliders (`Slider.svelte`), tooltips (`data-tip`, never `title`; a test checks).
 - **Design tokens:** colors, sizes and radii are CSS variables consumed by Tailwind; no hard-coded colors in components.
 - **Never block the UI thread:** long operations show progress and can be canceled. Pages render into placeholders of the right size, so the scroll position never jumps.
+- **Notifications, banners and questions** follow [docs/spec/notifications.md](docs/spec/notifications.md) (section 8.6): read it before adding or rewording one.
 - **Errors** in plain language with a suggested next step, never raw error text; details go to the log.
 - **Motion:** respect reduced-motion settings; animations stay under 150 ms (the start screen's cards excepted, ADR 0030).
 - **Accessibility:** every control reachable by keyboard, with a visible focus ring and an accessible name, and WCAG AA contrast (`src/lib/contrast.test.ts`); Shift+F10 and the Menu key open the context menu; app-wide shortcuts work while typing in panel fields.

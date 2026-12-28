@@ -106,6 +106,7 @@ import { limitBeforeEdit } from '#lib/features/signatures/signatures.ts';
 
 import { DocTab } from './doc.svelte.ts';
 import { TabGroup } from './group.svelte.ts';
+import { Notifications, type NewToast, type Toast, type ToastAction } from './notifications.svelte.ts';
 
 export interface DialogButton {
 	id: string;
@@ -115,10 +116,21 @@ export interface DialogButton {
 	danger?: boolean;
 }
 
+/** A document in a question's list. */
+export interface DialogRow {
+	name: string;
+	/** When its changes are from. */
+	when?: string;
+	/** What is wrong with it. */
+	note?: string;
+}
+
 export interface DialogRequest {
 	title: string;
 	message: string;
 	detail?: string;
+	/** The documents it is about, as a list. */
+	rows?: DialogRow[];
 	buttons: DialogButton[];
 	/** The button chosen by Escape or closing the dialog. */
 	cancel: string;
@@ -266,19 +278,6 @@ export interface SplitRequest {
 export interface LabelsRequest {
 	tabId: number;
 }
-
-export interface Toast {
-	id: number;
-	kind: 'error' | 'info';
-	message: string;
-	suggestion?: string | null;
-	action?: { label: string; run: () => void };
-	/** News of the app itself (an update): the app's icon and the message in one row, and under
-	 * it, as wide as the notification, the suggestion and the action as a link. */
-	news?: boolean;
-}
-
-let toastSeq = 0;
 
 /** What the annotation list shows of a document's annotations. */
 export interface AnnotationRows {
@@ -431,7 +430,7 @@ class AppStore {
 			this.imagesRequest !== null
 		);
 	}
-	toasts = $state<Toast[]>([]);
+	readonly notifications = new Notifications();
 	/** Shown while files are dragged over the window. */
 	dropTarget = $state(false);
 	/** The tabs Rust has for this window are being taken in (`adoptTabs`). */
@@ -520,18 +519,39 @@ class AppStore {
 
 	// ----- notifications and dialogs -----
 
-	notify(toast: Omit<Toast, 'id'>, timeoutMs = 8000) {
-		const id = ++toastSeq;
-		this.toasts = [...this.toasts, { ...toast, id }];
-		if (timeoutMs > 0) setTimeout(() => this.dismissToast(id), timeoutMs);
+	/** The notifications on screen, the newest last. */
+	get toasts(): Toast[] {
+		return this.notifications.shown;
+	}
+
+	/** Shows a notification. How to write one: docs/spec/notifications.md. */
+	notify(toast: NewToast) {
+		this.notifications.add(toast);
 	}
 
 	dismissToast(id: number) {
-		this.toasts = this.toasts.filter((t) => t.id !== id);
+		this.notifications.dismiss(id);
 	}
 
-	showError(error: AppError, action?: Toast['action']) {
-		this.notify({ kind: 'error', message: error.message, suggestion: error.suggestion, action }, 12000);
+	showError(error: AppError, ...actions: ToastAction[]) {
+		const [first, second] = actions;
+		this.notify({
+			kind: 'error',
+			message: error.message,
+			suggestion: error.suggestion,
+			actions: first && (second ? [first, second] : [first])
+		});
+	}
+
+	/** Undo as a notification's button, for the change just made in `tab`: there only while
+	 * that change is the one Undo takes back. */
+	undoAction(tab: DocTab): ToastAction {
+		const { revision } = tab.state;
+		return {
+			label: 'Undo',
+			run: () => void this.undo(tab),
+			offered: () => tab.state.revision === revision && tab.state.undoName !== null && this.tabs.includes(tab)
+		};
 	}
 
 	/** Shows a modal dialog and resolves with the id of the chosen button. */
@@ -753,14 +773,11 @@ class AppStore {
 					this.askPassword(result.token, result.name, result.retry, 'open', undefined, use);
 					break;
 				case 'failed':
-					this.notify(
-						{
-							kind: 'error',
-							message: `${result.name}: ${result.error.message}`,
-							suggestion: result.error.suggestion
-						},
-						12000
-					);
+					this.notify({
+						kind: 'error',
+						message: `${result.name}: ${result.error.message}`,
+						suggestion: result.error.suggestion
+					});
 					break;
 			}
 		}
@@ -871,17 +888,14 @@ class AppStore {
 				this.handleOpenResults(results);
 				const restored = results.flatMap((r) => (r.kind === 'opened' ? [r.document.name] : []));
 				if (restored.length > 0) {
-					this.notify(
-						{
-							kind: 'info',
-							message:
-								restored.length === 1
-									? `${restored[0]} is back with its unsaved changes.`
-									: `${restored.length} documents are back with their unsaved changes.`,
-							suggestion: 'Save to keep the changes.'
-						},
-						10000
-					);
+					this.notify({
+						kind: 'done',
+						message:
+							restored.length === 1
+								? `${restored[0]} is back with its unsaved changes.`
+								: `${restored.length} documents are back with their unsaved changes.`,
+						suggestion: 'Save to keep the changes.'
+					});
 				}
 			} else if (choice === 'discard' && (await this.ask(discardQuestion(found.length))) === 'discard') {
 				await discardRecovered(slots);
@@ -1092,7 +1106,7 @@ class AppStore {
 		if (current) this.rememberView(current);
 		if (!this.combine) {
 			this.combine = new CombineState({
-				notify: (toast, timeoutMs) => this.notify(toast, timeoutMs),
+				notify: (toast) => this.notify(toast),
 				showError: (error) => this.showError(error),
 				ask: (request) => this.ask(request),
 				askPassword: (token, name, retry) => this.askPassword(token, name, retry, 'combine'),
@@ -1139,7 +1153,7 @@ class AppStore {
 		if (current) this.rememberView(current);
 		if (!this.create) {
 			this.create = new CreateState({
-				notify: (toast, timeoutMs) => this.notify(toast, timeoutMs),
+				notify: (toast) => this.notify(toast),
 				showError: (error) => this.showError(error),
 				ask: (request) => this.ask(request),
 				askPassword: (token, name, retry) => this.askPassword(token, name, retry, 'create'),
@@ -1192,7 +1206,7 @@ class AppStore {
 		this.notify({
 			kind: 'info',
 			...droppedText(event.names),
-			action: { label: 'Create PDF', run: create }
+			actions: [{ label: 'Create PDF', run: create }]
 		});
 	}
 
@@ -1243,7 +1257,7 @@ class AppStore {
 		const fresh = !this.compare;
 		if (!this.compare) {
 			this.compare = new CompareState({
-				notify: (toast, timeoutMs) => this.notify(toast, timeoutMs),
+				notify: (toast) => this.notify(toast),
 				showError: (error) => this.showError(error),
 				ask: (request) => this.ask(request),
 				askPassword: (token, name, retry, answer) => this.askPassword(token, name, retry, 'compare', answer),
@@ -1460,10 +1474,7 @@ class AppStore {
 			pending.waiting.set(result.token, slot);
 			this.askPassword(result.token, result.name, result.retry, 'insert');
 		} else if (result.kind === 'failed') {
-			this.notify(
-				{ kind: 'error', message: `${result.name}: ${result.error.message}`, suggestion: result.error.suggestion },
-				12000
-			);
+			this.notify({ kind: 'error', message: `${result.name}: ${result.error.message}`, suggestion: result.error.suggestion });
 		} else if (result.kind === 'opened') {
 			const source = result.document;
 			if (source.flags.canCopy) {
@@ -1471,14 +1482,11 @@ class AppStore {
 				return;
 			}
 			void closeDocument(source.id).catch(() => {});
-			this.notify(
-				{
-					kind: 'error',
-					message: `${source.name} doesn’t allow copying its pages into another document.`,
-					suggestion: 'Its security settings forbid it. Unlock it first (File > Unlock…), then add the unlocked file.'
-				},
-				12000
-			);
+			this.notify({
+				kind: 'refused',
+				message: `${source.name} doesn’t allow copying its pages into another document.`,
+				suggestion: 'Unlock it first (File > Unlock…), then add the unlocked file.'
+			});
 		}
 	}
 
@@ -1593,14 +1601,11 @@ class AppStore {
 		else tab.viewer?.goTo({ page: request.at, offset: 0 });
 		const detail = reportDetail(report);
 		const from = files === 1 ? request.sources[0]!.name : `${files} files`;
-		this.notify(
-			{
-				kind: 'info',
-				message: `Inserted ${report.pages === 1 ? '1 page' : `${report.pages.toLocaleString()} pages`} from ${from}.`,
-				suggestion: detail
-			},
-			detail ? 15000 : 6000
-		);
+		this.notify({
+			kind: 'done',
+			message: `Inserted ${report.pages === 1 ? '1 page' : `${report.pages.toLocaleString()} pages`} from ${from}.`,
+			suggestion: detail
+		});
 		return true;
 	}
 
@@ -1644,7 +1649,7 @@ class AppStore {
 		void closeDocument(source.id).catch(() => {});
 		this.activate(tab.id);
 		tab.organize?.showPages(pages);
-		this.notify({ kind: 'info', message: replacedMessage(pages, withPages, source.name, tab.displayLabels) });
+		this.notify({ kind: 'done', message: replacedMessage(pages, withPages, source.name, tab.displayLabels) });
 		return true;
 	}
 
@@ -1899,7 +1904,8 @@ class AppStore {
 			const choice = await this.ask({
 				title: 'Save changes?',
 				message: `${dirty.length} documents have unsaved changes.`,
-				detail: dirty.map((t) => t.name).join(', '),
+				rows: dirty.map((t) => ({ name: t.name })),
+				detail: 'If you don’t save, your changes will be lost.',
 				buttons: [
 					{ id: 'save', label: 'Save all', primary: true },
 					{ id: 'discard', label: 'Don’t save' },
@@ -1982,15 +1988,17 @@ class AppStore {
 		return true;
 	}
 
-	private async askToBreak(tab: DocTab, title: string): Promise<boolean> {
+	/** `why`: what forbids the change, where the signatures don't say. */
+	private async askToBreak(tab: DocTab, why = ''): Promise<boolean> {
 		const choice = await this.ask({
-			// (A title has no full stop.)
-			title: title.replace(/\.$/, ''),
-			message: limitBeforeEdit(tab.doc.signatures) ?? 'If you make the change, Lectrix and other apps show the signature as broken.',
+			title: 'This change breaks the signature',
+			message:
+				limitBeforeEdit(tab.doc.signatures) ??
+				`${why} If you make the change, Lectrix and other apps show the signature as broken.`.trim(),
 			detail: 'The version that was signed stays in the file, and opens from the Signatures panel.',
 			buttons: [
-				{ id: 'edit', label: 'Edit anyway', primary: true },
-				{ id: 'cancel', label: 'Cancel' }
+				{ id: 'edit', label: 'Edit anyway' },
+				{ id: 'cancel', label: 'Cancel', primary: true }
 			],
 			cancel: 'cancel'
 		});
@@ -2018,18 +2026,15 @@ class AppStore {
 	refuseReadOnly(tab: DocTab): boolean {
 		if (!tab.readOnly) return false;
 		const certified = !tab.untitled && tab.fileFlags.editLimit === 1;
-		const message = tab.untitled
-			? `${tab.name} is open for reading only, because it is the document as it was signed.`
-			: certified
-				? `${tab.name} is open for reading only, because it is certified and allows no changes.`
-				: `${tab.name} is open for reading only, because it is a PDF/A file.`;
-		// Said once, however often the document is clicked with a tool meanwhile.
-		if (this.toasts.some((t) => t.message === message)) return true;
 		this.notify({
-			kind: 'info',
-			message,
-			suggestion: certified ? 'If you edit it, its signature shows as broken.' : 'Enable editing to change it.',
-			action: { label: certified ? 'Edit anyway…' : 'Enable editing', run: () => void this.enableEditing(tab) }
+			kind: 'refused',
+			message: `${tab.name} is open for reading only.`,
+			suggestion: tab.untitled
+				? 'It is the document as it was signed.'
+				: certified
+					? 'It is certified and allows no changes: if you edit it, its signature shows as broken.'
+					: 'It is a PDF/A file.',
+			actions: [{ label: certified ? 'Edit anyway…' : 'Enable editing', run: () => void this.enableEditing(tab) }]
 		});
 		return true;
 	}
@@ -2039,7 +2044,7 @@ class AppStore {
 	async enableEditing(tab: DocTab) {
 		if (!tab.readOnly) return;
 		const certified = tab.fileFlags.editLimit === 1;
-		if (certified && !(await this.askToBreak(tab, 'This document’s certification allows no changes'))) return;
+		if (certified && !(await this.askToBreak(tab))) return;
 		try {
 			await enableEditingCommand(tab.id);
 			tab.readOnly = false;
@@ -2049,28 +2054,19 @@ class AppStore {
 		}
 	}
 
-	/**
-	 * Says that saving took the PDF/A claim out of a file (section 5.4): it can't be put
-	 * back, so the reason and what would have kept it are part of the message.
-	 */
 	/** Says that a save took the PDF/A claim out of a file: because of what was changed, or
 	 * because it was given a password or restrictions, which PDF/A forbids (section 6.9). */
 	notifyPdfaRemoved(name: string, level: PdfaLevel, reason: 'edits' | 'protection' | 'compression' | 'signature' = 'edits') {
-		this.notify(
-			{
-				kind: 'info',
-				message: `${name} no longer claims to be ${pdfaName(level)}.`,
-				suggestion:
-					reason === 'protection'
-						? 'PDF/A doesn’t allow a password or restrictions, so Lectrix removed the claim when saving the file with them.'
-						: reason === 'compression'
-							? 'Compressing rewrites a file’s images, fonts and structure, and Lectrix can’t vouch that the result still complies with that standard, so it removed the claim.'
-							: reason === 'signature'
-								? 'What a signature shows on a page, and changes saved with it, may leave a file that no longer complies with that standard, so Lectrix removed the claim. An invisible signature keeps the claim of PDF/A-1b, 2b, 2u, 3b and 3u files.'
-								: 'Annotations, and pages inserted or deleted, may leave a file that no longer complies with that standard, so Lectrix removed the claim when saving. Changes to bookmarks, page labels, page rotation and the order of the pages alone keep it.'
-			},
-			20000
-		);
+		this.notify({
+			kind: 'info',
+			message: `${name} no longer claims to be ${pdfaName(level)}.`,
+			suggestion: {
+				edits: 'Your annotations or page changes may not comply with that standard.',
+				protection: 'That standard doesn’t allow a password or restrictions.',
+				compression: 'What compressing changed may not comply with that standard.',
+				signature: 'What the signature shows on its page, or what was saved with it, may not comply with that standard.'
+			}[reason]
+		});
 	}
 
 	/** Edits on their way to Rust; saving and closing wait for them. */
@@ -2137,14 +2133,11 @@ class AppStore {
 		if (result.pdfaRemoved) this.notifyPdfaRemoved(tab.name, result.pdfaRemoved, protecting ? 'protection' : signed ? 'signature' : 'edits');
 		if (result.fellBackToFull && repaired) {
 			tab.fileFlags = { ...tab.fileFlags, repaired: false };
-			this.notify(
-				{
-					kind: 'info',
-					message: `${tab.name} was damaged, so Lectrix saved a complete, repaired copy instead of adding your changes to the end of the file.`,
-					suggestion: 'Nothing else changed. The file now opens normally in other apps.'
-				},
-				15000
-			);
+			this.notify({
+				kind: 'info',
+				message: `Repaired ${tab.name} while saving it.`,
+				suggestion: 'It was damaged, so Lectrix wrote the whole file again. It now opens normally in other apps.'
+			});
 		}
 	}
 
@@ -2162,7 +2155,11 @@ class AppStore {
 		} catch (e) {
 			const error = toAppError(e);
 			if (error.code === 'fileLocked') {
-				this.showError(error, { label: 'Save As…', run: () => void this.saveAs(tab) });
+				this.showError(
+					error,
+					{ label: 'Try again', run: () => void this.save(tab) },
+					{ label: 'Save as…', run: () => void this.saveAs(tab) }
+				);
 			} else {
 				this.showError(error);
 			}

@@ -2,14 +2,16 @@
 
 import type { DeleteReport } from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
+import type { ToastAction } from '#lib/stores/notifications.svelte.ts';
 
 import { deletedMessage } from './pages.ts';
 
-/** Says how many pages were deleted and what went with them, and offers the save that
- * takes them out of the file (`saveOptimized`). */
-export function notifyDeleted(report: DeleteReport, saveOptimized: () => void) {
-	app.notify(
-		{ kind: 'info', ...deletedMessage(report), action: { label: 'Save As (optimized)…', run: saveOptimized } },
-		30000
-	);
+/** Says how many pages were deleted and what went with them, and offers to take that back
+ * (`undo`), or the save that takes them out of the file for good (`saveOptimized`). */
+export function notifyDeleted(report: DeleteReport, undo: ToastAction, saveOptimized: () => void) {
+	app.notify({
+		kind: 'done',
+		...deletedMessage(report),
+		actions: [undo, { label: 'Save as (optimized)…', run: saveOptimized }]
+	});
 }

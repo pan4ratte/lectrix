@@ -103,18 +103,18 @@ describe('deleting pages', () => {
 	});
 
 	it('says what went with the pages, and that they stay in the file', () => {
-		const stays = 'The pages stay inside the file, where they can be recovered, until you save with Save As (optimized).';
+		const stays = 'The pages can be recovered from the file until you save it as optimized.';
 		expect(deletedMessage({ pages: 2, links: 0, bookmarks: 0, fields: 0 })).toEqual({
 			message: 'Deleted 2 pages.',
 			suggestion: stays
 		});
-		expect(deletedMessage({ pages: 2, links: 3, bookmarks: 1, fields: 2 }).suggestion).toBe(
-			`3 links and 1 bookmark that led to them were deleted too. 2 form fields on them were deleted too. ${stays}`
-		);
+		expect(deletedMessage({ pages: 2, links: 3, bookmarks: 1, fields: 2 })).toEqual({
+			message: 'Deleted 2 pages, 3 links, 1 bookmark and 2 form fields.',
+			suggestion: stays
+		});
 		expect(deletedMessage({ pages: 1, links: 0, bookmarks: 1, fields: 0 })).toEqual({
-			message: 'Deleted 1 page.',
-			suggestion:
-				'1 bookmark that led to it was deleted too. The page stays inside the file, where it can be recovered, until you save with Save As (optimized).'
+			message: 'Deleted 1 page and 1 bookmark.',
+			suggestion: 'The page can be recovered from the file until you save it as optimized.'
 		});
 	});
 });

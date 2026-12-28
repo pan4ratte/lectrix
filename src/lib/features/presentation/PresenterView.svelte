@@ -174,7 +174,7 @@
 						<p class="mb-3 text-base whitespace-pre-wrap select-text last:mb-0">{note.contents}</p>
 					{:else}
 						<p class="text-fg-muted">
-							No notes on this page. The comments of a page's annotations, such as its sticky notes, show here.
+							No notes on this page. The comments of a page’s annotations, such as its sticky notes, show here.
 						</p>
 					{/each}
 				</div>

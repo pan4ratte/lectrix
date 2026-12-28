@@ -5,7 +5,7 @@ Part of the Lectrix specification. [AGENTS.md](../../AGENTS.md) holds the rules 
 A document printed on one of the system's printers, from a dialog of Lectrix's own with a preview of each sheet (ADR 0028).
 
 - **Where it is:** **File > Print…** (Ctrl+P; ⌘P on macOS), for the document shown, in the viewer or while its pages are organized. Not on the start screen or in the Combine view. What prints is the document as it is open, its unsaved changes included.
-- **A document that forbids printing** (its security settings, section 5.4) does not open the dialog; a notification says "report.pdf doesn’t allow printing." with "Its security settings forbid it. Ask its author for a copy that can be printed." One that allows printing at low resolution only prints at 150 dpi, as Acrobat does, and the dialog says so.
+- **A document that forbids printing** (its security settings, section 5.4) does not open the dialog; a notification says "report.pdf doesn’t allow printing." with a lock, and "Its security settings forbid it. Ask its author for a copy that can be printed." One that allows printing at low resolution only prints at 150 dpi, as Acrobat does, and the dialog says so.
 
 ## The dialog
 

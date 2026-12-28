@@ -26,6 +26,7 @@
 	import PaneToggle from '#lib/components/PaneToggle.svelte';
 	import PanelDragGhost from '#lib/components/PanelDragGhost.svelte';
 	import PanelPane from '#lib/components/PanelPane.svelte';
+	import { noticeArea } from '#lib/components/noticePlace.svelte.ts';
 	import { draggedPanel, dropSlot } from '#lib/components/panels.svelte.ts';
 	import { LEFT_LIMITS, RIGHT_LIMITS, shownWidth, type PaneSide } from '#lib/components/panes.ts';
 	import SidePane from '#lib/components/SidePane.svelte';
@@ -638,7 +639,7 @@
 					     pages to organize; the side panes go only while the one in focus does. -->
 					<div class="flex min-h-0 flex-1">
 						{#if !panesAway()}{@render toolDock('left')}{/if}
-						<div class={['flex min-h-0 min-w-0 flex-1', sliding ? 'viewer-covers' : 'relative']}>
+						<div class={['flex min-h-0 min-w-0 flex-1', sliding ? 'viewer-covers' : 'relative']} {@attach noticeArea}>
 							<SplitView group={app.activeGroup} {full} {floatingTools} />
 						</div>
 						{#if !panesAway()}{@render toolDock('right')}{/if}
@@ -662,7 +663,7 @@
 						{:else}
 						<div class="flex min-h-0 flex-1">
 							{@render toolDock('left')}
-							<div class={['flex min-h-0 min-w-0 flex-1 flex-col', sliding ? 'viewer-covers' : 'relative']} {@attach dropTarget}>
+							<div class={['flex min-h-0 min-w-0 flex-1 flex-col', sliding ? 'viewer-covers' : 'relative']} {@attach dropTarget} {@attach noticeArea}>
 								<Viewer tab={app.active} />
 								{#if floatingTools && !app.active.prepare && !app.active.fillSign && !app.active.signing}
 									<AnnotationToolbar tab={app.active} />

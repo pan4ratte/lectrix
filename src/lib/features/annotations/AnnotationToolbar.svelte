@@ -29,6 +29,7 @@
 	import { fade, slide } from 'svelte/transition';
 
 	import Dropdown from '#lib/components/Dropdown.svelte';
+	import { noticeToolbar } from '#lib/components/noticePlace.svelte.ts';
 	import { motionMs } from '#lib/components/panes.ts';
 	import { toggleFullScreen } from '#lib/features/fullscreen/actions.ts';
 	import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
@@ -189,6 +190,7 @@
 	onfocusin={() => (focused = true)}
 	onfocusout={(e) => (focused = bar?.contains(e.relatedTarget as Node | null) ?? false)}
 	transition:fade={{ duration: motionMs(GLIDE_MS) }}
+	{@attach noticeToolbar(panel ? null : edge)}
 >
 	{#if full}
 		<span class={['flex items-center gap-0.5', stacked && 'flex-col']} transition:slide={reveal()}>

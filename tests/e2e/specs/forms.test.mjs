@@ -273,7 +273,7 @@ test('form data is imported and exported, and a flattened copy is saved and open
 		await browser.waitUntil(async () => (await notices(browser)).includes('Filled in 4 fields from answers.xfdf.'), {
 			timeoutMsg: `nothing said the form was filled in: ${await notices(browser)}`
 		});
-		assert.match(await notices(browser), /1 value is for fields this form doesn’t have \(“nothere”\)/);
+		assert.match(await notices(browser), /Not filled in: 1 value for fields this form doesn’t have\./);
 		await browser.waitUntil(async () => (await (await control(browser, 'agree')).getAttribute('aria-checked')) === 'true', {
 			timeoutMsg: 'the imported checkbox was not checked'
 		});

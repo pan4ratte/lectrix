@@ -110,13 +110,13 @@ test('a change saved after a signature is asked about, then told of', async () =
 		const banner = await browser.$('[data-certified-banner]');
 		assert.match(await banner.getText(), /certified and allows no changes/);
 		await browser.keys(['Control', 'b']);
-		await (await browser.$('//*[contains(text(), "because it is certified and allows no changes")]')).waitForDisplayed({
+		await (await browser.$('//*[contains(@class, "notice-plain")][contains(., "is open for reading only.")]')).waitForDisplayed({
 			timeoutMsg: 'nothing says why no bookmark is added'
 		});
 		await (await banner.$('button=Edit anyway…')).click();
 		const question = await browser.$('[role="alertdialog"]');
 		await question.waitForDisplayed({ timeoutMsg: 'nothing was asked before the first edit' });
-		assert.match(await question.getText(), /Ada Example certified this document\. No changes are allowed\./);
+		assert.match(await question.getText(), /Ada Example certified this document and allows no changes\./);
 		await browser.pause(300);
 		await browser.saveScreenshot(join(OUT, 'signatures-question.png'));
 		await (await question.$('button=Cancel')).click();

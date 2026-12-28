@@ -197,8 +197,9 @@ export function names(list: readonly string[]): string {
 	return `${unique.slice(0, 2).join(', ')} and ${unique.length - 2} others`;
 }
 
-/** The banner over a signed document: one or two sentences on all its signatures. */
-export function bannerText(list: readonly SignatureInfo[]): string {
+/** The banner over a signed document: one or two sentences on all its signatures, `lead`
+ * in stronger type and `text` after it. */
+export function bannerText(list: readonly SignatureInfo[]): { lead: string; text: string } {
 	const people = list.filter((s) => !isStamp(s));
 	const shown = people.length > 0 ? people : list;
 	const bad = shown.filter((s) => toneOf(s) === 'bad');
@@ -206,25 +207,45 @@ export function bannerText(list: readonly SignatureInfo[]): string {
 	if (bad.length > 0) {
 		const whose = names(bad.map(signerName));
 		if (bad.every((s) => s.document === 'changedAgainst'))
-			return `This document was changed after ${whose} signed it, in ways the ${bad.length === 1 ? 'signature doesn’t' : 'signatures don’t'} allow.`;
-		return bad.length === 1 ? `The signature of ${whose} is not valid.` : `The signatures of ${whose} are not valid.`;
+			return {
+				lead: `This document was changed after ${whose} signed it,`,
+				text: `in ways the ${bad.length === 1 ? 'signature doesn’t' : 'signatures don’t'} allow.`
+			};
+		if (bad.length > 1) return { lead: `The signatures of ${whose} are not valid.`, text: '' };
+		return { lead: `The signature of ${whose} is not valid.`, text: whyNotValid(bad[0]!) };
 	}
-	const stampBad = list.some((s) => isStamp(s) && toneOf(s) === 'bad');
-	if (stampBad) return 'This document’s time stamp is not valid.';
+	const stampBad = list.find((s) => isStamp(s) && toneOf(s) === 'bad');
+	if (stampBad) return { lead: 'This document’s time stamp is not valid.', text: whyNotValid(stampBad) };
 	if (shown.some((s) => s.document === 'unchecked'))
-		return shown.length === 1 ? `The signature of ${by} can’t be checked.` : 'Some of this document’s signatures can’t be checked.';
+		return shown.length === 1
+			? { lead: `The signature of ${by} can’t be checked.`, text: documentText(shown[0]!) }
+			: { lead: 'Some of this document’s signatures can’t be checked.', text: '' };
 
 	const verb = people.length === 0 ? 'Time stamped' : people[0]!.kind === 'certification' && people.length === 1 ? 'Certified' : 'Signed';
 	const unknown = shown.filter((s) => s.identity !== 'trusted');
 	const doubt =
-		unknown.length === 0 ? '' : shown.length === 1 ? ', whose identity isn’t confirmed' : ', not all of whose identities are confirmed';
-	const changed = shown.some((s) => s.document === 'changedAsAllowed' && !onlySignedSince(s));
-	const weak = shown.some((s) => s.weak) ? ' It was signed with an old method, which can be forged.' : '';
+		unknown.length === 0 ? '' : shown.length === 1 ? 'whose identity isn’t confirmed.' : 'not all of whose identities are confirmed.';
+	const changedSince = shown.some((s) => s.document === 'changedAsAllowed' && !onlySignedSince(s));
+	const weak = shown.some((s) => s.weak) ? 'It was signed with an old method, which can be forged.' : '';
 	const allows = shown.length === 1 ? 'signature allows' : 'signatures allow';
 	const open = shown.some((s) => s.identity === 'trusted' && (s.lookup === 'noAnswer' || s.lookup === 'tooLate'));
-	const lookup = open ? ` Whether ${shown.length === 1 ? 'the certificate was' : 'a certificate was'} withdrawn couldn’t be looked up.` : '';
-	return `${verb} by ${by}${doubt}. The document has ${changed ? `changed since, only in ways the ${allows}` : 'not changed since'}.${weak}${lookup}`;
+	const lookup = open ? `but whether ${shown.length === 1 ? 'the' : 'a'} certificate was withdrawn couldn’t be looked up.` : '';
+	// What isn't known goes on from the names, one of the two; both as sentences of their own
+	// would bury it.
+	const but = doubt || lookup;
+	const document = changedSince
+		? `The document has changed since, only in ways the ${allows}.`
+		: lookup && !doubt
+			? ''
+			: 'The document has not changed since.';
+	const also = doubt && lookup ? 'Whether a certificate was withdrawn couldn’t be looked up.' : '';
+	const pending = shown.some((s) => s.pending) && !but ? 'Checking the certificate…' : '';
+	return { lead: `${verb} by ${by}${but ? ',' : '.'}`, text: [but, document, weak, also, pending].filter(Boolean).join(' ') };
 }
+
+/** Why a signature doesn't hold: the document isn't what was signed, or the signer isn't who
+ * they were. */
+const whyNotValid = (s: SignatureInfo) => (s.identity === 'revoked' && s.document !== 'invalid' ? (identityText(s) ?? '') : documentText(s));
 
 /** What the signers allow in a document about to be changed, for the question before it;
  * null without a certification. */
@@ -233,7 +254,8 @@ export function limitBeforeEdit(list: readonly SignatureInfo[] | null): string |
 	const allows = certified && permissionText(certified);
 	if (!allows) return null;
 	const change = certified.permission === 1 ? 'any change' : 'any other change';
-	return `${signerName(certified)} certified this document. ${allows} Lectrix and other apps show the signature as broken after ${change}.`;
+	const only = allows.replace(/^No changes are allowed\.$/, 'no changes').replace(/^Only (.*) are allowed\.$/, 'only $1');
+	return `${signerName(certified)} certified this document and allows ${only}. After ${change}, Lectrix and other apps show the signature as broken.`;
 }
 
 /** A day, as a certificate's dates are written. */
