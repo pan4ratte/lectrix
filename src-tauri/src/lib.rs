@@ -38,6 +38,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use pdf_core::render::ImageCache;
+use pdf_core::signature::revocation::Online;
+use pdf_core::signature::web::{Http, Reach};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
 
 use documents::Documents;
@@ -133,6 +135,8 @@ pub struct AppState {
     signatures: fillsign::SignatureStore,
     /// The certificates the user trusts to sign documents (section 6.17).
     certificates: signatures::TrustedCertificates,
+    /// What their issuers say of certificates, until Lectrix closes.
+    issuers: Online,
     signing: signing::SigningCertificates,
 }
 
@@ -547,6 +551,7 @@ pub fn run() {
                 form_scripts: scripts::FormScripts::default(),
                 signatures: fillsign::SignatureStore::load(signatures_file),
                 certificates: signatures::TrustedCertificates::load(certificates_file),
+                issuers: Online::new(Http(Reach::Internet)),
                 signing: signing::SigningCertificates::load(signing_file),
             });
             app.manage(menu::Menus::default());

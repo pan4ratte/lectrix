@@ -397,7 +397,7 @@ Part of the status: [docs/status.md](../status.md) is the index a session reads,
 
 ## Digital signatures
 
-Checking them and signing (section 6.17, ADR 0051 to 0053).
+Checking them and signing (section 6.17, ADR 0051 to 0054).
 
 - **Never tried on a file signed by Acrobat or with a certificate authority's certificate:**
   neither the local corpus nor the user has one. The samples are pyHanko's, and pyHanko
@@ -425,8 +425,17 @@ Checking them and signing (section 6.17, ADR 0051 to 0053).
 - **Can't be checked,** and said so: P-521, Brainpool and GOST keys, SHA-512 with ECDSA, PSS
   with a salt of another length than the hash (`ring` has none of these), and files over
   2 GB (MuPDF reads the byte range as 32-bit numbers).
-- **Revocation is not looked up,** nor are missing issuers or roots fetched, until job 4. A
-  root Windows only fetches when first needed shows as an unconfirmed signer.
+- **Missing issuers and roots are not fetched** (ADR 0054). A root Windows only fetches when
+  first needed shows as an unconfirmed signer.
+- **Validation data in the file** (`/DSS`, or Adobe's in the signature) is not read: a
+  signature made to be checked years later is asked about online like any other, and shows
+  yellow where the issuer no longer answers.
+- **A company's own authority** on the local network, or with its list in a directory (LDAP),
+  is not asked; the signature shows yellow, or as one whose issuer offers no way.
+- **When a stolen key was first misused** (`invalidityDate`) is not read, only when the
+  certificate was withdrawn.
+- **Never asked a real issuer or time server:** the tests have servers of their own. In
+  `docs/manual-checklist.md`, "Digital signatures".
 - **An issuer can't be trusted,** only the signer's own certificate: a company's staff are
   trusted one by one.
 - **Linux and macOS:** the system's roots and the path check are built there but tried only

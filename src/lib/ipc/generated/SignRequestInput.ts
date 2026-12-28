@@ -22,4 +22,13 @@ certify: number | null,
 /**
  * Signs even where a signature that is there doesn't allow another, as the user chose.
  */
-anyway: boolean, };
+anyway: boolean, 
+/**
+ * Has a time server confirm when it was signed, if the certificate or Settings name
+ * one.
+ */
+timeStamp: boolean, 
+/**
+ * Once more after the time server failed: saved where the user picked then.
+ */
+again: boolean, };

@@ -36,4 +36,9 @@ forSigning: boolean,
 /**
  * Its owner made it themselves.
  */
-selfSigned: boolean, };
+selfSigned: boolean, 
+/**
+ * The address of the time server it names to sign with; `null` for none, or while it
+ * isn't known.
+ */
+timeServer: string | null, };

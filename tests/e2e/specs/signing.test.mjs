@@ -5,7 +5,8 @@
 // password is said under its field. An empty signature field is signed by a click with the
 // Select tool, and an invisible signature shows nothing. A document can be certified, and
 // what its certification doesn't allow is asked about first. A certificate Windows keeps
-// signs without a password.
+// signs without a password. The time server set in Settings confirms when a document is
+// signed; when it fails, the user can sign without.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -13,8 +14,8 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { OUT, launch, waitForDocument } from '../lib/app.mjs';
-import { cli, sample } from '../lib/pdfcli.mjs';
+import { OUT, ROOT, launch, waitForDocument } from '../lib/app.mjs';
+import { cli, sample, timeServer } from '../lib/pdfcli.mjs';
 
 const PASSWORD = 'a long password';
 
@@ -313,5 +314,58 @@ test('a certificate Windows keeps signs without a password', { skip: process.pla
 		}
 	} finally {
 		remove();
+	}
+});
+
+test('a time server confirms when a document is signed, and one that fails is asked about', async () => {
+	const server = await timeServer(join(ROOT, 'crates/pdf-core/tests/signatures/pfx/time-server.p12'), 'secret');
+	const pfx = certificate('stamped.pfx');
+	const [first, second] = [fresh('stamped-signed.pdf'), fresh('stamped-again.pdf')];
+	const { browser, stop } = await launch([sample('stamped.pdf', 1)], { dialogs: [pfx, first, second] });
+	const signInvisibly = async (choose) => {
+		await startSigning(browser);
+		await (await browser.$('[data-sign-invisible]')).click();
+		await dialogOf(browser);
+		if (choose) await (await browser.$('button=Choose…')).click();
+		await (await browser.$('[data-password="sign"]')).waitForDisplayed();
+		await typeIn(browser, '[data-password="sign"]', PASSWORD);
+	};
+	try {
+		await waitForDocument(browser);
+		await browser.keys(['Control', ',']);
+		const tab = await browser.$('//*[@role="tab"][contains(., "Signatures")][contains(@class, "settings-tab")]');
+		await tab.waitForDisplayed();
+		await tab.click();
+		const field = await browser.$('#setting-timeServer');
+		await field.click();
+		await browser.keys([...'ftp://time']);
+		await (await browser.$('#setting-timeServer-problem')).waitForDisplayed({ timeoutMsg: 'nothing says that the address is wrong' });
+		await browser.saveScreenshot(join(OUT, 'signing-settings.png'));
+		await browser.keys(['Control', 'a']);
+		await browser.keys([...server.address.replace('http://', '')]);
+		await (await browser.$('#setting-timeServer-problem')).waitForExist({ reverse: true });
+		await browser.keys(['Escape']);
+
+		await signInvisibly(true);
+		assert.match(await (await browser.$('[data-sign-time-server]')).getText(), /127\.0\.0\.1:\d+ confirms the time/);
+		await (await browser.$('[data-sign-save]')).click();
+		await waitSigned(browser);
+		assert.match(signatures(first)[0], /document=Unchanged .* by=Server\(Unknown\)/);
+
+		// With the server gone nothing is written until the user chooses to do without it.
+		server.stop();
+		await signInvisibly(false);
+		await (await browser.$('[data-sign-save]')).click();
+		const without = await browser.$('button=Sign without a time stamp');
+		await without.waitForDisplayed({ timeout: 20_000, timeoutMsg: 'nothing asks what to do without the time server' });
+		await browser.pause(300);
+		await browser.saveScreenshot(join(OUT, 'signing-time-server.png'));
+		assert.equal(existsSync(second), false, 'a file was written before the user chose');
+		await without.click();
+		await waitSigned(browser);
+		assert.match(signatures(second)[1], /document=Unchanged .* by=Signer/);
+	} finally {
+		server.stop();
+		await stop();
 	}
 });

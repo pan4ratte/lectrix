@@ -35,6 +35,11 @@ rc2 = "=0.8.1"
 # Wipes keys and passwords from memory; Apache-2.0 OR MIT. Already in the tree through the
 # updater's rustls.
 zeroize = "=1.9.0"
+# Asks whether a certificate was withdrawn, and time servers for time stamps (section 6.17,
+# ADR 0054); MIT OR Apache-2.0. Already in the tree through the updater, with its features
+# but `blocking`, which adds none.
+reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(not(windows))'.dependencies]
 # The certificates the system trusts (section 6.17); Apache-2.0, ISC or MIT. Already in the

@@ -6,6 +6,8 @@
 *.pdf binary
 *.p12 binary
 *.der binary
+*.crl binary
+*.ocsp binary
 *.jp2 binary
 *.jpg binary
 *.gif binary

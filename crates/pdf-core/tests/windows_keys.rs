@@ -105,6 +105,7 @@ fn windows_signs_with_the_certificates_it_keeps() {
         offset: 0,
         certify: None,
         anyway: false,
+        time_server: None,
     };
     for certificate in &mine {
         let name = certificate.name();

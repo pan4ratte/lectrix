@@ -3,7 +3,7 @@
 Part of the status: [docs/status.md](../status.md) is the index a session reads, with one line for each item; this file has the plan in full. Keep both current.
 
 Planned 2026-12-26. Checking the digital signatures of a document, and signing one with a
-certificate, in four jobs; the first three are built.
+certificate, in four jobs, all built.
 Fill & Sign's signature is a drawing in the page, not a digital signature, and stays so.
 
 **How to run a job.** Each job is committed before the next starts, after the user has
@@ -21,6 +21,8 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
    ADR 0052.
 3. **The Windows store, certifying, and limits respected** (2026-12-28): section 6.17,
    ADR 0053.
+4. **Online: revocation and time stamps** (2026-12-28): section 6.17, ADR 0054. Unlike the
+   plan, Lectrix asks by itself on Windows too, not through Windows.
 
 ## What job 1 left to build on
 
@@ -65,6 +67,17 @@ checklist and the known gaps in its own commit, and moves its line here to "Buil
   `signatureLimits`; `app.change` asks and makes a change again.
 - **Tests:** `signature_limits.rs` and `windows_keys.rs` in `crates/pdf-core/tests/`,
   `certifying` in the interop suite `signatures`, and `pdf-cli sign --certify`.
+
+## What job 4 left to build on
+
+- **pdf-core `signature/`:** `web.rs` (`Web`, `Http`, `Reach`: every request, and where it may
+  go), `revocation.rs` (`Revocations`, `Online`, `read_ocsp`, `read_crl`), `timestamp.rs`
+  (`ask`), `Judge` and `check_file_by` in `mod.rs`, `Judged::path` in `trust.rs`.
+- **App:** `AppState::issuers`, `check_signatures(id, online)`, the error code `timeServer`,
+  and `checkDocument` in `check.svelte.ts`, which asks in two steps.
+- **Tests:** `crates/pdf-core/tests/revocation.rs` with the answers `make_revocation.py`
+  makes, `testgen::servers`, `going_online` in the interop suite `signatures`, and
+  `pdf-cli time-server`, `sign --time-server` and `signatures list --online`.
 
 ## Decided by the user (2026-12-26)
 
@@ -132,26 +145,3 @@ The banner shows the worst of all signatures. Green needs a good answer to both.
   SHA-256, or SHA-384 with a P-384 key (PAdES baseline B-B; B-T with a timestamp).
 - **Private keys:** passwords are never stored or logged, and keys are wiped from memory
   after use (`zeroize`, already in the tree).
-
-## Job 4: online: revocation and timestamps
-
-- **ADR** amending AGENTS.md section 2 and ADR 0011. The same commit changes the README,
-  which says that Lectrix "goes online only to check for a new version".
-- **Revocation** (OCSP, else CRL) when a signed file opens: Windows does it for its chains;
-  elsewhere Rust asks, through `reqwest` (in the tree). Answers are cached, and the panel
-  updates when they come.
-- **A file must not choose whom Lectrix contacts.** The addresses are in the certificates,
-  and anyone can put a certificate in a PDF: opened, it would report the reader to its maker
-  or probe the local network. So only certificates that already lead to a trusted one offline
-  are looked up, missing issuers are not fetched, and there are limits on size, time and
-  redirects, with no local addresses.
-- **Setting:** "Check certificates online", on to start, saying that the certificate's issuer
-  can see that a document it signed was opened.
-- **Timestamps:** from the certificate's server or the one in Settings; only a hash is sent.
-  If the server fails: **Try again**, **Sign without a timestamp** or **Cancel**. A checked
-  timestamp becomes the time a certificate is judged at.
-- **Tests:** a local OCSP and timestamp server in the harness; CI never contacts a real one.
-
-## Open questions
-
-None for job 4. Those that come up go here.

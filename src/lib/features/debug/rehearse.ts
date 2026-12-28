@@ -9,7 +9,7 @@ import { showUpdated } from '#lib/features/changelog/announce.ts';
 import { changelogMarkdown, hasChanges, parseChangelog } from '#lib/features/changelog/changelog.ts';
 import { areaCopiedMessage, areaSavedMessage, copiedMessage, doneMessage, SHOW_IN_FOLDER } from '#lib/features/export/export.ts';
 import { notifyFillSignRefused } from '#lib/features/fillsign/actions.ts';
-import { notifySigningRefused } from '#lib/features/signatures/sign.ts';
+import { askTimeServer, notifySigningRefused } from '#lib/features/signatures/sign.ts';
 import { hintFullScreen } from '#lib/features/fullscreen/actions.ts';
 import {
 	notifyFieldsFound,
@@ -28,7 +28,7 @@ import {
 } from '#lib/features/forms/formdata.ts';
 import { notifyScriptRefused, scriptQuestions } from '#lib/features/forms/scripts.svelte.ts';
 import { notifyDeleted } from '#lib/features/organize/notify.ts';
-import { trust } from '#lib/features/signatures/check.svelte.ts';
+import { checkKey } from '#lib/features/signatures/check.svelte.ts';
 import { replacedMessage, splitMessage } from '#lib/features/organize/pages.ts';
 import { recoveryQuestion } from '#lib/features/recovery/recovery.ts';
 import { notifyUpToDate, update } from '#lib/features/update/update.svelte.ts';
@@ -367,8 +367,9 @@ export function rehearseCertified() {
 const rehearsedSigned = new Map<number, boolean>();
 
 /** The banner and panel of a signed document (needs a document open), with a signature that
- * holds, one whose signer nobody confirms, or one that was broken. */
-export function rehearseSigned(tone: 'good' | 'caution' | 'bad') {
+ * holds, one whose signer nobody confirms, or one that was broken; or one whose certificate's
+ * issuer is being asked, doesn't answer, or withdrew it. */
+export function rehearseSigned(tone: 'good' | 'caution' | 'bad' | 'asking' | 'noAnswer' | 'withdrawn') {
 	const tab = app.active;
 	if (!tab) return;
 	const doc = tab.doc;
@@ -399,7 +400,10 @@ export function rehearseSigned(tone: 'good' | 'caution' | 'bad') {
 			time: { at: made, server: tone === 'good' ? 'trusted' : null },
 			document: tone === 'bad' ? 'changedAgainst' : 'unchanged',
 			fault: null,
-			identity: tone === 'caution' ? 'unknown' : 'trusted',
+			identity: tone === 'caution' ? 'unknown' : tone === 'withdrawn' ? 'revoked' : 'trusted',
+			lookup: tone === 'noAnswer' ? 'noAnswer' : tone === 'good' || tone === 'bad' ? 'good' : null,
+			withdrawn: tone === 'withdrawn' ? made - 86_400_000 : null,
+			pending: tone === 'asking',
 			weak: false,
 			permission: null,
 			changes: tone === 'bad' ? [{ kind: 'pageContent', page: 0, field: null, count: 1, allowed: false }] : [],
@@ -408,9 +412,15 @@ export function rehearseSigned(tone: 'good' | 'caution' | 'bad') {
 		}
 	];
 	// Not checked again, as the file has nothing of this.
-	doc.signaturesKey = `${doc.fileVersion}:${trust.version}`;
+	doc.signaturesKey = checkKey(doc);
 	doc.signatureBannerDismissed = false;
 	doc.fileFlags = { ...doc.fileFlags, signed: true };
+}
+
+/** The question after a time server failed while a document was being signed. */
+export async function rehearseTimeServer() {
+	const choice = await askTimeServer('timestamp.example.com');
+	rehearseInfoAbout(`you chose “${{ again: 'Try again', without: 'Sign without a time stamp' }[choice] ?? 'Cancel'}”.`);
 }
 
 /** The offer to restore unsaved changes a crash left behind, for one or several documents. */

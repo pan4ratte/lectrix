@@ -1,6 +1,6 @@
 // pdf-cli helpers: generate input files and inspect what the app saved.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,6 +17,17 @@ function cliPath() {
 
 export function cli(...args) {
 	return execFileSync(cliPath(), args, { encoding: 'utf8' });
+}
+
+/** A time server on this computer that signs with a certificate file, until `stop` is called;
+ * its address. */
+export async function timeServer(certificate, password) {
+	const server = spawn(cliPath(), ['time-server', certificate, '--password', password], { stdio: ['ignore', 'pipe', 'inherit'] });
+	const address = await new Promise((resolve, reject) => {
+		server.stdout.once('data', (line) => resolve(String(line).trim()));
+		server.once('exit', (code) => reject(new Error(`the time server ended with ${code}`)));
+	});
+	return { address, stop: () => server.kill() };
 }
 
 /** A fresh generated sample in target/test-output/e2e/<name>; `options` are further

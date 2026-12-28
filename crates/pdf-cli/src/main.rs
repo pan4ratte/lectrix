@@ -30,6 +30,8 @@ use pdf_core::presentation::{self, PagePresentation, Transition, TransitionStyle
 use pdf_core::render;
 use pdf_core::save::{self, SaveKind};
 use pdf_core::session::Session;
+use pdf_core::signature::revocation::{Off, Online, Revocations};
+use pdf_core::signature::web::{Http, Reach};
 use pdf_core::signature::{self, x509::Certificate};
 use pdf_core::testgen::{self, SampleSpec};
 use pdf_core::{Error, Result};
@@ -246,6 +248,9 @@ enum Command {
         /// Sign even where a signature that is there doesn't allow another.
         #[arg(long)]
         anyway: bool,
+        /// The address of a time server that confirms when it was signed.
+        #[arg(long)]
+        time_server: Option<String>,
         /// When, in seconds since the Unix epoch; now if left out.
         #[arg(long)]
         at: Option<i64>,
@@ -420,7 +425,18 @@ enum Command {
         #[command(subcommand)]
         action: PagesAction,
     },
-    /// Digital signatures (section 6.17), checked without going online.
+    /// Run a time server on this computer for tests, with the certificate file of one, until
+    /// the program is ended. Prints its address once it can be asked.
+    TimeServer {
+        /// The certificate file (PFX or P12) and its password.
+        certificate: PathBuf,
+        #[arg(long, default_value = "")]
+        password: String,
+        /// Any free port if left out.
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+    },
+    /// Digital signatures (section 6.17), checked without going online unless told to.
     Signatures {
         #[command(subcommand)]
         action: SignaturesAction,
@@ -664,6 +680,12 @@ enum SignaturesAction {
         /// Certificates (DER) to trust besides the system's.
         #[arg(long = "trust")]
         trust: Vec<PathBuf>,
+        /// Ask issuers whether the certificates of trusted signers were withdrawn.
+        #[arg(long)]
+        online: bool,
+        /// Ask at addresses of this computer and its network too: for tests.
+        #[arg(long, requires = "online")]
+        local: bool,
     },
     /// Write the version that the N-th signature (1-based) is over.
     Version {
@@ -2109,6 +2131,7 @@ fn run(command: Command) -> Result<()> {
             no_details,
             certify,
             anyway,
+            time_server,
             at,
         } => {
             use pdf_core::fillsign::{SignatureInk, image};
@@ -2154,6 +2177,7 @@ fn run(command: Command) -> Result<()> {
                 offset: 0,
                 certify,
                 anyway,
+                time_server,
             };
             let session = Session::open(&input, password.as_deref())?.0;
             let signed = session.sign(Arc::new(identity), request, out)?;
@@ -2179,11 +2203,28 @@ fn run(command: Command) -> Result<()> {
             let (_, file) = SigningIdentity::create(&new, &password, at)?;
             save::write_bytes_atomic(&out, &file)?;
         }
+        Command::TimeServer {
+            certificate,
+            password,
+            port,
+        } => {
+            use pdf_core::signature::identity::SigningIdentity;
+            use pdf_core::testgen::servers;
+            let now = annot::meta::now;
+            let identity = SigningIdentity::read(&std::fs::read(certificate)?, &password, now())?;
+            let listener = std::net::TcpListener::bind(("127.0.0.1", port))?;
+            println!("http://{}/", listener.local_addr()?);
+            servers::serve(&listener, |_, query| {
+                servers::time_server(&identity, query, now())
+            });
+        }
         Command::Signatures { action } => match action {
             SignaturesAction::List {
                 input,
                 password,
                 trust,
+                online,
+                local,
             } => {
                 let own = trust
                     .iter()
@@ -2196,7 +2237,16 @@ fn run(command: Command) -> Result<()> {
                         })
                     })
                     .collect::<Result<Vec<_>>>()?;
-                for s in signature::check_file(&input, password.as_deref(), &own)? {
+                let reach = if local {
+                    Reach::Anywhere
+                } else {
+                    Reach::Internet
+                };
+                let issuers = Online::new(Http(reach));
+                let asking = issuers.asking();
+                let revocations: &dyn Revocations = if online { &asking } else { &Off };
+                let password = password.as_deref();
+                for s in signature::check_file_with(&input, password, &own, revocations)? {
                     print_signature(&s);
                 }
             }
@@ -4436,6 +4486,12 @@ fn print_signature(s: &signature::Signature) {
     );
     if let Some(identity) = s.identity {
         line += &format!(" identity={identity:?}");
+    }
+    if let Some(lookup) = s.lookup {
+        line += &format!(" lookup={lookup:?}");
+    }
+    if let Some(at) = s.withdrawn {
+        line += &format!(" withdrawn={at}");
     }
     if let Some((at, source)) = s.time {
         line += &format!(" time={at} by={source:?}");

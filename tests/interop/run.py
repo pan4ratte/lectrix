@@ -1885,6 +1885,7 @@ def signing(cli: str, work: Path, report: Report) -> None:
     ours = lectrix_signatures(cli, twice)
     report.check(len(ours) == 2 and all(state in HOLDS for state in ours.values()), f"signed-twice.pdf: so does Lectrix {ours}")
     certifying(cli, work, form, made, report)
+    going_online(cli, work, plain, made, report)
 
 
 def certifying(cli: str, work: Path, form: Path, made: Path, report: Report) -> None:
@@ -1937,6 +1938,105 @@ def certifying(cli: str, work: Path, form: Path, made: Path, report: Report) -> 
             qpdf_check(mark, report)
             ours = lectrix_signatures(cli, mark)
             report.check(set(ours.values()) == {"ChangedAsAllowed"}, f"{mark.name}: a highlight is allowed")
+
+
+def going_online(cli: str, work: Path, plain: Path, made: Path, report: Report) -> None:
+    """What goes online (ADR 0054), with servers made in Python on this computer, and none
+    but them: an issuer's, asked whether it withdrew a certificate, and a time server for
+    what Lectrix signs, whose time pyHanko judges."""
+    import threading
+    from datetime import datetime, timezone
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    sys.path.insert(0, str(SIGNED))
+    sys.dont_write_bytecode = True
+    import make
+    import make_revocation as pki
+    from asn1crypto import tsp
+    from cryptography.x509 import ocsp
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign import timestamps
+    from pyhanko.sign.validation import validate_pdf_signature
+    from pyhanko_certvalidator import ValidationContext
+
+    answers, asked = {}, []
+
+    class Server(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            asked.append((self.path, self.headers.get("User-Agent")))
+            answer = answers.get(self.path, lambda _: None)(body)
+            self.send_response(200 if answer else 503)
+            self.end_headers()
+            self.wfile.write(answer or b"")
+
+        do_POST = do_GET
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+
+    now = datetime.now(timezone.utc)
+    root = pki.certificate("Lectrix Live Root", ca=True, days=8000)
+    issuer = pki.certificate("Lectrix Live Issuer", root, ca=True, days=4000)
+    ada = pki.certificate("Ada Example", issuer, ocsp_at=f"{url}/ocsp", crl_at=f"{url}/list.crl")
+    clock = pki.certificate("Lectrix Live Clock", root, uses=[pki.EKU.TIME_STAMPING])
+    trusted = work / "live-root.der"
+    trusted.write_bytes(make.asn(root[0]).dump())
+    signed = work / "live.pdf"
+    signed.write_bytes(make.sign(make.base(), pki.signer(ada, issuer, root)))
+
+    def ocsp_answer(body: bytes, **more: object) -> bytes | None:
+        # (The server reads the question, so that a wrong one gets no answer.)
+        question = ocsp.load_der_ocsp_request(body)
+        return pki.answer(ada, issuer, now=now, **more) if question.serial_number == ada[0].serial_number else None
+
+    def found(*more: str) -> str:
+        return run([cli, "signatures", "list", str(signed), "--trust", str(trusted), *more]).stdout
+
+    live = ("--online", "--local")
+    withdrawn = {"status": ocsp.OCSPCertStatus.REVOKED, "withdrawn": pki.BEFORE}
+    for says, served, expected in [
+        ("the issuer's server says it is good", {"/ocsp": ocsp_answer}, "identity=Trusted lookup=Good"),
+        ("the issuer's list says so", {"/list.crl": lambda _: pki.crl(issuer, now=now)}, "identity=Trusted lookup=Good"),
+        ("the server says it was withdrawn", {"/ocsp": lambda b: ocsp_answer(b, **withdrawn)}, "identity=Revoked"),
+        ("the list says it was withdrawn", {"/list.crl": lambda _: pki.crl(issuer, [ada], now=now)}, "identity=Revoked"),
+        ("nobody answers", {}, "identity=Trusted lookup=NoAnswer"),
+    ]:
+        answers.clear()
+        answers.update(served)
+        out = found(*live)
+        report.check(expected in out, f"live.pdf: {says}" + ("" if expected in out else f" ({out.strip()})"))
+    report.check({agent for _, agent in asked} == {"Lectrix"}, "live.pdf: Lectrix says no more of itself than its name")
+    asked.clear()
+    found()
+    out = found("--online")
+    report.check("lookup=NoAnswer" in out and not asked, "live.pdf: offline, and at a local address, nobody is asked")
+    run([cli, "signatures", "list", str(signed), *live])
+    report.check(not asked, "live.pdf: nor of a certificate that leads to none that is trusted")
+
+    stamper = timestamps.DummyTimeStamper(make.asn(clock[0]), make.asn_key(clock[1]))
+    answers["/stamp"] = lambda body: stamper.request_tsa_response(tsp.TimeStampReq.load(body)).dump()
+    out = work / "signed-stamped.pdf"
+    sign = [cli, "sign", str(plain), str(out), "--certificate", str(made), "--certificate-password", "secret"]
+    run([*sign, "--time-server", f"{url}/stamp"])
+    qpdf_check(out, report)
+    ours = run([cli, "signatures", "list", str(out), "--trust", str(trusted)]).stdout
+    report.check("by=Server(Trusted)" in ours, "signed-stamped.pdf: Lectrix finds the time confirmed by a trusted server" + ("" if "by=Server(Trusted)" in ours else f" ({ours.strip()})"))
+    with out.open("rb") as file:
+        context = ValidationContext(trust_roots=[make.asn(root[0])], allow_fetching=False)
+        s = PdfFileReader(file).embedded_signatures[0]
+        status = validate_pdf_signature(s, context, context)
+        stamp = status.timestamp_validity
+        holds = status.intact and status.valid and stamp is not None and stamp.intact and stamp.valid and stamp.trusted
+    report.check(holds, "signed-stamped.pdf: so does pyHanko")
+    out.unlink()
+    failed = subprocess.run([*sign, "--time-server", f"{url}/nothing"], capture_output=True).returncode != 0
+    report.check(failed and not out.exists(), "signed-stamped.pdf: with a time server that fails, no file is written")
+    server.shutdown()
 
 
 def main(argv: list[str]) -> int:

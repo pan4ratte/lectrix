@@ -31,6 +31,7 @@
 	const noteId = $derived(`${id}-note`);
 	const description = $derived(typeof row.description === 'function' ? row.description(draft) : row.description);
 	const disabled = $derived(row.disabled?.(draft) ?? false);
+	const problem = $derived(row.kind === 'text' ? (row.problem?.(draft) ?? null) : null);
 </script>
 
 <div class="setting-row" data-disabled={disabled ? '' : undefined}>
@@ -44,6 +45,7 @@
 		{#if description}
 			<span id={noteId} class="setting-note">{description}</span>
 		{/if}
+		{#if problem}<span id="{id}-problem" class="text-[12px] text-danger" role="alert">{problem}</span>{/if}
 	</div>
 	<div class="flex shrink-0 items-center">
 		{#if row.kind === 'switch'}
@@ -96,7 +98,8 @@
 				onchange={() => commit()}
 				placeholder={row.placeholder?.(draft)}
 				maxlength={row.maxLength}
-				aria-describedby={description ? noteId : undefined}
+				aria-invalid={problem !== null}
+				aria-describedby={[description && noteId, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined}
 			/>
 		{:else if row.kind === 'range'}
 			{@const text = row.format(row.read(draft))}

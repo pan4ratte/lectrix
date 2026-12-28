@@ -20,7 +20,7 @@
 
 ## Why Lectrix
 
-- **Free, and private.** Open-source, with no paid version or paid features, no account and no data collected. Lectrix works offline and goes online only to check for a new version, which **Settings** can turn off.
+- **Free, and private.** Open-source, with no paid version or paid features, no account and no data collected. Lectrix works offline. It goes online only to check for a new version and to check digital signatures, both of which **Settings** can turn off, and to time-stamp a document you sign.
 - **The same app on Windows, macOS and Linux.** One interface and the same tools on all three systems; none of them is treated as second-class.
 - **Lightweight and fast.** The Windows installer is about 9 MB. On a mid-range laptop the window is up in a tenth of a second, and the first page of a 1,000-page book is on screen within about 0.7 seconds of launch.
 - **Designed with care.** A modern, well thought-out interface that takes the pain out of the part of a PDF app you meet most: everyday use. Choose a light or a dark theme, dock the annotation toolbar or let it float at any edge of the pages, pick the quick tools offered for selected text, move the side panels between the two panes, and change any keyboard shortcut.

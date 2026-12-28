@@ -952,6 +952,17 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       tool a click on the field asks to sign in it. Then an **Invisible signature**: nothing
       shows on the pages, and the Signatures panel lists it.
 - [ ] Sign on a page turned with `/Rotate`: the signature stands upright, in Acrobat too.
+- [ ] A document signed with a certificate from an authority, online: the shield is grey for a
+      moment, then green, and the panel says the certificate has not been withdrawn. After a
+      restart with the network unplugged: yellow, "couldn't be looked up"; plugged in again,
+      **Look it up again** turns it green. With **Look up whether certificates were
+      withdrawn** off, it is green and the panel says it was not looked up.
+- [ ] Sign with a time server of your choice in **Settings > Signatures** (many authorities
+      publish the address of theirs): the panel says the time is confirmed by a time server,
+      or by one that isn't trusted if Windows doesn't know it, and Acrobat's Signature panel
+      says the signature is time stamped. With the network unplugged: a question offers
+      **Try again**, **Sign without a time stamp** and **Cancel**, and no file is written.
+- [ ] Behind a company's proxy, both of these too.
 
 ## Crash recovery
 

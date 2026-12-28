@@ -10,7 +10,10 @@ import {
 	emptyCertificate,
 	placeText,
 	signable,
-	signatureBox
+	signatureBox,
+	timeServerHost,
+	timeServerProblem,
+	timeServerText
 } from './signing.ts';
 
 const file = (extra: Partial<SigningCertificate> = {}): SigningCertificate => ({
@@ -24,6 +27,7 @@ const file = (extra: Partial<SigningCertificate> = {}): SigningCertificate => ({
 	valid: true,
 	forSigning: true,
 	selfSigned: false,
+	timeServer: null,
 	...extra
 });
 
@@ -97,5 +101,22 @@ describe('a new certificate', () => {
 		expect(certificateProblems({ ...draft, email: 'ada' }).email).not.toBeNull();
 		expect(certificateProblems({ ...draft, email: 'żó@example.com' }).email).not.toBeNull();
 		expect(certificateProblems({ ...draft, email: 'ada@example.com' }).email).toBeNull();
+	});
+});
+
+describe('the time server', () => {
+	it('is the certificate’s own, else the one in Settings', () => {
+		const own = file({ timeServer: 'http://time.example.com/tsa?a=1' });
+		expect(timeServerHost(own, 'http://other.example.com')).toBe('time.example.com');
+		expect(timeServerHost(file(), 'other.example.com:8080/tsa')).toBe('other.example.com:8080');
+		expect(timeServerHost(file(), ' ')).toBeNull();
+		expect(timeServerText(own, '')).toContain('time.example.com');
+		expect(timeServerText(file(), '')).toContain('No time server');
+		// Not known until the password is typed.
+		expect(timeServerText(file({ name: null }), '')).toBe('');
+	});
+	it('needs a web address', () => {
+		for (const good of ['', '  ', 'time.example.com', 'https://time.example.com/tsa', 'localhost:3000']) expect(timeServerProblem(good)).toBeNull();
+		for (const bad of ['ftp://example.com', 'http://', 'two words', 'http://me:secret@example.com']) expect(timeServerProblem(bad)).not.toBeNull();
 	});
 });

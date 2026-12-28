@@ -13,6 +13,7 @@ use std::time::Instant;
 
 use pdf_core::merge::{LabelMode as CoreLabelMode, MergeOptions, PagePick};
 use pdf_core::save::SaveKind;
+use pdf_core::signature::revocation::{Off, Revocations};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -1790,19 +1791,38 @@ pub fn get_writing_lines(
 
 /// The digital signatures in document `id`'s file, checked (section 6.17): what is saved,
 /// not changes that aren't yet. The file is read on this command's thread, so the document
-/// can be read and changed meanwhile. Nothing goes online.
+/// can be read and changed meanwhile. With `online`, the issuers of trusted signers'
+/// certificates are asked whether they withdrew them, if Settings allow it; without, a
+/// signature that waits for that says so (`pending`).
 #[tauri::command(async)]
 pub fn check_signatures(
     state: State<'_, AppState>,
     id: u32,
+    online: bool,
 ) -> Result<Vec<crate::signatures::SignatureInfo>, AppError> {
     let started = Instant::now();
     let (file, password) = state.documents.session(id)?.source()?;
     let own = state.certificates.own();
-    let found = pdf_core::signature::check_file(&file, password.as_deref(), &own)?;
+    // Measurement and test runs never go online.
+    let allowed = std::env::var_os("LECTRIX_EPHEMERAL").is_none()
+        && state
+            .store
+            .lock()
+            .map_err(|_| AppError::bad_state())?
+            .settings()
+            .check_certificates_online;
+    let check = |revocations: &dyn Revocations| {
+        pdf_core::signature::check_file_with(&file, password.as_deref(), &own, revocations)
+    };
+    let found = match (allowed, online) {
+        (false, _) => check(&Off),
+        (true, false) => check(&state.issuers.known()),
+        (true, true) => check(&state.issuers.asking()),
+    }?;
     crate::applog::info(format!(
-        "document {id}: {} signatures checked in {:.0} ms",
+        "document {id}: {} signatures checked {}in {:.0} ms",
         found.len(),
+        if allowed && online { "online " } else { "" },
         started.elapsed().as_secs_f64() * 1000.0
     ));
     Ok(state.certificates.report(found, &own))
@@ -1929,7 +1949,9 @@ pub fn preview_signature(
 /// Signs document `id` and saves it, with its unsaved changes, where the user picks: the
 /// Save dialog opens beside the document, offering a name of its own
 /// ("contract-signed.pdf"). Null if the user cancels there; refusing Windows the PIN it asks
-/// for is an error of its own (`Cancelled`), which leaves everything as it was.
+/// for is an error of its own (`Cancelled`), which leaves everything as it was, and so is a
+/// time server that fails (`TimeServer`): asked `again` after it, it saves where the user
+/// picked before.
 #[tauri::command(async)]
 pub fn sign_document(
     app: AppHandle,
@@ -1944,6 +1966,71 @@ pub fn sign_document(
         &request.password.into(),
         handle(&window),
     )?);
+    let before = state.signing.take_target(id).filter(|_| request.again);
+    let target = match before {
+        Some(target) => Some(target),
+        None => pick_signed_target(&app, &state, id)?,
+    };
+    let Some(target) = target else {
+        return Ok(None);
+    };
+    let time_server = request
+        .time_stamp
+        .then(|| {
+            let store = state.store.lock().map_err(|_| AppError::bad_state())?;
+            Ok::<_, AppError>(crate::signing::time_server(
+                &identity.certificate,
+                &store.settings().time_server,
+            ))
+        })
+        .transpose()?
+        .flatten();
+    let stamped = time_server.is_some();
+    // The time is now, not when the dialog opened.
+    let request = pdf_core::signature::write::Request {
+        certify: request.certify,
+        anyway: request.anyway,
+        time_server,
+        ..crate::signing::request(request.place, request.look)?
+    };
+    let started = Instant::now();
+    let signed = state.documents.save_with(
+        id,
+        Some(target.clone()),
+        state.platform,
+        &state.store,
+        |session, _| {
+            let signed = session
+                .sign(identity, request, target.clone())
+                .map_err(crate::signing::signing_error)?;
+            Ok((signed.save, (signed.field, signed.xfa_removed)))
+        },
+    );
+    if signed
+        .as_ref()
+        .is_err_and(|e| e.code == crate::ipc::ErrorCode::TimeServer)
+    {
+        state.signing.keep_target(id, target);
+    }
+    let (saved, (field, xfa_removed)) = signed?;
+    crate::applog::info(format!(
+        "document {id}: signed{} and saved in {:.0} ms",
+        if stamped { ", time stamped" } else { "" },
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    Ok(Some(crate::signing::SignedSave {
+        saved,
+        field,
+        xfa_removed,
+    }))
+}
+
+/// Asks where to save document `id` once it is signed; `None` if the user cancels.
+fn pick_signed_target(
+    app: &AppHandle,
+    state: &AppState,
+    id: u32,
+) -> Result<Option<PathBuf>, AppError> {
     let (name, folder) = state.documents.save_suggestion(id)?;
     let stem = name
         .as_deref()
@@ -1953,43 +2040,12 @@ pub fn sign_document(
             |s| s.to_string_lossy().into_owned(),
         );
     let stem = stem.strip_suffix("-signed").unwrap_or(&stem);
-    let Some(target) = pick_save_target(
-        &app,
+    pick_save_target(
+        app,
         Some("Save the signed document"),
         Some(format!("{stem}-signed.pdf")),
         folder.as_deref(),
-    )?
-    else {
-        return Ok(None);
-    };
-    // The time is now, not when the dialog opened.
-    let request = pdf_core::signature::write::Request {
-        certify: request.certify,
-        anyway: request.anyway,
-        ..crate::signing::request(request.place, request.look)?
-    };
-    let started = Instant::now();
-    let (saved, (field, xfa_removed)) = state.documents.save_with(
-        id,
-        Some(target.clone()),
-        state.platform,
-        &state.store,
-        |session, _| {
-            let signed = session
-                .sign(identity, request, target)
-                .map_err(crate::signing::signing_error)?;
-            Ok((signed.save, (signed.field, signed.xfa_removed)))
-        },
-    )?;
-    crate::applog::info(format!(
-        "document {id}: signed and saved in {:.0} ms",
-        started.elapsed().as_secs_f64() * 1000.0
-    ));
-    Ok(Some(crate::signing::SignedSave {
-        saved,
-        field,
-        xfa_removed,
-    }))
+    )
 }
 
 /// Opens the version of document `id` that a signature is over, which ends at `end` in its
@@ -2466,6 +2522,8 @@ fn settings_of(stored: &StoredSettings, platform: &dyn Platform) -> Settings {
         lookup_language: stored.lookup_language.clone(),
         lookup_shortened_notice: stored.lookup_shortened_notice,
         check_for_updates: stored.check_for_updates,
+        check_certificates_online: stored.check_certificates_online,
+        time_server: stored.time_server.clone(),
         smooth_zoom: stored.smooth_zoom,
         smooth_annotation_scroll: stored.smooth_annotation_scroll,
         smooth_page_turn: stored.smooth_page_turn,
@@ -2549,6 +2607,9 @@ pub fn set_settings(
         lookup_language: crate::lookup::language_setting(&settings.lookup_language),
         lookup_shortened_notice: settings.lookup_shortened_notice,
         check_for_updates: settings.check_for_updates,
+        check_certificates_online: settings.check_certificates_online,
+        // As it is typed: the dialog says when it isn't an address, and so does signing.
+        time_server: settings.time_server.trim().chars().take(500).collect(),
         smooth_zoom: settings.smooth_zoom,
         smooth_annotation_scroll: settings.smooth_annotation_scroll,
         smooth_page_turn: settings.smooth_page_turn,

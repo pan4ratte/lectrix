@@ -256,7 +256,7 @@ a font that is not embedded), which is why a save that may break the claim remov
 decided in `session.rs` (`Operation::may_break_pdfa`); tested in
 `crates/pdf-core/tests/pdfa.rs` and `tests/e2e/specs/pdfa.test.mjs`.
 
-## Signatures Lectrix makes (ADR 0052, 0053)
+## Signatures Lectrix makes (ADR 0052, 0053, 0054)
 
 AGENTS.md section 5.6 in full (the feature is section 6.17):
 
@@ -287,10 +287,13 @@ AGENTS.md section 5.6 in full (the feature is section 6.17):
    `/TransformMethod /DocMDP` and `/TransformParams << /Type /TransformParams /P 1, 2 or 3
    /V /1.2 >>`, beside a `/FieldMDP` one if its field locks others, and the catalog's
    `/Perms /DocMDP` points at it.
-10. **Checked before the file is put in place,** as any signature is checked: one that doesn't
+10. **With a time server, PAdES baseline B-T:** its token (RFC 3161, over the SHA-256 hash of
+    the signature) is the container's only unsigned attribute, `id-aa-timeStampToken`, checked
+    before it goes in. The room for it in `/Contents` is 16 KB, the rest of which stays zeros.
+11. **Checked before the file is put in place,** as any signature is checked: one that doesn't
     hold is never saved.
 
-Where it is enforced: `crates/pdf-core/src/signature/write.rs` and `identity.rs`,
+Where it is enforced: `crates/pdf-core/src/signature/write.rs`, `identity.rs` and `timestamp.rs`,
 `save.rs` (`save_atomic_finished`) and `session.rs`; tested in
 `crates/pdf-core/tests/signing.rs` (`qpdf --check` on every output; every failure leaves the
 files as they were), `windows_keys.rs` (keys of Windows), `signature_limits.rs` (every

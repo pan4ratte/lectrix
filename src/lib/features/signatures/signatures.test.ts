@@ -9,6 +9,8 @@ import {
 	grouped,
 	identityText,
 	limitBeforeEdit,
+	longDate,
+	lookupText,
 	names,
 	timeText,
 	toneOf,
@@ -43,6 +45,9 @@ const signature = (name = 'Ann', extra: Partial<SignatureInfo> = {}): SignatureI
 	document: 'unchanged',
 	fault: null,
 	identity: 'trusted',
+	lookup: 'good',
+	withdrawn: null,
+	pending: false,
 	weak: false,
 	permission: null,
 	changes: [],
@@ -63,6 +68,36 @@ describe('a signature', () => {
 		expect(toneOf(signature('Ann', { document: 'invalid', fault: 'altered', identity: null }))).toBe('bad');
 		expect(toneOf(signature('Ann', { identity: 'revoked' }))).toBe('bad');
 		expect(worstTone([signature(), signature('Bo', { identity: 'unknown' })])).toBe('caution');
+	});
+
+	it('is good only once its issuer had nothing against the certificate', () => {
+		expect(toneOf(signature('Ann', { lookup: null, pending: true }))).toBe('pending');
+		for (const lookup of ['noAnswer', 'tooLate'] as const) expect(toneOf(signature('Ann', { lookup }))).toBe('caution');
+		// Nobody to ask, or told not to ask: it says so, and no more can be known.
+		for (const lookup of ['notOffered', 'off', null] as const) expect(toneOf(signature('Ann', { lookup }))).toBe('good');
+		// Waiting never hides what is known already.
+		expect(toneOf(signature('Ann', { pending: true, document: 'changedAgainst' }))).toBe('bad');
+		expect(toneOf(signature('Ann', { pending: true, identity: 'unknown' }))).toBe('caution');
+		const asking = signature('Bo', { pending: true });
+		expect(worstTone([signature(), asking])).toBe('pending');
+		expect(worstTone([asking, signature('Cy', { identity: 'unknown' })])).toBe('caution');
+	});
+
+	it('says whether the certificate was withdrawn', () => {
+		const day = Date.UTC(2026, 4, 1, 12);
+		expect(lookupText(signature())).toContain('has not been withdrawn');
+		expect(lookupText(signature('Ann', { lookup: null, pending: true }))).toContain('Asking');
+		expect(lookupText(signature('Ann', { lookup: 'noAnswer' }))).toContain('couldn’t be looked up');
+		expect(lookupText(signature('Ann', { lookup: 'off' }))).toContain('Settings');
+		expect(lookupText(signature('Ann', { lookup: null }))).toBeNull();
+		expect(lookupText(signature('Ann', { identity: 'unknown', lookup: null }))).toBeNull();
+		expect(lookupText(signature('Ann', { withdrawn: day }))).toContain(`${longDate(day)}, after the document was signed`);
+
+		const revoked = signature('Ann', { identity: 'revoked', lookup: null, withdrawn: day });
+		expect(lookupText(revoked)).toBeNull();
+		expect(identityText(revoked)).toContain(`${longDate(day)}, and no trusted time server`);
+		expect(identityText({ ...revoked, time: { at: day, server: 'trusted' } })).toContain('before the document was signed');
+		expect(identityText({ ...revoked, withdrawn: null })).toContain('or this computer distrusts it');
 	});
 
 	it('says why it can’t be trusted', () => {

@@ -58,6 +58,16 @@ lookupShortenedNotice: boolean,
  */
 checkForUpdates: boolean, 
 /**
+ * Whether, as a signed document opens, the issuers of trusted signers' certificates are
+ * asked if they withdrew them (section 6.17, ADR 0054).
+ */
+checkCertificatesOnline: boolean, 
+/**
+ * The address of the time server that confirms when a document was signed, for
+ * certificates that name none (section 6.17); empty for none.
+ */
+timeServer: string, 
+/**
  * Whether zooming in or out a step glides instead of jumping (section 6.1).
  */
 smoothZoom: boolean, 

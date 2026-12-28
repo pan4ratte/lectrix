@@ -30,6 +30,7 @@ import {
 	rehearseUpToDate,
 	rehearseScripts,
 	rehearseSigned,
+	rehearseTimeServer,
 	rehearseSplit,
 	rehearseXfa
 } from './rehearse.ts';
@@ -135,7 +136,11 @@ export function debugMenu(): AppMenu {
 				[
 					item('signed-good', 'Valid signature', () => rehearseSigned('good')),
 					item('signed-caution', 'Signer not confirmed', () => rehearseSigned('caution')),
-					item('signed-bad', 'Changed against the signature', () => rehearseSigned('bad'))
+					item('signed-bad', 'Changed against the signature', () => rehearseSigned('bad')),
+					item('signed-asking', 'Asking the certificate’s issuer', () => rehearseSigned('asking')),
+					item('signed-no-answer', 'Issuer doesn’t answer', () => rehearseSigned('noAnswer')),
+					item('signed-withdrawn', 'Certificate withdrawn', () => rehearseSigned('withdrawn')),
+					item('time-server', 'Time server fails', () => void rehearseTimeServer())
 				],
 				hasDoc
 			),

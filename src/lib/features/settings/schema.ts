@@ -15,6 +15,7 @@ import { MAX_TIP_DELAY_MS } from '#lib/features/annotations/bars.ts';
 import { DPI_PRESETS } from '#lib/features/export/export.ts';
 import { DATE_FORMATS, dateFormatLabel } from '#lib/features/fillsign/fillsign.ts';
 import { QUICK_TOOLS } from '#lib/features/annotations/tools.ts';
+import { timeServerProblem } from '#lib/features/signatures/signing.ts';
 import { LOOKUP_LANGUAGES, LOOKUP_SITES, SYSTEM_LANGUAGE, systemLanguageName, type LookupSite } from '#lib/features/viewer/lookups.ts';
 import { ADJUST_MAX, ADJUST_MIN, ADJUST_STEP, SEPIA_MAX, isAdjusted } from '#lib/features/viewer/adjustments.ts';
 import type {
@@ -78,6 +79,8 @@ export type SettingRow =
 	| (RowBase & {
 			kind: 'text';
 			placeholder?: (d: Draft) => string;
+			/** What is wrong with what is typed, said under the setting; null for nothing. */
+			problem?: (d: Draft) => string | null;
 			maxLength: number;
 			read: (d: Draft) => string;
 			write: (d: Draft, value: string) => void;
@@ -706,7 +709,30 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 		id: 'signatures',
 		label: 'Signatures',
 		icon: FileBadge,
-		sections: [],
+		sections: [
+			{
+				title: 'Going online',
+				rows: [
+					toggle('checkCertificatesOnline', 'Look up whether certificates were withdrawn', {
+						description:
+							'When you open a signed document, the issuer of the signer’s certificate is asked. It can see your internet address, and which certificate you ask about, but nothing of the document. Only issuers this computer or you trust are asked.'
+					}),
+					{
+						kind: 'text',
+						id: 'timeServer',
+						key: 'timeServer',
+						label: 'Time server',
+						description:
+							'Confirms when you signed a document, so that the signature stays valid once your certificate expires. It is used when the certificate names no server of its own, and is sent only a hash of the signature.',
+						placeholder: () => 'None',
+						problem: (d) => timeServerProblem(d.timeServer),
+						maxLength: 500,
+						read: (d) => d.timeServer,
+						write: (d, value) => (d.timeServer = value)
+					}
+				]
+			}
+		],
 		panel: { kind: 'certificates' }
 	},
 	{
@@ -739,6 +765,8 @@ export function toInput(d: Draft): SettingsInput {
 		lookupLanguage: d.lookupLanguage,
 		lookupShortenedNotice: d.lookupShortenedNotice,
 		checkForUpdates: d.checkForUpdates,
+		checkCertificatesOnline: d.checkCertificatesOnline,
+		timeServer: d.timeServer.trim(),
 		smoothZoom: d.smoothZoom,
 		smoothAnnotationScroll: d.smoothAnnotationScroll,
 		smoothPageTurn: d.smoothPageTurn,

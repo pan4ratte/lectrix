@@ -31,6 +31,23 @@ mod oid {
     ];
 }
 
+/// What is signed: bytes a container goes with (a document's), or what it holds itself.
+#[derive(Debug, Clone, Copy)]
+pub enum Signed<'a> {
+    Document,
+    /// What a time server says (`TSTInfo`).
+    Timestamp(&'a [u8]),
+}
+
+impl Signed<'_> {
+    fn kind(self) -> &'static [u8] {
+        match self {
+            Signed::Document => oid::DATA,
+            Signed::Timestamp(_) => oid::TIMESTAMP_CONTENT,
+        }
+    }
+}
+
 /// Why a container can't be checked, or says something is wrong.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
@@ -173,6 +190,8 @@ pub struct Timestamp {
     pub authority: Certificate,
     pub certificates: Vec<Certificate>,
     pub weak: bool,
+    /// The number the request for it had.
+    pub nonce: Option<Vec<u8>>,
 }
 
 impl Timestamp {
@@ -183,21 +202,22 @@ impl Timestamp {
             return Err(Problem::Malformed);
         }
         let info = data.content.as_deref().ok_or(Problem::Malformed)?;
-        let (algorithm, stated, time) = read_timestamp(info).ok_or(Problem::Malformed)?;
-        let hash = Hash::from_oid(&algorithm.oid).ok_or(Problem::UnknownMethod)?;
+        let info = read_timestamp(info).ok_or(Problem::Malformed)?;
+        let hash = Hash::from_oid(&info.algorithm.oid).ok_or(Problem::UnknownMethod)?;
         let actual = content
             .as_content()
             .digest(hash)
             .map_err(|_| Problem::Malformed)?;
-        if actual != stated {
+        if actual != info.hash {
             return Err(Problem::Altered);
         }
         let checked = data.check(None)?;
         Ok(Timestamp {
-            time,
+            time: info.time,
             authority: checked.signer.clone(),
             weak: checked.weak || hash == Hash::Sha1,
             certificates: data.certificates.clone(),
+            nonce: info.nonce,
         })
     }
 }
@@ -229,8 +249,15 @@ impl Content for &[u8] {
     }
 }
 
-/// `TSTInfo`: the hash and what it is of, and the time.
-fn read_timestamp(info: &[u8]) -> Option<(Algorithm, Vec<u8>, i64)> {
+/// `TSTInfo`: the hash of what is stamped, the time, and the request's number.
+struct TimestampInfo {
+    algorithm: Algorithm,
+    hash: Vec<u8>,
+    time: i64,
+    nonce: Option<Vec<u8>>,
+}
+
+fn read_timestamp(info: &[u8]) -> Option<TimestampInfo> {
     let mut fields = Tlv::parse(info)?.children();
     fields.expect(asn1::INTEGER)?;
     fields.expect(asn1::OID)?;
@@ -239,36 +266,60 @@ fn read_timestamp(info: &[u8]) -> Option<(Algorithm, Vec<u8>, i64)> {
     let hash = imprint.expect(asn1::OCTET_STRING)?.octets()?.into_owned();
     fields.expect(asn1::INTEGER)?;
     let time = fields.expect(asn1::GENERALIZED_TIME)?.time()?;
-    Some((algorithm, hash, time))
+    // How exact it is, and whether stamps are in order.
+    let _ = (fields.take(asn1::SEQUENCE), fields.take(asn1::BOOLEAN));
+    let nonce = fields.take(asn1::INTEGER).map(|n| n.body.to_vec());
+    Some(TimestampInfo {
+        algorithm,
+        hash,
+        time,
+        nonce,
+    })
 }
 
-/// The attributes signed for a content whose hash is `digest`, by the certificate whose
+fn attribute(id: &[u8], value: &[u8]) -> Vec<u8> {
+    der::sequence(&[&der::oid(id), &der::tlv(asn1::SET, value)])
+}
+
+/// The time stamp `token` over a signature, as it goes with the signature.
+pub fn timestamp_attribute(token: &[u8]) -> Vec<u8> {
+    attribute(oid::TIMESTAMP, token)
+}
+
+/// The attributes signed for `signed`, whose hash is `digest`, by the certificate whose
 /// SHA-256 is `certificate`.
-pub fn attributes(digest: &[u8], certificate: &[u8]) -> Vec<Vec<u8>> {
-    let attribute =
-        |id: &[u8], value: &[u8]| der::sequence(&[&der::oid(id), &der::tlv(asn1::SET, value)]);
+pub fn attributes(signed: Signed<'_>, digest: &[u8], certificate: &[u8]) -> Vec<Vec<u8>> {
     // (SHA-256 is what `SigningCertificateV2` means when it names no hash.)
     let named = der::sequence(&[&der::sequence(&[&der::sequence(&[&der::octets(
         certificate,
     )])])]);
     vec![
-        attribute(oid::CONTENT_TYPE, &der::oid(oid::DATA)),
+        attribute(oid::CONTENT_TYPE, &der::oid(signed.kind())),
         attribute(oid::MESSAGE_DIGEST, &der::octets(digest)),
         attribute(oid::SIGNING_CERTIFICATE_V2, &named),
     ]
 }
 
-/// A `SignedData` with one `signer` (a `SignerInfo`), over a content it does not hold.
-/// `hash` is the signer's hash algorithm.
-pub fn signed_data(hash: &[u8], certificates: Vec<Vec<u8>>, signer: &[u8]) -> Vec<u8> {
+/// A `SignedData` with one `signer` (a `SignerInfo`) over `signed`. `hash` is the signer's
+/// hash algorithm.
+pub fn signed_data(
+    signed: Signed<'_>,
+    hash: &[u8],
+    certificates: Vec<Vec<u8>>,
+    signer: &[u8],
+) -> Vec<u8> {
+    let (version, held) = match signed {
+        Signed::Document => (1, Vec::new()),
+        Signed::Timestamp(info) => (3, der::tlv(asn1::context(0), &der::octets(info))),
+    };
     der::sequence(&[
         &der::oid(oid::SIGNED_DATA),
         &der::tlv(
             asn1::context(0),
             &der::sequence(&[
-                &der::integer(1),
+                &der::integer(version),
                 &der::tlv(asn1::SET, hash),
-                &der::sequence(&[&der::oid(oid::DATA)]),
+                &der::sequence(&[&der::oid(signed.kind()), &held]),
                 &der::set_of(asn1::context(0), certificates),
                 &der::tlv(asn1::SET, signer),
             ]),

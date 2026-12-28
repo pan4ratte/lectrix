@@ -2,6 +2,7 @@
 
 - Status: accepted (the user's decision, 2026-10-05)
 - Date: 2026-10-05
+- Amended by ADR 0054: signatures go online too, to ask issuers and time servers.
 
 ## Context
 

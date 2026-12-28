@@ -60,7 +60,8 @@ list` on a generated 5,000-page file of 25 MB: 0.20 s as signed, 0.42 s with an 
 added after. It runs on a thread of its own, after the document is open. `lectrix.exe` is
 0.44 MB larger than the build of 2026-12-24, all changes since included.
 
-Signing (ADR 0052): `lectrix.exe` is 0.52 MB larger than with checking alone.
+Signing (ADR 0052): `lectrix.exe` is 0.52 MB larger than with checking alone. Asking
+issuers and time servers (ADR 0054): 0.29 MB more, 36.1 MB in all.
 
 Scripts: `tests/perf/measure.ps1` and `tests/perf/memory-over-time.ps1`; for the grid of
 pages, `tests/perf/organize.mjs` (its numbers are under "Organizing pages" in [known-gaps.md](known-gaps.md)).

@@ -217,6 +217,13 @@ pub struct StoredSettings {
     pub lookup_shortened_notice: bool,
     #[serde(default = "yes")]
     pub check_for_updates: bool,
+    /// Whether the issuers of trusted signers' certificates are asked if they withdrew them.
+    #[serde(default = "yes")]
+    pub check_certificates_online: bool,
+    /// The time server that confirms when a document was signed, for certificates that
+    /// name none; empty for none.
+    #[serde(default)]
+    pub time_server: String,
     #[serde(default = "yes")]
     pub smooth_zoom: bool,
     #[serde(default = "yes")]
@@ -357,6 +364,8 @@ impl Default for StoredSettings {
             lookup_language: system_language(),
             lookup_shortened_notice: true,
             check_for_updates: true,
+            check_certificates_online: true,
+            time_server: String::new(),
             smooth_zoom: true,
             smooth_annotation_scroll: true,
             smooth_page_turn: true,
@@ -984,6 +993,8 @@ mod tests {
             lookup_language: "zh-TW".into(),
             lookup_shortened_notice: false,
             check_for_updates: false,
+            check_certificates_online: false,
+            time_server: "http://time.example.com".into(),
             smooth_zoom: false,
             smooth_annotation_scroll: false,
             smooth_page_turn: false,

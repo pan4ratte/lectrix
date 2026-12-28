@@ -6,7 +6,7 @@ import { toldXfaRemoved } from '#lib/features/forms/actions.ts';
 import { leavePrepare } from '#lib/features/forms/mode.ts';
 import { fullscreen } from '#lib/features/fullscreen/fullscreen.svelte.ts';
 import { leaveOrganize } from '#lib/features/organize/actions.ts';
-import { checkSigning, signDocument, toAppError, type SignPlace, type SignRequestInput } from '#lib/ipc/index.ts';
+import { checkSigning, signDocument, toAppError, type SignedSave, type SignPlace, type SignRequestInput } from '#lib/ipc/index.ts';
 import { isTextInput } from '#lib/shortcuts.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
@@ -102,9 +102,36 @@ export async function askToSign(tab: DocTab, place: SignPlace, size: [number, nu
 	app.signRequest = { tab, place, size, field, anyway };
 }
 
-/** Signs and saves, where the user picks; false if they didn't. Throws what Rust says. */
-export async function signAndSave(tab: DocTab, request: SignRequestInput): Promise<boolean> {
-	const signed = await app.saveSigned(tab, () => signDocument(tab.id, request));
+/** Asks what to do after the time server `host` failed. */
+export const askTimeServer = (host: string | null) =>
+	app.ask({
+		title: 'The time server didn’t answer as it should',
+		message: `${host ?? 'The time server'} didn’t confirm when you signed, so the document isn’t signed yet.`,
+		detail: 'Without a time stamp, the signature may no longer show as valid once your certificate expires.',
+		buttons: [
+			{ id: 'again', label: 'Try again', primary: true },
+			{ id: 'without', label: 'Sign without a time stamp' },
+			{ id: 'cancel', label: 'Cancel' }
+		],
+		cancel: 'cancel'
+	});
+
+/** Signs and saves, where the user picks; false if they didn't. If the time server fails,
+ * they choose how to go on. Throws what else Rust says. */
+export async function signAndSave(tab: DocTab, request: SignRequestInput, timeServer: string | null): Promise<boolean> {
+	let signed: SignedSave | null;
+	for (let attempt = request; ; ) {
+		try {
+			const now = attempt;
+			signed = await app.saveSigned(tab, () => signDocument(tab.id, now));
+			break;
+		} catch (e) {
+			if (toAppError(e).code !== 'timeServer') throw e;
+			const choice = await askTimeServer(timeServer);
+			if (choice === 'cancel') return false;
+			attempt = { ...request, timeStamp: choice === 'again', again: true };
+		}
+	}
 	if (!signed) return false;
 	tab.signing = false;
 	if (signed.xfaRemoved) toldXfaRemoved(tab);

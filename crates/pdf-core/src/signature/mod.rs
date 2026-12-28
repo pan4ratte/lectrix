@@ -1,5 +1,6 @@
 //! Digital signatures: which a file has, whether the document is what was signed, and who
-//! signed it (section 6.17, ADR 0051). Checking reads the file and goes nowhere else.
+//! signed it (section 6.17, ADR 0051). Checking reads the file and goes nowhere else, unless
+//! it is given a way to look up whether certificates were withdrawn (ADR 0054).
 //!
 //! Two questions are kept apart, as the interface keeps them: [`DocumentState`] is about the
 //! document, [`Identity`] about the signer.
@@ -12,7 +13,10 @@ mod der;
 pub mod identity;
 pub mod limits;
 pub mod pkcs12;
+pub mod revocation;
+pub mod timestamp;
 pub mod trust;
+pub mod web;
 pub mod write;
 pub mod x509;
 
@@ -28,6 +32,7 @@ pub use changes::{Change, ChangeKind, Limits, Locked};
 pub use cms::Problem;
 use cms::{Content, SignedData, Timestamp};
 pub use crypto::{Hash, KeyKind};
+use revocation::{Answer, Revocations};
 pub use trust::Identity;
 use trust::{Purpose, TrustStore};
 use x509::Certificate;
@@ -88,6 +93,22 @@ pub enum TimeSource {
     Server(Identity),
 }
 
+/// What looking up whether the certificate of a trusted signer (and those above it) was
+/// withdrawn gave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lookup {
+    /// It was not, or only after the time it is judged at.
+    Good,
+    /// Nobody answered.
+    NoAnswer,
+    /// It has expired since, and its issuer no longer says.
+    TooLate,
+    /// Its issuer offers no way to look it up.
+    NotOffered,
+    /// The user doesn't want it looked up.
+    Off,
+}
+
 /// A signature of a file, checked.
 #[derive(Debug, Clone)]
 pub struct Signature {
@@ -111,6 +132,14 @@ pub struct Signature {
     /// `None` where the signature is invalid or can't be checked: then nobody is known to
     /// have signed.
     pub identity: Option<Identity>,
+    /// Of a trusted signer: whether the certificate was withdrawn. `None` while that has
+    /// still to be asked, and for one the user trusts by itself.
+    pub lookup: Option<Lookup>,
+    /// When the signer's certificate was withdrawn (seconds since the Unix epoch), if its
+    /// issuer said so: with a trusted signer, after it was signed.
+    pub withdrawn: Option<i64>,
+    /// Something of it, or of its time stamp, has still to be asked online.
+    pub pending: bool,
     /// Signed with SHA-1, through which signatures can be forged.
     pub weak: bool,
     pub limits: Limits,
@@ -120,19 +149,65 @@ pub struct Signature {
     pub later: bool,
 }
 
-/// Checks every signature of the file at `path`, in the order they were made. `own` are the
-/// certificates the user trusts.
+impl Lookup {
+    fn worse(self, other: Lookup) -> Lookup {
+        let rank = |l| match l {
+            Lookup::Good => 0,
+            Lookup::NotOffered => 1,
+            Lookup::Off => 2,
+            Lookup::TooLate => 3,
+            Lookup::NoAnswer => 4,
+        };
+        if rank(other) > rank(self) {
+            other
+        } else {
+            self
+        }
+    }
+}
+
+/// By what signatures are judged.
+#[derive(Clone, Copy)]
+pub struct Judge<'a> {
+    /// The certificates the user trusts.
+    pub own: &'a [Certificate],
+    /// Those the system trusts.
+    pub system: &'a dyn TrustStore,
+    /// Whether certificates were withdrawn.
+    pub revocations: &'a dyn Revocations,
+    /// Seconds since the Unix epoch.
+    pub now: i64,
+}
+
+/// Checks every signature of the file at `path`, in the order they were made, offline. `own`
+/// are the certificates the user trusts.
 pub fn check_file(
     path: &Path,
     password: Option<&str>,
     own: &[Certificate],
+) -> Result<Vec<Signature>> {
+    check_file_with(path, password, own, &revocation::Off)
+}
+
+/// [`check_file`], with whether certificates were withdrawn from `revocations`.
+pub fn check_file_with(
+    path: &Path,
+    password: Option<&str>,
+    own: &[Certificate],
+    revocations: &dyn Revocations,
 ) -> Result<Vec<Signature>> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|d| i64::try_from(d.as_secs()).ok())
         .unwrap_or(0);
-    check_file_at(path, password, own, crate::platform::trust_store(), now)
+    let by = Judge {
+        own,
+        system: crate::platform::trust_store(),
+        revocations,
+        now,
+    };
+    check_file_by(path, password, by)
 }
 
 /// [`check_file`] with the system's certificates and the time given, for tests.
@@ -143,6 +218,16 @@ pub fn check_file_at(
     system: &dyn TrustStore,
     now: i64,
 ) -> Result<Vec<Signature>> {
+    let by = Judge {
+        own,
+        system,
+        revocations: &revocation::Off,
+        now,
+    };
+    check_file_by(path, password, by)
+}
+
+pub fn check_file_by(path: &Path, password: Option<&str>, by: Judge<'_>) -> Result<Vec<Signature>> {
     let doc = unlocked(ffi::open_pdf_shared(path)?, password)?;
     let file = ffi::open_shared(path)?;
     let len = file.metadata()?.len();
@@ -152,9 +237,7 @@ pub fn check_file_at(
         doc,
         file: Mutex::new(file),
         len,
-        own,
-        system,
-        now,
+        by,
     };
     let mut out = Vec::new();
     for (field, value) in signed_fields(&check.doc)? {
@@ -235,9 +318,15 @@ struct Check<'a> {
     doc: PdfDocument,
     file: Mutex<File>,
     len: u64,
-    own: &'a [Certificate],
-    system: &'a dyn TrustStore,
-    now: i64,
+    by: Judge<'a>,
+}
+
+/// Who a certificate names, and whether it was withdrawn.
+struct Judged {
+    identity: Identity,
+    lookup: Option<Lookup>,
+    withdrawn: Option<i64>,
+    pending: bool,
 }
 
 /// The signed parts of the file.
@@ -337,6 +426,9 @@ impl Check<'_> {
                 .map(|ms| (ms.div_euclid(1000), TimeSource::Signer)),
             document: DocumentState::Unchecked(Fault::Malformed),
             identity: None,
+            lookup: None,
+            withdrawn: None,
+            pending: false,
             weak: false,
             limits,
             changes: Vec::new(),
@@ -383,16 +475,17 @@ impl Check<'_> {
         }
         // The time the signer's certificate is judged at: a time server's, if it is one to
         // believe, else today, since the signer can set their own clock to any time.
-        let mut at = self.now;
+        let mut at = self.by.now;
         if let Some(stamp) = &verdict.stamp {
-            let server = trust::judge(
+            let judged = self.judge(
                 &stamp.authority,
                 &stamp.certificates,
                 stamp.time,
                 Purpose::Time,
-                self.own,
-                self.system,
             );
+            // (One nobody answers for still counts: its time says when, not who.)
+            let server = judged.identity;
+            out.pending = judged.pending;
             out.time = Some((stamp.time, TimeSource::Server(server)));
             if server == Identity::Trusted && !stamp.weak {
                 at = stamp.time;
@@ -403,17 +496,69 @@ impl Check<'_> {
         } else {
             Purpose::Document
         };
-        out.identity = Some(trust::judge(
-            &verdict.certificate,
-            &verdict.others,
-            at,
-            purpose,
-            self.own,
-            self.system,
-        ));
+        let judged = self.judge(&verdict.certificate, &verdict.others, at, purpose);
+        out.identity = Some(judged.identity);
+        out.lookup = judged.lookup;
+        out.withdrawn = judged.withdrawn;
+        out.pending |= judged.pending;
         out.certificate = Some(verdict.certificate);
         out.document = self.compare(&mut out, value)?;
         Ok(out)
+    }
+
+    /// Who `leaf` names at `at`, and, if it leads to a trusted certificate, whether it or
+    /// one above it was withdrawn by then. Of any other nobody is asked: a document could
+    /// have Lectrix tell whoever made it that it was opened.
+    fn judge(
+        &self,
+        leaf: &Certificate,
+        others: &[Certificate],
+        at: i64,
+        purpose: Purpose,
+    ) -> Judged {
+        let by = &self.by;
+        let found = trust::judge(leaf, others, at, purpose, by.own, by.system);
+        let mut out = Judged {
+            identity: found.identity,
+            lookup: None,
+            withdrawn: None,
+            pending: false,
+        };
+        if found.identity != Identity::Trusted || found.path.is_empty() {
+            return out;
+        }
+        let mut certificate = leaf;
+        let mut worst = Lookup::Good;
+        // (The one at the top is trusted, not vouched for.)
+        for (i, issuer) in found.path.iter().enumerate() {
+            let own = i == 0;
+            let lookup = match by.revocations.answer(certificate, issuer, by.now) {
+                Answer::Withdrawn(when) => {
+                    if own {
+                        out.withdrawn = Some(when);
+                    }
+                    if when <= at {
+                        out.identity = Identity::Revoked;
+                        out.pending = false;
+                        return out;
+                    }
+                    Lookup::Good
+                }
+                Answer::Pending => {
+                    out.pending = true;
+                    Lookup::Good
+                }
+                Answer::NoAnswer => Lookup::NoAnswer,
+                Answer::TooLate => Lookup::TooLate,
+                Answer::Off => Lookup::Off,
+                Answer::NotOffered if own => Lookup::NotOffered,
+                Answer::Good | Answer::NotOffered => Lookup::Good,
+            };
+            worst = worst.worse(lookup);
+            certificate = issuer;
+        }
+        out.lookup = (!out.pending).then_some(worst);
+        out
     }
 
     /// Whether `value` is the document's certification (`/Perms /DocMDP`).

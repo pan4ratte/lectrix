@@ -83,6 +83,10 @@ pub enum Error {
     /// A file too large for a signature's byte range as Lectrix writes and checks it.
     #[error("the file is too large to sign")]
     TooLargeToSign,
+    /// The time server that was to confirm when a document was signed (section 6.17) gave no
+    /// stamp, or not a good one; nothing was signed. Which and why, for the log.
+    #[error("no time stamp: {0}")]
+    TimeServer(String),
     /// The signature field is signed already, is gone, or is not one.
     #[error("the signature field can't be signed")]
     FieldNotToSign,

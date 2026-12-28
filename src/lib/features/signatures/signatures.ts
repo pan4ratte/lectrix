@@ -5,19 +5,21 @@
 import type { SignatureChange, SignatureInfo } from '#lib/ipc/index.ts';
 
 /** How a signature shows: `good` needs the document unchanged (or changed as allowed) and
- * the signer confirmed; `bad` is a signature that doesn't hold; the rest is `caution`. */
-export type Tone = 'good' | 'caution' | 'bad';
+ * the signer confirmed; `bad` is a signature that doesn't hold; `pending` one that is good
+ * unless its issuer, still being asked, withdrew the certificate; the rest is `caution`. */
+export type Tone = 'good' | 'pending' | 'caution' | 'bad';
 
 export function toneOf(s: SignatureInfo): Tone {
 	if (s.document === 'invalid' || s.document === 'changedAgainst' || s.identity === 'revoked') return 'bad';
 	if (s.document === 'unchecked' || s.identity !== 'trusted' || s.weak) return 'caution';
-	return 'good';
+	if (s.lookup === 'noAnswer' || s.lookup === 'tooLate') return 'caution';
+	return s.pending ? 'pending' : 'good';
 }
 
 /** The tone of several: the worst of them. */
 export function worstTone(list: readonly SignatureInfo[]): Tone {
 	const tones = list.map(toneOf);
-	return tones.includes('bad') ? 'bad' : tones.includes('caution') ? 'caution' : 'good';
+	return (['bad', 'caution', 'pending'] as const).find((t) => tones.includes(t)) ?? 'good';
 }
 
 const isStamp = (s: SignatureInfo) => s.kind === 'timestamp';
@@ -86,13 +88,40 @@ export function identityText(s: SignatureInfo): string | null {
 				? `The ${who}’s certificate was not valid when the document was signed.`
 				: `The ${who}’s certificate has expired, and no trusted time server confirms that it was valid when the document was signed.`;
 		case 'revoked':
-			return `The ${who}’s certificate was withdrawn, or this computer distrusts it.`;
+			return s.withdrawn === null
+				? `The ${who}’s certificate was withdrawn, or this computer distrusts it.`
+				: `The ${who}’s certificate was withdrawn on ${longDate(s.withdrawn)}${stampedAfter(s) ? ', before the document was signed' : ', and no trusted time server confirms that the document was signed before that'}.`;
 		case 'notForSigning':
 			return isStamp(s) ? 'The certificate is not one of a time server.' : 'The signer’s certificate is not one for signing documents.';
 		default:
 			return s.certificate?.selfSigned
 				? `The ${who} made the certificate themselves, so nobody else confirms who they are.`
 				: `No authority this computer trusts confirms who the ${who} is.`;
+	}
+}
+
+/** Whether a time that can be relied on says it was signed after the withdrawal. */
+const stampedAfter = (s: SignatureInfo) => isStamp(s) || s.time?.server === 'trusted';
+
+/** Whether the certificate of a confirmed signer was withdrawn, as its issuer says; null
+ * where nobody is asked. */
+export function lookupText(s: SignatureInfo): string | null {
+	if (s.identity !== 'trusted') return null;
+	if (s.withdrawn !== null) return `The certificate was withdrawn on ${longDate(s.withdrawn)}, after ${isStamp(s) ? 'the time stamp was made' : 'the document was signed'}.`;
+	if (s.pending) return 'Asking the certificate’s issuer whether it was withdrawn…';
+	switch (s.lookup) {
+		case 'good':
+			return 'The certificate has not been withdrawn, its issuer says.';
+		case 'noAnswer':
+			return 'Whether the certificate was withdrawn couldn’t be looked up: its issuer didn’t answer, or this computer is offline.';
+		case 'tooLate':
+			return 'The certificate has expired since, and its issuer no longer says whether it was withdrawn before.';
+		case 'notOffered':
+			return 'The certificate’s issuer offers no way to look up whether it was withdrawn.';
+		case 'off':
+			return 'Whether the certificate was withdrawn was not looked up, as Settings has it.';
+		default:
+			return null;
 	}
 }
 
@@ -192,7 +221,9 @@ export function bannerText(list: readonly SignatureInfo[]): string {
 	const changed = shown.some((s) => s.document === 'changedAsAllowed' && !onlySignedSince(s));
 	const weak = shown.some((s) => s.weak) ? ' It was signed with an old method, which can be forged.' : '';
 	const allows = shown.length === 1 ? 'signature allows' : 'signatures allow';
-	return `${verb} by ${by}${doubt}. The document has ${changed ? `changed since, only in ways the ${allows}` : 'not changed since'}.${weak}`;
+	const open = shown.some((s) => s.identity === 'trusted' && (s.lookup === 'noAnswer' || s.lookup === 'tooLate'));
+	const lookup = open ? ` Whether ${shown.length === 1 ? 'the certificate was' : 'a certificate was'} withdrawn couldn’t be looked up.` : '';
+	return `${verb} by ${by}${doubt}. The document has ${changed ? `changed since, only in ways the ${allows}` : 'not changed since'}.${weak}${lookup}`;
 }
 
 /** What the signers allow in a document about to be changed, for the question before it;

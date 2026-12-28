@@ -11,8 +11,8 @@
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-	import { checkAgain, viewSignedVersion } from './check.svelte.ts';
-	import { changeText, documentText, identityText, kindText, permissionText, signerName, timeText, toneOf } from './signatures.ts';
+	import { askAgain, checkAgain, viewSignedVersion } from './check.svelte.ts';
+	import { changeText, documentText, identityText, kindText, lookupText, permissionText, signerName, timeText, toneOf } from './signatures.ts';
 	import ToneIcon from './ToneIcon.svelte';
 
 	let { tab }: { tab: DocTab } = $props();
@@ -51,6 +51,7 @@
 			{#each list as s (s.end + s.name)}
 				{@const tone = toneOf(s)}
 				{@const identity = identityText(s)}
+				{@const lookup = lookupText(s)}
 				{@const time = timeText(s)}
 				{@const allows = permissionText(s)}
 				<li class="signature" data-signature={s.name} data-tone={tone}>
@@ -73,6 +74,7 @@
 					<div class="signature-body">
 						<p>{documentText(s)}</p>
 						{#if identity}<p>{identity}</p>{/if}
+						{#if lookup}<p data-lookup={s.pending ? 'pending' : s.lookup}>{lookup}</p>{/if}
 						{#if s.weak}
 							<p>It was signed with SHA-1, an old method with which signatures can be forged.</p>
 						{/if}
@@ -114,6 +116,9 @@
 								>
 									Certificate…
 								</button>
+							{/if}
+							{#if s.identity === 'trusted' && s.lookup === 'noAnswer'}
+								<button type="button" class="button h-7 text-[12px]" onclick={() => void askAgain(tab.doc)}>Look it up again</button>
 							{/if}
 							{#if s.later && s.document !== 'invalid' && s.fault !== 'damaged'}
 								<button type="button" class="button h-7 text-[12px]" onclick={() => void viewSignedVersion(tab, s.end)}>

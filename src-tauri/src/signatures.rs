@@ -74,6 +74,24 @@ pub enum SignerIdentity {
     NotForSigning,
 }
 
+/// Whether the certificate of a trusted signer, or one above it, was withdrawn, as their
+/// issuers say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CertificateLookup {
+    /// It was not, or only after it was signed.
+    Good,
+    /// Nobody answered.
+    NoAnswer,
+    /// It has expired since, and its issuer no longer says.
+    TooLate,
+    /// Its issuer offers no way to look it up.
+    NotOffered,
+    /// Settings have it not looked up.
+    Off,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -169,6 +187,14 @@ pub struct SignatureInfo {
     pub fault: Option<SignatureFault>,
     /// `null` where the signature is invalid or can't be checked.
     pub identity: Option<SignerIdentity>,
+    /// Of a trusted signer; `null` while it has still to be asked, and for one the user
+    /// trusts by itself.
+    pub lookup: Option<CertificateLookup>,
+    /// When the signer's certificate was withdrawn, in milliseconds since the Unix epoch, if
+    /// its issuer said so: with a trusted signer, after it was signed.
+    pub withdrawn: Option<f64>,
+    /// Whether a certificate was withdrawn has still to be asked online.
+    pub pending: bool,
     /// Signed with SHA-1, through which signatures can be forged.
     pub weak: bool,
     /// What it allows to change: 1 nothing, 2 filling in and signing, 3 annotations too.
@@ -213,6 +239,18 @@ impl From<core::Identity> for SignerIdentity {
             core::Identity::Revoked => SignerIdentity::Revoked,
             core::Identity::Unknown => SignerIdentity::Unknown,
             core::Identity::NotForSigning => SignerIdentity::NotForSigning,
+        }
+    }
+}
+
+impl From<core::Lookup> for CertificateLookup {
+    fn from(lookup: core::Lookup) -> Self {
+        match lookup {
+            core::Lookup::Good => CertificateLookup::Good,
+            core::Lookup::NoAnswer => CertificateLookup::NoAnswer,
+            core::Lookup::TooLate => CertificateLookup::TooLate,
+            core::Lookup::NotOffered => CertificateLookup::NotOffered,
+            core::Lookup::Off => CertificateLookup::Off,
         }
     }
 }
@@ -307,6 +345,9 @@ fn signature(found: core::Signature, own: &[Certificate]) -> SignatureInfo {
         document,
         fault,
         identity: found.identity.map(Into::into),
+        lookup: found.lookup.map(Into::into),
+        withdrawn: found.withdrawn.map(millis),
+        pending: found.pending,
         weak: found.weak,
         permission: found.limits.permission,
         changes: found.changes.into_iter().map(Into::into).collect(),

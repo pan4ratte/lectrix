@@ -72,6 +72,10 @@ pub struct Request {
     pub certify: Option<u8>,
     /// Sign even where a signature that is there doesn't allow another one.
     pub anyway: bool,
+    /// The address of the server that confirms when it was signed (a time stamp), which is
+    /// sent a hash of the signature. If it fails, so does signing
+    /// ([`Error::TimeServer`]).
+    pub time_server: Option<String>,
 }
 
 /// The most characters of a reason or a place.
@@ -169,7 +173,7 @@ pub fn sign_file(
             "only the first signature of a document can certify it".into(),
         ));
     }
-    let room = identity.container_len() + SPARE;
+    let room = identity.container_len(request.time_server.is_some()) + SPARE;
     let xfa_removed = forms::xfa::remove_from_hybrid(&mut doc)?;
     let (field, value) = write_field(&mut doc, identity, request, room)?;
     let save = save_atomic_finished(
@@ -179,7 +183,8 @@ pub fn sign_file(
         target,
         Encrypt::Keep,
         &mut |file| {
-            fill_in(file, password, identity, value, room)?;
+            let server = request.time_server.as_deref();
+            fill_in(file, password, identity, value, room, server)?;
             check(file, password, request.at, &field)
         },
     )?;
@@ -490,13 +495,14 @@ pub fn preview(
 }
 
 /// Fills the signature into `file`, which has room for it: `value` is its dictionary's
-/// object number, `room` how many bytes it may take.
+/// object number, `room` how many bytes it may take, with the stamp of `time_server`.
 fn fill_in(
     file: &Path,
     password: Option<&str>,
     identity: &SigningIdentity,
     value: i32,
     room: usize,
+    time_server: Option<&str>,
 ) -> Result<()> {
     let missing = || Error::InvalidArgument("the signature's place is not in the file".into());
     let start = {
@@ -545,7 +551,7 @@ fn fill_in(
     let mut hash = ring::digest::Context::new(identity.hash().algorithm());
     digest(&mut file, 0, before, &mut hash)?;
     digest(&mut file, after, len, &mut hash)?;
-    let signature = identity.container(hash.finish().as_ref())?;
+    let signature = identity.container(hash.finish().as_ref(), time_server)?;
     if signature.len() > room {
         return Err(Error::InvalidArgument(
             "the signature is longer than its place".into(),

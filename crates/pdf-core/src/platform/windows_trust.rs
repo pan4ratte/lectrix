@@ -1,6 +1,7 @@
 //! Windows: whether the system trusts a certificate, asked of its own chain building
 //! (`CertGetCertificateChain`), so what an administrator or Windows Update distrusts is
-//! distrusted here too. Nothing is fetched: not issuers, not revocation, not roots.
+//! distrusted here too. Nothing is fetched: not issuers, not roots, and not revocation,
+//! which Lectrix looks up itself (`signature/revocation.rs`, ADR 0054).
 
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Security::Cryptography::{
@@ -85,6 +86,10 @@ impl TrustStore for WindowsStore {
             _ => Identity::Unknown,
         }
     }
+
+    fn path(&self, leaf: &Certificate, others: &[Certificate], at: i64) -> Vec<Certificate> {
+        above(leaf, others, at)
+    }
 }
 
 /// The errors Windows finds in the best chain it can build, `None` if it can build none.
@@ -94,7 +99,16 @@ fn chain_errors(leaf: &Certificate, others: &[Certificate], at: i64) -> Option<u
 
 /// The certificates between `leaf` and the one at the top, as far as Windows knows them.
 pub(super) fn issuers(leaf: &Certificate, at: i64) -> Vec<Certificate> {
-    let all = with_chain(leaf, &[], at, |chain| {
+    let mut all = above(leaf, &[], at);
+    // Whoever checks a signature has the one at the top, or doesn't trust it.
+    all.retain(|c| !c.self_issued());
+    all
+}
+
+/// The certificates above `leaf` in the best chain Windows can build, with the one at the
+/// top.
+fn above(leaf: &Certificate, others: &[Certificate], at: i64) -> Vec<Certificate> {
+    with_chain(leaf, others, at, |chain| {
         let mut out = Vec::new();
         if chain.cChain == 0 {
             return out;
@@ -113,11 +127,8 @@ pub(super) fn issuers(leaf: &Certificate, at: i64) -> Vec<Certificate> {
             }
         }
         out
-    });
-    let mut all = all.unwrap_or_default();
-    // Whoever checks a signature has the one at the top, or doesn't trust it.
-    all.retain(|c| !c.self_issued());
-    all
+    })
+    .unwrap_or_default()
 }
 
 /// Has Windows build the best chain it can for `leaf`, and `read` read it; `None` if it can

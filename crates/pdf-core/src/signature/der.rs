@@ -74,14 +74,27 @@ pub fn algorithm(id: &[u8], params: &[u8]) -> Vec<u8> {
 /// A moment (seconds since the Unix epoch) as certificates write it: `UTCTime` up to 2049,
 /// `GeneralizedTime` after it (RFC 5280, 4.1.2.5).
 pub fn time(at: i64) -> Vec<u8> {
-    // `D:YYYYMMDDHHmmSS+00'00'`
-    let date = crate::annot::meta::pdf_date_at(at, 0);
-    let digits = date.get(2..16).unwrap_or("19700101000000");
+    let digits = digits(at);
     if ("1950".."2050").contains(&&digits[..4]) {
         tlv(asn1::UTC_TIME, format!("{}Z", &digits[2..]).as_bytes())
     } else {
-        tlv(asn1::GENERALIZED_TIME, format!("{digits}Z").as_bytes())
+        generalized_time(at)
     }
+}
+
+/// A moment as `GeneralizedTime`, whenever it is.
+pub fn generalized_time(at: i64) -> Vec<u8> {
+    tlv(
+        asn1::GENERALIZED_TIME,
+        format!("{}Z", digits(at)).as_bytes(),
+    )
+}
+
+/// `YYYYMMDDHHmmSS`, in UTC.
+fn digits(at: i64) -> String {
+    // `D:YYYYMMDDHHmmSS+00'00'`
+    let date = crate::annot::meta::pdf_date_at(at, 0);
+    date.get(2..16).unwrap_or("19700101000000").to_owned()
 }
 
 #[cfg(test)]

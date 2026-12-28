@@ -21,6 +21,8 @@ const STORED: Settings = {
 	lookupLanguage: 'system',
 	lookupShortenedNotice: true,
 	checkForUpdates: true,
+	checkCertificatesOnline: true,
+	timeServer: '',
 	smoothZoom: true,
 	smoothAnnotationScroll: true,
 	smoothPageTurn: true,

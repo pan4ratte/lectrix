@@ -2,8 +2,8 @@
 //! write them, what a signed file holds, and that nothing is lost when signing fails.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 use pdf_core::docinfo::PdfA;
@@ -21,8 +21,10 @@ use pdf_core::signature::identity::{NewCertificate, Problem, SigningIdentity, of
 use pdf_core::signature::trust::{Identity, TrustStore};
 use pdf_core::signature::write::{Look, Place, Request, preview, sign_file};
 use pdf_core::signature::x509::Certificate;
-use pdf_core::signature::{ChangeKind, DocumentState, KeyKind, Signature, check_file_at};
-use pdf_core::testgen::{SampleSpec, form_document, sample_document};
+use pdf_core::signature::{
+    ChangeKind, DocumentState, KeyKind, Signature, TimeSource, check_file_at,
+};
+use pdf_core::testgen::{SampleSpec, form_document, sample_document, servers};
 
 /// 27 December 2026, 08:00 UTC.
 const NOW: i64 = 1_798_358_400;
@@ -72,6 +74,7 @@ fn request(place: Place) -> Request {
         offset: 60,
         certify: None,
         anyway: false,
+        time_server: None,
     }
 }
 
@@ -738,4 +741,109 @@ fn a_preview_shows_every_look() {
         .unwrap();
         assert!(image.data.chunks(4).any(|p| p[0] < 128), "{i}");
     }
+}
+
+/// A time server on this computer, that answers with `answer`; its address.
+fn time_server(answer: impl Fn(&str, &[u8]) -> (u16, Vec<u8>) + Send + 'static) -> String {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || servers::serve(&listener, answer));
+    address
+}
+
+fn clock() -> SigningIdentity {
+    SigningIdentity::read(&pfx("time-server"), "secret", NOW).unwrap()
+}
+
+#[test]
+fn a_time_server_confirms_when_it_was_signed() {
+    let dir = out("time-stamp");
+    let source = dir.join("a.pdf");
+    sample(&source, SampleSpec::default());
+    let clock = clock();
+    let own = [clock.certificate.clone()];
+    // Its clock is ahead of the signer's; it sends on once, as some do.
+    let url = time_server(move |path, query| match path {
+        "/moved" => (307, b"/stamp".to_vec()),
+        _ => servers::time_server(&clock, query, NOW + 90),
+    });
+    for (name, identity) in [
+        ("p256", ada()),
+        (
+            "p384",
+            Arc::new(SigningIdentity::read(&pfx("ec384"), "secret", NOW).unwrap()),
+        ),
+    ] {
+        let target = dir.join(format!("{name}.pdf"));
+        let request = Request {
+            time_server: Some(format!("{url}/moved")),
+            ..request(in_box(0))
+        };
+        sign_file(&source, None, &identity, &request, &target).unwrap();
+        qpdf(&target, None);
+        let s = check_file_at(&target, None, &own, &Nobody, NOW)
+            .unwrap()
+            .remove(0);
+        assert_eq!(s.document, DocumentState::Unchanged, "{name}");
+        let server = TimeSource::Server(Identity::Trusted);
+        assert_eq!(s.time, Some((NOW + 90, server)), "{name}");
+    }
+}
+
+#[test]
+fn a_time_server_that_fails_leaves_everything_as_it_was() {
+    let dir = out("time-stamp-fails");
+    let source = dir.join("a.pdf");
+    sample(&source, SampleSpec::default());
+    let before = std::fs::read(&source).unwrap();
+    let kept = Arc::new(Mutex::new(None));
+    let ada = ada();
+    let person = ada.clone();
+    let clock = clock();
+    let url = time_server(move |path, query| match path {
+        // A stamp made for another signature.
+        "/replayed" => kept
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| servers::time_server(&clock, query, NOW))
+            .clone(),
+        // One by a certificate that isn't a time server's.
+        "/person" => servers::time_server(&person, query, NOW),
+        "/refuses" => (200, vec![0x30, 5, 0x30, 3, 2, 1, 2]),
+        "/page" => (200, b"<html>Log in to the network</html>".to_vec()),
+        "/loop" => (302, b"/loop".to_vec()),
+        "/large" => (200, vec![0x30; 200_000]),
+        _ => (503, Vec::new()),
+    });
+    let sign = |address: &str| {
+        let request = Request {
+            time_server: Some(address.into()),
+            ..request(Place::Invisible)
+        };
+        sign_file(&source, None, &ada, &request, &source)
+    };
+    // The first stamp is good, and kept.
+    let first = dir.join("first.pdf");
+    let request = Request {
+        time_server: Some(format!("{url}/replayed")),
+        ..request(Place::Invisible)
+    };
+    sign_file(&source, None, &ada, &request, &first).unwrap();
+    std::fs::remove_file(&first).unwrap();
+    for path in [
+        "replayed", "person", "refuses", "page", "loop", "large", "busy",
+    ] {
+        let e = sign(&format!("{url}/{path}")).unwrap_err();
+        assert!(matches!(e, Error::TimeServer(_)), "{path}: {e:?}");
+    }
+    for address in [
+        "not an address",
+        "ftp://example.test/",
+        "http://127.0.0.1:1/",
+    ] {
+        let e = sign(address).unwrap_err();
+        assert!(matches!(e, Error::TimeServer(_)), "{address}: {e:?}");
+    }
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+    assert_eq!(names(&dir), ["a.pdf"]);
 }

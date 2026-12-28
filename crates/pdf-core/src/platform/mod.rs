@@ -353,13 +353,12 @@ impl KeyStore for NoKeys {
 struct NativeRoots;
 
 #[cfg(not(windows))]
-impl crate::signature::trust::TrustStore for NativeRoots {
-    fn judge(
-        &self,
+impl NativeRoots {
+    fn reach(
         leaf: &Certificate,
         others: &[Certificate],
         at: i64,
-    ) -> crate::signature::trust::Identity {
+    ) -> crate::signature::trust::Judged {
         static ROOTS: std::sync::OnceLock<Vec<Certificate>> = std::sync::OnceLock::new();
         let roots = ROOTS.get_or_init(|| {
             rustls_native_certs::load_native_certs()
@@ -368,6 +367,22 @@ impl crate::signature::trust::TrustStore for NativeRoots {
                 .filter_map(|der| Certificate::parse(der.as_ref()))
                 .collect()
         });
-        crate::signature::trust::follow(leaf, others, at, roots)
+        crate::signature::trust::reach(leaf, others, at, roots)
+    }
+}
+
+#[cfg(not(windows))]
+impl crate::signature::trust::TrustStore for NativeRoots {
+    fn judge(
+        &self,
+        leaf: &Certificate,
+        others: &[Certificate],
+        at: i64,
+    ) -> crate::signature::trust::Identity {
+        NativeRoots::reach(leaf, others, at).identity
+    }
+
+    fn path(&self, leaf: &Certificate, others: &[Certificate], at: i64) -> Vec<Certificate> {
+        NativeRoots::reach(leaf, others, at).path
     }
 }

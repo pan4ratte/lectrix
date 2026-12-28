@@ -363,7 +363,7 @@ fn chains_need_their_issuers() {
     let ca = certificate("ca.der");
     // Without the certificate between them there is no way to the root.
     assert_eq!(
-        trust::follow(&leaf, &[], NOW, std::slice::from_ref(&ca)),
+        trust::reach(&leaf, &[], NOW, std::slice::from_ref(&ca)).identity,
         Identity::Unknown
     );
     // A certificate that may not issue others is no issuer.

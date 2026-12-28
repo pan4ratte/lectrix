@@ -63,6 +63,32 @@ export function certificateNote(c: SigningCertificate, now = Date.now()): { text
 	return notes.length ? { text: notes.join(' '), blocks: false } : null;
 }
 
+/** The address of a time server as Settings has it, which may lack its "http://"; null for
+ * none, or what isn't one. */
+function timeServerAddress(text: string): URL | null {
+	const typed = text.trim();
+	if (!typed) return null;
+	const url = URL.parse(typed.includes('://') ? typed : `http://${typed}`);
+	return url && /^https?:$/.test(url.protocol) && url.hostname && !url.username && !url.password ? url : null;
+}
+
+/** What is wrong with the address typed in Settings; null for nothing, or an empty field. */
+export const timeServerProblem = (text: string): string | null =>
+	!text.trim() || timeServerAddress(text) ? null : 'Enter a web address, such as http://time.example.com.';
+
+/** The time server that confirms when a document is signed, by its host: the one the
+ * certificate names, else the one in Settings; null for none. */
+export const timeServerHost = (c: SigningCertificate | null, setting: string): string | null =>
+	timeServerAddress(c?.timeServer ?? setting)?.host ?? null;
+
+/** What the dialog says of it. */
+export function timeServerText(c: SigningCertificate | null, setting: string): string {
+	const host = timeServerHost(c, setting);
+	if (host) return `${host} confirms the time, and is sent only a hash.`;
+	// (A file's certificate isn't known until its password is typed.)
+	return c && !c.name ? '' : 'No time server confirms the time.';
+}
+
 /** What a certified document can allow after it (section 6.17), as Rust numbers it. */
 export const ALLOWED_AFTER = [
 	{ value: 1, label: 'No changes' },

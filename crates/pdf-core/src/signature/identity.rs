@@ -7,10 +7,11 @@ use ring::signature::{self as sig, EcdsaKeyPair, KeyPair, RsaKeyPair};
 use zeroize::Zeroizing;
 
 use super::asn1::{self, Tlv};
-use super::cms;
+use super::cms::{self, Signed};
 use super::crypto::{Algorithm, Hash, KeyKind, oid};
 use super::der;
 use super::pkcs12;
+use super::timestamp;
 use super::x509::{self, Certificate};
 use crate::error::{Error, Result};
 use crate::platform::KeyStore;
@@ -261,22 +262,50 @@ impl SigningIdentity {
 
     /// The signature of a content whose hash (by [`Self::hash`]) is `digest`: a CMS
     /// container as PAdES asks for it (ETSI EN 319 142-1, level B-B): the certificate named
-    /// in what is signed, and no signing time, which the signature's `/M` gives.
-    pub(super) fn container(&self, digest: &[u8]) -> Result<Vec<u8>> {
-        let attributes = cms::attributes(digest, &self.certificate.fingerprint());
+    /// in what is signed, and no signing time, which the signature's `/M` gives. With the
+    /// address of a time server, its stamp over the signature too (level B-T).
+    pub(super) fn container(&self, digest: &[u8], time_server: Option<&str>) -> Result<Vec<u8>> {
+        let attributes = self.attributes(Signed::Document, digest);
         let signature = self.sign(&der::set_of(asn1::SET, attributes.clone()))?;
-        Ok(self.wrap(attributes, &signature))
+        let stamp = time_server
+            .map(|url| timestamp::ask(url, &signature))
+            .transpose()?;
+        Ok(self.wrap(Signed::Document, attributes, &signature, stamp.as_deref()))
     }
 
     /// The most bytes [`Self::container`] takes. Nothing is signed to know it: a key can
     /// ask for a PIN each time.
-    pub(super) fn container_len(&self) -> usize {
+    pub(super) fn container_len(&self, stamped: bool) -> usize {
         let digest = vec![0; self.hash().algorithm().output_len()];
-        let attributes = cms::attributes(&digest, &self.certificate.fingerprint());
-        self.wrap(attributes, &vec![0; self.kind.max_len()]).len()
+        let stamp = stamped.then(|| vec![0; timestamp::ROOM]);
+        self.wrap(
+            Signed::Document,
+            self.attributes(Signed::Document, &digest),
+            &vec![0; self.kind.max_len()],
+            stamp.as_deref(),
+        )
+        .len()
     }
 
-    fn wrap(&self, attributes: Vec<Vec<u8>>, signature: &[u8]) -> Vec<u8> {
+    /// What a time server says (`info`), signed: a time stamp.
+    pub(super) fn time_stamp(&self, info: &[u8]) -> Result<Vec<u8>> {
+        let signed = Signed::Timestamp(info);
+        let attributes = self.attributes(signed, &self.hash().of(info));
+        let signature = self.sign(&der::set_of(asn1::SET, attributes.clone()))?;
+        Ok(self.wrap(signed, attributes, &signature, None))
+    }
+
+    fn attributes(&self, signed: Signed<'_>, digest: &[u8]) -> Vec<Vec<u8>> {
+        cms::attributes(signed, digest, &self.certificate.fingerprint())
+    }
+
+    fn wrap(
+        &self,
+        signed: Signed<'_>,
+        attributes: Vec<Vec<u8>>,
+        signature: &[u8],
+        stamp: Option<&[u8]>,
+    ) -> Vec<u8> {
         let hash = der::algorithm(self.hash().oid(), &[]);
         let method = match self.kind {
             KeyKind::Rsa { .. } => der::algorithm(&[oid::PKCS1, &[11]].concat(), &der::null()),
@@ -287,7 +316,10 @@ impl SigningIdentity {
             .chain(&self.chain)
             .map(|c| c.der.clone())
             .collect();
+        // Not signed: it is over the signature.
+        let stamp = stamp.map(|token| der::tlv(asn1::context(1), &cms::timestamp_attribute(token)));
         cms::signed_data(
+            signed,
             &hash,
             certificates,
             &der::sequence(&[
@@ -300,6 +332,7 @@ impl SigningIdentity {
                 &der::set_of(asn1::context(0), attributes),
                 &method,
                 &der::octets(signature),
+                stamp.as_deref().unwrap_or_default(),
             ]),
         )
     }

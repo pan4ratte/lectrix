@@ -77,6 +77,9 @@ pub struct SigningCertificate {
     pub for_signing: bool,
     /// Its owner made it themselves.
     pub self_signed: bool,
+    /// The address of the time server it names to sign with; `null` for none, or while it
+    /// isn't known.
+    pub time_server: Option<String>,
 }
 
 /// A certificate to make.
@@ -140,6 +143,11 @@ pub struct SignRequestInput {
     pub certify: Option<u8>,
     /// Signs even where a signature that is there doesn't allow another, as the user chose.
     pub anyway: bool,
+    /// Has a time server confirm when it was signed, if the certificate or Settings name
+    /// one.
+    pub time_stamp: bool,
+    /// Once more after the time server failed: saved where the user picked then.
+    pub again: bool,
 }
 
 /// A document signed and saved.
@@ -187,7 +195,20 @@ pub fn request(place: SignPlace, look: SignLook) -> Result<Request, AppError> {
         offset: look.offset,
         certify: None,
         anyway: false,
+        time_server: None,
     })
+}
+
+/// The time server to sign with: the one `certificate` names, else the one in Settings,
+/// which may be typed without its "http://".
+pub fn time_server(certificate: &Certificate, setting: &str) -> Option<String> {
+    let setting = Some(setting.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| match s.contains("://") {
+            true => s.to_owned(),
+            false => format!("http://{s}"),
+        });
+    certificate.time_server.clone().or(setting)
 }
 
 /// What the user is told when signing, or drawing how it will look, fails.
@@ -285,6 +306,7 @@ impl Kept {
             valid: certificate.is_none_or(|c| c.valid_at(now())),
             for_signing: certificate.is_none_or(Certificate::may_sign_documents),
             self_signed: certificate.is_some_and(Certificate::self_issued),
+            time_server: certificate.and_then(|c| c.time_server.clone()),
         }
     }
 }
@@ -299,6 +321,8 @@ pub struct SigningCertificates {
     file: Option<PathBuf>,
     kept: Mutex<Vec<Kept>>,
     system: &'static dyn KeyStore,
+    /// Where a document was to be saved when its time server failed.
+    target: Mutex<Option<(u32, PathBuf)>>,
 }
 
 impl SigningCertificates {
@@ -319,7 +343,19 @@ impl SigningCertificates {
             file,
             kept: Mutex::new(kept),
             system,
+            target: Mutex::default(),
         }
+    }
+
+    /// Remembers where document `id` was to be saved, to sign it again without asking.
+    pub fn keep_target(&self, id: u32, target: PathBuf) {
+        *self.target.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, target));
+    }
+
+    /// Where document `id` was to be saved, which is then forgotten, as any other's is.
+    pub fn take_target(&self, id: u32) -> Option<PathBuf> {
+        let kept = self.target.lock().unwrap_or_else(|e| e.into_inner()).take();
+        kept.filter(|(of, _)| *of == id).map(|(_, target)| target)
     }
 
     pub fn list(&self) -> Vec<SigningCertificate> {
@@ -608,6 +644,34 @@ mod tests {
         token.plugged_in.store(true, Ordering::Relaxed);
         assert_eq!(names(&again.list()), ["Cy", "Ada", "Bo"]);
         assert!(again.open("system:0123", &none, None).is_err());
+    }
+
+    #[test]
+    fn the_time_server_is_the_certificates_or_the_one_in_settings() {
+        let none = SigningCertificates::with(None, &Nothing);
+        let mut certificate = none.make(new("a long password")).unwrap().0.certificate;
+        assert_eq!(time_server(&certificate, "  "), None);
+        assert_eq!(
+            time_server(&certificate, " time.example.com/stamp ").as_deref(),
+            Some("http://time.example.com/stamp")
+        );
+        let own = "https://time.example.org";
+        assert_eq!(time_server(&certificate, own).as_deref(), Some(own));
+        certificate.time_server = Some("http://issuer.example.com".into());
+        assert_eq!(
+            time_server(&certificate, own).as_deref(),
+            Some("http://issuer.example.com")
+        );
+    }
+
+    #[test]
+    fn a_place_to_save_is_remembered_once_and_for_its_document() {
+        let none = SigningCertificates::with(None, &Nothing);
+        none.keep_target(7, "a.pdf".into());
+        assert_eq!(none.take_target(7), Some("a.pdf".into()));
+        assert_eq!(none.take_target(7), None);
+        none.keep_target(7, "a.pdf".into());
+        assert_eq!(none.take_target(8), None);
     }
 
     /// Lists written before the system's certificates were in them.

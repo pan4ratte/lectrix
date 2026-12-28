@@ -2855,6 +2855,12 @@ pub struct Settings {
     pub lookup_shortened_notice: bool,
     /// Whether Lectrix looks for a new release once a day (ADR 0011).
     pub check_for_updates: bool,
+    /// Whether, as a signed document opens, the issuers of trusted signers' certificates are
+    /// asked if they withdrew them (section 6.17, ADR 0054).
+    pub check_certificates_online: bool,
+    /// The address of the time server that confirms when a document was signed, for
+    /// certificates that name none (section 6.17); empty for none.
+    pub time_server: String,
     /// Whether zooming in or out a step glides instead of jumping (section 6.1).
     pub smooth_zoom: bool,
     /// Whether picking an annotation in the list scrolls to it smoothly (section 6.5).
@@ -2955,6 +2961,8 @@ pub struct SettingsInput {
     pub lookup_language: String,
     pub lookup_shortened_notice: bool,
     pub check_for_updates: bool,
+    pub check_certificates_online: bool,
+    pub time_server: String,
     pub smooth_zoom: bool,
     pub smooth_annotation_scroll: bool,
     pub smooth_page_turn: bool,
@@ -3080,6 +3088,9 @@ pub enum ErrorCode {
     ScriptRefused,
     /// A signature doesn't allow the change (section 6.17): the user may make it anyway.
     SignatureLimits,
+    /// The time server gave no stamp, so the document wasn't signed: the user may try again,
+    /// or sign without one.
+    TimeServer,
 }
 
 impl AppError {
@@ -3250,6 +3261,11 @@ impl From<pdf_core::Error> for AppError {
             )
             .with_code(ErrorCode::SignatureLimits),
             E::SigningCertificate(problem) => crate::signing::problem(problem),
+            E::TimeServer(_) => AppError::new(
+                "The time server didn’t confirm when the document was signed.",
+                Some("Check your internet connection, then try again, or sign without a time stamp."),
+            )
+            .with_code(ErrorCode::TimeServer),
             E::TooLargeToSign => AppError::new(
                 "This file is too large to sign: a signed file can have 2 GB at most.",
                 Some("Compress it first (File > Compress…), or split it."),

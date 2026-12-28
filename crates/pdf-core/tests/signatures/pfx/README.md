@@ -17,3 +17,6 @@ its own, `ca`), as `openssl pkcs12 -export -inkey KEY -in CERT -certfile ca.crt`
 
 `windows.p12` is `3des.p12` read and written again by Windows (.NET's
 `X509Certificate2.Export`).
+
+`time-server.p12` is the certificate of a time server, for the tests that run one
+(ADR 0054), made by `../make_revocation.py`.

@@ -37,7 +37,9 @@
 		certificateNote,
 		certificateProblems,
 		emptyCertificate,
-		placeText
+		placeText,
+		timeServerHost,
+		timeServerText
 	} from './signing.ts';
 
 	const request = $derived(app.signRequest);
@@ -69,6 +71,7 @@
 	const file = $derived(certificate?.source === 'file' ? certificate : null);
 	const labels = $derived(certificateLabels(certificates));
 	const note = $derived(certificate ? certificateNote(certificate) : null);
+	const timeServer = $derived(app.settings?.timeServer ?? '');
 	/** Only the first signature of a document can certify it. */
 	const certifiable = $derived(shown.current !== null && !shown.current.tab.fileFlags.signed);
 	const ink = $derived(large === 'drawn' ? signatures.of('signature') : null);
@@ -217,14 +220,20 @@
 		error = '';
 		passwordError = '';
 		try {
-			const done = await signAndSave(current.tab, {
-				certificate: certificate.id,
-				password,
-				place: current.place,
-				look,
-				certify: certifiable && certifying ? allowed : null,
-				anyway: current.anyway
-			});
+			const done = await signAndSave(
+				current.tab,
+				{
+					certificate: certificate.id,
+					password,
+					place: current.place,
+					look,
+					certify: certifiable && certifying ? allowed : null,
+					anyway: current.anyway,
+					timeStamp: true,
+					again: false
+				},
+				timeServerHost(certificate, timeServer)
+			);
 			busy = false;
 			if (done) close();
 		} catch (e) {
@@ -477,9 +486,9 @@
 							</div>
 						{/if}
 					{/if}
-					<p class="setting-note">
-						Signing saves the document, with any unsaved changes, and can’t be undone. Lectrix offers a name of its own, so the
-						unsigned file stays.
+					<p class="setting-note" data-sign-time-server>
+						Signing saves unsaved changes too, and can’t be undone. The unsigned file stays as it is.
+						{certificate ? timeServerText(certificate, timeServer) : ''}
 					</p>
 				{/if}
 
@@ -500,7 +509,7 @@
 						<button type="submit" class="button button-primary" disabled={!input || busy} data-certificate-save>Save certificate…</button>
 					{:else}
 						<button type="button" class="button" disabled={busy} onclick={close}>Cancel</button>
-						<button type="submit" class="button button-primary" disabled={!ready} data-sign-save>Sign and save…</button>
+						<button type="submit" class="button button-primary" disabled={!ready} data-sign-save>{busy ? 'Signing…' : 'Sign and save…'}</button>
 					{/if}
 				</div>
 			</form>

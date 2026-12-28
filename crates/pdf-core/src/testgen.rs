@@ -5,6 +5,7 @@
 //! performance checks a large file of known shape.
 
 pub mod books;
+pub mod servers;
 
 use mupdf::pdf::{PdfDocument, PdfObject};
 use mupdf::{Buffer, Font, SimpleFontEncoding};

@@ -1,14 +1,14 @@
 <script lang="ts">
 	// Over a signed document (section 6.17): who signed it, whether it is what they signed,
 	// and the way to the details. It also has the signatures checked: when the document
-	// opens, and again whenever its file or the trusted certificates change.
+	// opens, and again whenever its file, the trusted certificates or the setting change.
 	import { X } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 
 	import { app } from '#lib/stores/app.svelte.ts';
 	import type { DocTab } from '#lib/stores/doc.svelte.ts';
 
-	import { checkDocument, trust } from './check.svelte.ts';
+	import { checkDocument, checkKey } from './check.svelte.ts';
 	import { bannerText, worstTone } from './signatures.ts';
 	import ToneIcon from './ToneIcon.svelte';
 
@@ -21,8 +21,7 @@
 	$effect(() => {
 		const checked = doc;
 		if (!checked.fileFlags.signed) return;
-		void checked.fileVersion;
-		void trust.version;
+		void checkKey(checked);
 		untrack(() => void checkDocument(checked));
 	});
 </script>

@@ -584,9 +584,11 @@ export const closeOtherWindows = () => invoke<void>('close_other_windows');
 export const getPageText = (id: number, page: number) =>
 	invoke<PageText>('get_page_text', { id, page });
 
-/** The digital signatures in the document's file, checked without going online (section
- * 6.17): changes not saved yet are not part of it. */
-export const checkSignatures = (id: number) => invoke<SignatureInfo[]>('check_signatures', { id });
+/** The digital signatures in the document's file, checked (section 6.17): changes not saved
+ * yet are not part of it. `online` has their issuers asked whether certificates were
+ * withdrawn, if Settings allow it, which can take seconds; without it, a signature that
+ * waits for an answer is `pending`. */
+export const checkSignatures = (id: number, online: boolean) => invoke<SignatureInfo[]>('check_signatures', { id, online });
 /** Opens the version a signature is over (`SignatureInfo.end`) as a document of its own, for
  * reading only. */
 export const openSignedVersion = (id: number, end: number) => invoke<OpenResult>('open_signed_version', { id, end });
@@ -616,7 +618,8 @@ export const openSigningCertificate = (certificate: string, password: string) =>
 export const previewSignature = (certificate: string, look: SignLook, width: number, height: number, scale: number) =>
 	invoke<string | null>('preview_signature', { certificate, look, width, height, scale });
 /** Signs a document and saves it, with its unsaved changes, where the user picks; null if
- * they cancel. */
+ * they cancel. Throws the code `timeServer` if the time server fails: the request can be
+ * made `again`, which doesn't ask where to save. */
 export const signDocument = (id: number, request: SignRequestInput) =>
 	invoke<SignedSave | null>('sign_document', { id, request });
 /** Whether the signatures in the document allow another one at `place`; throws the code

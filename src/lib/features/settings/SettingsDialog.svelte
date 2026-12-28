@@ -150,8 +150,6 @@
 						{#if draft}
 							{#if g.panel?.kind === 'shortcuts'}
 								<ShortcutsPanel {draft} {commit} bind:capturing />
-							{:else if g.panel?.kind === 'certificates'}
-								<TrustedCertificates />
 							{/if}
 							{#each g.sections as section, i (i)}
 								<section class="settings-section" aria-label={section.title}>
@@ -168,6 +166,7 @@
 									</div>
 								</section>
 							{/each}
+							{#if g.panel?.kind === 'certificates'}<TrustedCertificates />{/if}
 						{/if}
 					</Tabs.Content>
 				{/each}

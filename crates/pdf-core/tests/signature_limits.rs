@@ -74,6 +74,7 @@ fn request(place: Place, certify: Option<u8>) -> Request {
         offset: 0,
         certify,
         anyway: false,
+        time_server: None,
     }
 }
 

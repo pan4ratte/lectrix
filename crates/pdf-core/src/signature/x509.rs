@@ -8,12 +8,14 @@ use super::der;
 const DIGITAL_SIGNATURE: u8 = 0x80;
 const NON_REPUDIATION: u8 = 0x40;
 const KEY_CERT_SIGN: u8 = 0x04;
+const CRL_SIGN: u8 = 0x02;
 
 /// Uses a certificate can be limited to (`extKeyUsage`), as the bytes of their identifiers.
 mod usage {
     pub const ANY: &[u8] = &[0x55, 0x1d, 0x25, 0x00];
     pub const EMAIL: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x04];
     pub const TIME_STAMPING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x08];
+    pub const OCSP_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x09];
     /// Document signing: RFC 9336, Microsoft's and Adobe's.
     pub const DOCUMENTS: [&[u8]; 3] = [
         &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x24],
@@ -56,6 +58,13 @@ pub struct Certificate {
     key_usage: Option<u8>,
     uses: Option<Vec<Vec<u8>>>,
     pub key_id: Option<Vec<u8>>,
+    /// Where its issuer says whether it was withdrawn: servers to ask (OCSP), and lists of
+    /// those withdrawn (CRL). Web addresses, as the certificate has them.
+    pub ocsp: Vec<String>,
+    pub crls: Vec<String>,
+    /// The time server its issuer gives its owner to sign with (Adobe's extension), if it
+    /// takes requests from anyone.
+    pub time_server: Option<String>,
     /// An extension marked critical that Lectrix doesn't know: it must not be relied on.
     unknown_critical: bool,
 }
@@ -101,6 +110,9 @@ impl Certificate {
             key_usage: None,
             uses: None,
             key_id: None,
+            ocsp: Vec::new(),
+            crls: Vec::new(),
+            time_server: None,
             unknown_critical: false,
         };
         while let Some(field) = fields.next()? {
@@ -146,9 +158,13 @@ impl Certificate {
                 }
                 // Subject key identifier.
                 [0x55, 0x1d, 0x0e] => self.key_id = Some(Tlv::parse(value)?.body.to_vec()),
+                // Addresses: one that can't be read is one that isn't there.
+                [0x55, 0x1d, 0x1f] => self.crls = crl_points(value).unwrap_or_default(),
+                AUTHORITY_ACCESS => self.ocsp = ocsp_servers(value).unwrap_or_default(),
+                TIME_SERVER => self.time_server = time_server(value),
                 // Names and policies that change nothing for a signature: alternative
-                // names, certificate policies, authority key id, CRL points.
-                [0x55, 0x1d, 0x11 | 0x12 | 0x20 | 0x23 | 0x1f] => {}
+                // names, certificate policies, authority key id.
+                [0x55, 0x1d, 0x11 | 0x12 | 0x20 | 0x23] => {}
                 _ => self.unknown_critical |= critical,
             }
         }
@@ -239,10 +255,92 @@ impl Certificate {
             .is_some_and(|uses| uses.iter().any(|u| u == usage::TIME_STAMPING))
     }
 
+    /// Whether it may issue certificates.
+    pub fn is_authority(&self) -> bool {
+        self.authority
+    }
+
+    /// Whether it signs lists of withdrawn certificates.
+    pub(super) fn may_sign_lists(&self) -> bool {
+        self.key_usage.is_none_or(|u| u & CRL_SIGN != 0)
+    }
+
+    /// Whether its issuer had it made to say which certificates are withdrawn.
+    pub(super) fn may_answer_for_issuer(&self) -> bool {
+        !self.unknown_critical
+            && self
+                .uses
+                .as_ref()
+                .is_some_and(|uses| uses.iter().any(|u| u == usage::OCSP_SIGNING))
+    }
+
     /// Its SHA-256 fingerprint.
     pub fn fingerprint(&self) -> Vec<u8> {
         Hash::Sha256.of(&self.der)
     }
+}
+
+/// `1.3.6.1.5.5.7.1.1`: where the issuer can be asked, and its own certificate be had.
+const AUTHORITY_ACCESS: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x01];
+const OCSP: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01];
+/// Adobe's `1.2.840.113583.1.1.9.1`: the time server to sign with.
+const TIME_SERVER: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x2f, 0x01, 0x01, 0x09, 0x01];
+
+/// A web address in a `GeneralName`.
+fn web_address(name: Tlv<'_>) -> Option<String> {
+    let text = std::str::from_utf8(name.body).ok()?;
+    let known = ["http://", "https://"].iter().any(|scheme| {
+        text.get(..scheme.len())
+            .is_some_and(|t| t.eq_ignore_ascii_case(scheme))
+    });
+    (name.tag == asn1::context_primitive(6) && known).then(|| text.to_owned())
+}
+
+fn ocsp_servers(value: &[u8]) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for access in Tlv::parse(value)?.children().all()? {
+        let mut access = access.children();
+        if access.expect(asn1::OID)?.body == OCSP {
+            out.extend(access.next()?.and_then(web_address));
+        }
+    }
+    Some(out)
+}
+
+/// The addresses of a distribution point's name (`DistributionPointName`, in its `[0]`).
+pub(super) fn point_addresses(point: Tlv<'_>) -> Option<Vec<String>> {
+    // (`[1]` would be a name relative to the issuer's: no address.)
+    let names = match point.children().take(asn1::context(0)) {
+        Some(full) => full.children().all()?,
+        None => Vec::new(),
+    };
+    Some(names.into_iter().filter_map(web_address).collect())
+}
+
+fn crl_points(value: &[u8]) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for point in Tlv::parse(value)?.children().all()? {
+        let mut parts = point.children();
+        let name = parts.take(asn1::context(0));
+        // One for some reasons only, or signed by somebody else than the issuer.
+        if parts.next()?.is_some() {
+            continue;
+        }
+        if let Some(name) = name {
+            out.extend(point_addresses(name)?);
+        }
+    }
+    Some(out)
+}
+
+fn time_server(value: &[u8]) -> Option<String> {
+    let mut parts = Tlv::parse(value)?.children();
+    parts.expect(asn1::INTEGER)?;
+    let address = web_address(parts.next()??)?;
+    let wants_login = parts
+        .take(asn1::BOOLEAN)
+        .is_some_and(|b| b.body.first().is_some_and(|&b| b != 0));
+    (!wants_login).then_some(address)
 }
 
 /// Whom a certificate made here is for.

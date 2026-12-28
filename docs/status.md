@@ -117,11 +117,11 @@ three jobs, all built: the view with PDFs and pictures (section 6.16, ADR 0047),
 pages from file taking pictures (section 6.7), and e-books in both (ADR 0048). In full:
 [planned-create.md](status/planned-create.md).
 
-## Planned digital signatures
+## Digital signatures, as planned
 
 Checking signatures, then signing with a certificate (PFX file, self-signed, the Windows
-store), certifying, and going online for revocation and timestamps, in four jobs. Jobs 1
-to 3 (checking, signing, certifying) are built (section 6.17); the feature comes before OCR. In full:
+store), certifying, and going online for revocation and time stamps, in four jobs, all
+built (section 6.17, ADR 0051 to 0054). OCR comes next. In full:
 [planned-signatures.md](status/planned-signatures.md).
 
 ## Planned translation
