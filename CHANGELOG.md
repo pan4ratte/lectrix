@@ -13,7 +13,12 @@ Check who signed a PDF, and sign your own with a certificate.
 ### Start screen
 
 - A **Sign with certificate** card signs a PDF with your digital certificate, straight from the start screen.
+- In the list of recent files, a new button on each file opens its location.
 - Changed: After an update, the note beside Lectrix's name sums up what the new version brings. Click anywhere on it to see all the changes.
+- Changed: Names and folders in the list of recent files use the whole width of the row, and make way for the buttons only under the pointer.
+- Changed: In the list of recent files, a pinned file has a small star on its icon.
+- Changed: In the grid of recent files, the previews fade out at the top and bottom as you scroll.
+- Fixed: In the grid of recent files, the shadow of the file under the pointer was cut off at the edges.
 
 ### Bookmarks
 

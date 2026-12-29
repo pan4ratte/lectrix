@@ -41,6 +41,7 @@
 	import type { CommandName } from '#lib/commands.ts';
 	import { PLATFORM } from '#lib/platform.ts';
 	import { scrollAxes } from '#lib/scrollAxes.ts';
+	import { scrollFade } from '#lib/scrollFade.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
 	import FileSymbol from './FileSymbol.svelte';
@@ -222,6 +223,18 @@
 	</button>
 {/snippet}
 
+{#snippet folderButton(file: RecentFile, className: string, size: number)}
+	<button
+		type="button"
+		class="icon-button recent-folder {className}"
+		aria-label="{SHOW_IN_FOLDER}: {file.name}"
+		data-tip={SHOW_IN_FOLDER}
+		onclick={() => void showInFolder(file)}
+	>
+		<FolderOpen {size} aria-hidden="true" />
+	</button>
+{/snippet}
+
 {#snippet fileMenu(file: RecentFile)}
 	<ContextMenu.Portal>
 		<ContextMenu.Content class="menu-content">
@@ -346,7 +359,7 @@
 					</div>
 
 					<div class="recent-area">
-						<div class="recent-scroll" class:recent-scroll-grid={app.recentFilesGrid}>
+						<div class="recent-scroll" class:recent-scroll-grid={app.recentFilesGrid} {@attach scrollFade}>
 							{#if app.recentFilesGrid}
 								<ul class="recent-grid" class:recent-enter={switched} aria-labelledby="recent-heading">
 									{#each app.recent as file, i (file.index)}
@@ -424,6 +437,10 @@
 															<span class="recent-file-tile">
 																<!-- Decorative: the name says what it is. -->
 																<FileSymbol />
+																{#if file.pinned}
+																	<!-- Decorative: the row's Pin button says it is pinned. -->
+																	<span class="recent-pin-mark"><Star size={14} aria-hidden="true" /></span>
+																{/if}
 															</span>
 															<span class="recent-file-text">
 																<span class="recent-file-name">{file.name}</span>
@@ -437,6 +454,7 @@
 															</span>
 														</button>
 														<span class="recent-actions">
+															{@render folderButton(file, '', 16)}
 															{@render pinButton(file, '', 16)}
 															{@render removeButton(file, '', 16)}
 														</span>

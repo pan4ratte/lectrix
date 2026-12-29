@@ -249,29 +249,61 @@ test('a recent file can be pinned to the top of the list, and its menu shows it 
 		await (await browser.$('button*=pin-a.pdf')).waitForDisplayed({ timeoutMsg: 'pin-a.pdf is not in the recent list' });
 		const names = () =>
 			browser.execute(() => [...document.querySelectorAll('.recent-row .recent-file-name')].map((n) => n.textContent?.trim() ?? ''));
-		/** Each row's star: pinned or not, and whether it shows. */
+		/** Each row's star button: pinned or not, whether it shows, and the mark on its icon. */
 		const stars = () =>
 			browser.execute(() =>
 				[...document.querySelectorAll('.recent-pin')].map((b) => ({
 					pressed: b.getAttribute('aria-pressed'),
-					opacity: getComputedStyle(b).opacity
+					opacity: getComputedStyle(b).opacity,
+					mark: (() => {
+						const mark = b.closest('.recent-row')?.querySelector('.recent-pin-mark');
+						return mark ? getComputedStyle(mark).opacity : null;
+					})()
 				}))
 			);
 		assert.deepEqual(await names(), ['pin-b.pdf', 'pin-a.pdf']);
 
-		// The star shows under the pointer; pressed, the file goes to the top and its star stays.
+		// The star shows under the pointer; pressed, the file goes to the top and its icon keeps a star,
+		// which gives way to the button under the pointer.
 		const row = await browser.$('.recent-row*=pin-a.pdf');
 		await row.moveTo();
 		await (await browser.$('button[aria-label="Pin pin-a.pdf"]')).click();
 		await browser.waitUntil(async () => (await names())[0] === 'pin-a.pdf', { timeoutMsg: 'the pinned file did not go to the top' });
+		await (await browser.$('.recent-row*=pin-a.pdf')).moveTo();
+		await browser.waitUntil(async () => (await stars())[0].opacity === '1' && (await stars())[0].mark === '0', {
+			timeoutMsg: `under the pointer, the stars are ${JSON.stringify(await stars())}`
+		});
 		await (await browser.$('h2=Recent files')).moveTo();
 		await browser.waitUntil(
 			async () => {
 				const [pinned, other] = await stars();
-				return pinned.pressed === 'true' && pinned.opacity === '1' && other.pressed === 'false' && other.opacity === '0';
+				return pinned.pressed === 'true' && pinned.opacity === '0' && pinned.mark === '1' && other.pressed === 'false' && other.opacity === '0' && other.mark === null;
 			},
 			{ timeoutMsg: `the stars are ${JSON.stringify(await stars())}` }
 		);
+
+		// The text runs under the buttons, which take clicks only while they show; the folder
+		// button shows the file in its folder.
+		const reach = () =>
+			browser.execute(() => {
+				const other = [...document.querySelectorAll('.recent-row')].find((r) => r.textContent.includes('pin-b.pdf'));
+				const text = other.querySelector('.recent-file-text').getBoundingClientRect();
+				const actions = other.querySelector('.recent-actions').getBoundingClientRect();
+				return {
+					full: Math.abs(text.right - actions.right) < 1,
+					clicks: getComputedStyle(other.querySelector('.recent-remove')).pointerEvents,
+					faded: getComputedStyle(other.querySelector('.recent-file-text')).maskImage !== 'none'
+				};
+			});
+		assert.deepEqual(await reach(), { full: true, clicks: 'none', faded: false });
+		await (await browser.$('.recent-row*=pin-b.pdf')).moveTo();
+		await browser.waitUntil(async () => (await reach()).faded, { timeoutMsg: 'the text does not make way for the buttons' });
+		assert.deepEqual(await reach(), { full: true, clicks: 'auto', faded: true });
+		await browser.saveScreenshot(join(OUT, 'recent-list-hover.png'));
+		await (await browser.$('button[aria-label="Open file location: pin-b.pdf"]')).click();
+		await browser.waitUntil(() => existsSync(shownLog) && readFileSync(shownLog, 'utf8').trim() !== '', { timeoutMsg: 'the folder button showed nothing' });
+		assert.equal(readFileSync(shownLog, 'utf8').trim().toLowerCase().replaceAll('\\', '/'), second.toLowerCase().replaceAll('\\', '/'));
+		rmSync(shownLog, { force: true });
 
 		// In the grid, the star is at the preview's top left, remove at its top right.
 		await (await browser.$('button[aria-label="Grid"]')).click();

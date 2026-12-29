@@ -335,8 +335,8 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       The same for a file in a folder whose name has spaces and non-Latin letters.
 - [ ] Move a recent file elsewhere, then **Open file location**: its folder opens alone.
       Delete the folder too: a notification says the folder is no longer there.
-- [ ] Pin a file with its star, close Lectrix and start it again: still at the top, its
-      star filled.
+- [ ] Pin a file with its star, close Lectrix and start it again: still at the top, a
+      small star on its file icon (in the grid, its star filled).
 - [ ] Drag a recent file onto each tool, from the list and from the grid: its name follows
       the pointer, the tool under it lifts in blue, and the tool works on that file. In a
       narrow window with a long list, drag a file from the bottom to the top edge: the start

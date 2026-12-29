@@ -2,9 +2,10 @@
 // the cards of a last row that is not full stretch to fill it.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { launch, waitForDocument } from '../lib/app.mjs';
+import { OUT, launch, waitForDocument } from '../lib/app.mjs';
 import { sample } from '../lib/pdfcli.mjs';
 
 /** The tool cards' widths, to the pixel, with `extra` copies of the last one added first. */
@@ -97,6 +98,37 @@ test('a long list of recent files scrolls by itself beside the tools, the start 
 			};
 		});
 		assert.deepEqual(level, { list: 0, heading: 10 }, 'the list starts level with the tools, its heading just above it');
+
+		// The grid: level with the tools too, with room round its cards for their shadow, and
+		// fading at an end only while there is more past it.
+		await (await browser.$('button[aria-label="Grid"]')).click();
+		await (await browser.$('.recent-card')).waitForDisplayed();
+		const grid = () =>
+			browser.execute(() => {
+				const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+				const style = document.querySelector('.recent-scroll').style;
+				return {
+					level: Math.abs(box('.recent-card').top - box('.start-tool').top) <= 1,
+					top: style.getPropertyValue('--fade-top'),
+					bottom: style.getPropertyValue('--fade-bottom')
+				};
+			});
+		await browser.waitUntil(async () => (await grid()).level && (await grid()).bottom === '40px', { timeoutMsg: `the grid is ${JSON.stringify(await grid())}` });
+		assert.equal((await grid()).top, '0px');
+		assert.equal((await scrolling(browser)).screen, 0, 'the grid makes the start screen scroll');
+		await (await browser.$('.recent-card')).moveTo();
+		await browser.pause(400);
+		await browser.saveScreenshot(join(OUT, 'recent-grid-hover.png'));
+		const scrollTo = (end) =>
+			browser.execute((toEnd) => {
+				const list = document.querySelector('.recent-scroll');
+				list.scrollTop = toEnd ? list.scrollHeight : 120;
+			}, end);
+		await scrollTo(false);
+		await browser.waitUntil(async () => (await grid()).top === '40px' && (await grid()).bottom === '40px', { timeoutMsg: 'no fades midway' });
+		await browser.saveScreenshot(join(OUT, 'recent-grid-fade.png'));
+		await scrollTo(true);
+		await browser.waitUntil(async () => (await grid()).bottom === '0px', { timeoutMsg: 'the last cards stay faded' });
 	} finally {
 		await stop();
 	}

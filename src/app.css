@@ -2705,8 +2705,11 @@ button.shortcut-key:hover,
 	flex-direction: column;
 	margin-top: 34px;
 }
-/* The heading's row, just above the list in either layout. */
+/* The heading's row, just above the list in either layout, and over the room the grid takes
+   above its cards. */
 .recent-head {
+	position: relative;
+	z-index: 1;
 	height: 32px;
 	margin-bottom: 10px;
 }
@@ -2726,12 +2729,6 @@ button.shortcut-key:hover,
 	border-radius: 16px;
 	background: var(--lectrix-surface-raised);
 	box-shadow: var(--lectrix-shadow-rest);
-}
-/* The grid's cards lift under the pointer: room round them for that and their shadow, the
-   cards themselves still level with the tools. */
-.recent-scroll-grid {
-	margin: -6px;
-	padding: 6px;
 }
 /* The tools' column, the gap and room for the recent files' table (its name column a
    little wider than the date's). */
@@ -2762,6 +2759,31 @@ button.shortcut-key:hover,
 		flex: 0 1 auto;
 		overflow-x: hidden;
 		overflow-y: auto;
+	}
+	/* The grid's cards lift under the pointer: room round them for that and their shadow,
+	   which the scrolling would cut off, the cards themselves still level with the tools.
+	   Cards scrolled part of the way out fade at the top and bottom (scrollFade.ts says how
+	   deep); the scrollbar, in the strip at the right, does not. A card that takes the
+	   keyboard focus scrolls clear of the fades. */
+	.start-split .recent-scroll-grid {
+		--recent-fade: linear-gradient(
+			to bottom,
+			transparent,
+			#000 var(--fade-top, 0px),
+			#000 calc(100% - var(--fade-bottom, 0px)),
+			transparent
+		);
+		margin: -18px -24px -32px;
+		padding: 18px 24px 32px;
+		scroll-padding: 44px 0;
+		-webkit-mask-image: var(--recent-fade), linear-gradient(#000, #000);
+		mask-image: var(--recent-fade), linear-gradient(#000, #000);
+		-webkit-mask-position: 0 0, 100% 0;
+		mask-position: 0 0, 100% 0;
+		-webkit-mask-repeat: no-repeat;
+		mask-repeat: no-repeat;
+		-webkit-mask-size: 100% 100%, 16px 100%;
+		mask-size: 100% 100%, 16px 100%;
 	}
 }
 
@@ -2919,9 +2941,10 @@ button.shortcut-key:hover,
 }
 
 /* Recent files, as a table or a grid of first pages (a switch beside the heading). Each row
-   or card is one button (stretched over it), plus a pin button and a remove button that
-   show while the row or card is hovered or has the keyboard focus; a pinned file's star
-   always shows. */
+   or card is one button (stretched over it), plus a pin button and a remove button (and, in
+   the table, one that shows the file in its folder) that show while the row or card is
+   hovered or has the keyboard focus. A pinned file's star always shows on its card; in the
+   table, a small one on its file icon stands for it. */
 .recent-heading {
 	color: var(--lectrix-fg-strong);
 	font-size: 15px;
@@ -2946,7 +2969,7 @@ button.shortcut-key:hover,
 	outline-offset: -2px;
 	border-radius: 4px;
 }
-:is(.recent-pin, .recent-remove) {
+:is(.recent-folder, .recent-pin, .recent-remove) {
 	position: relative;
 	z-index: 1;
 	color: var(--lectrix-fg-muted);
@@ -2954,14 +2977,14 @@ button.shortcut-key:hover,
 	transition-duration: var(--lectrix-duration-fast);
 	transition-property: opacity, background-color, color;
 }
-:is(.recent-row, .recent-card):is(:hover, :has(:focus-visible)) :is(.recent-pin, .recent-remove),
-.recent-pinned {
+:is(.recent-row, .recent-card):is(:hover, :has(:focus-visible)) :is(.recent-folder, .recent-pin, .recent-remove),
+.recent-card .recent-pinned {
 	opacity: 1;
 }
 .recent-pinned {
 	color: var(--lectrix-accent);
 }
-.recent-pin:hover:not(:disabled) {
+:is(.recent-folder, .recent-pin):hover:not(:disabled) {
 	background: var(--lectrix-tint-strong);
 	color: var(--lectrix-accent);
 }
@@ -2994,8 +3017,11 @@ button.shortcut-key:hover,
    under the pointer or the keyboard focus takes the accent's tint and the tools' blue edge,
    and the lines beside it go; its icon takes the accent. Pressed, the row sinks
    a little and a ripple runs from where it was pressed. The name's button is stretched over
-   the row; the pin and remove buttons sit over it. */
+   the row. Its text runs to the row's end; the folder, pin and remove buttons come over that
+   end under the pointer or the keyboard focus, and the text fades out before them. */
 .recent-row {
+	/* The three buttons' width, 2 px apart. */
+	--recent-actions-w: 88px;
 	position: relative;
 	display: flex;
 	height: 56px;
@@ -3061,6 +3087,7 @@ button.shortcut-key:hover,
 /* The file icon (FileSymbol.svelte): the letter and the square's edge in one grey at rest;
    under the pointer both take the accent, as a tool's tile edge turns blue. */
 .recent-file-tile {
+	position: relative;
 	display: flex;
 	flex-shrink: 0;
 	color: var(--lectrix-fg-muted);
@@ -3072,8 +3099,33 @@ button.shortcut-key:hover,
 .recent-file-text {
 	display: flex;
 	min-width: 0;
+	flex: 1;
 	flex-direction: column;
 	gap: 2px;
+}
+/* A pinned file's mark: a small star over the icon's lower right corner, edged in the card's
+   surface to stand clear of it. It gives way to the star button while the buttons show. */
+.recent-pin-mark {
+	position: absolute;
+	right: -6px;
+	bottom: -5px;
+	color: var(--lectrix-accent);
+	transition: opacity var(--lectrix-duration-fast);
+}
+.recent-pin-mark svg {
+	overflow: visible;
+	fill: currentColor;
+	paint-order: stroke;
+	stroke: var(--lectrix-surface-raised);
+	stroke-width: 7px;
+}
+.recent-row:is(:hover, :has(:focus-visible)) .recent-pin-mark {
+	opacity: 0;
+}
+.recent-row:is(:hover, :has(:focus-visible)) .recent-file-text {
+	--recent-text-fade: linear-gradient(to left, transparent var(--recent-actions-w), #000 calc(var(--recent-actions-w) + 28px));
+	-webkit-mask-image: var(--recent-text-fade);
+	mask-image: var(--recent-text-fade);
 }
 .recent-file-name {
 	overflow: hidden;
@@ -3103,12 +3155,20 @@ button.shortcut-key:hover,
 .recent-missing :is(.recent-file-name, .recent-file-tile) {
 	opacity: 0.6;
 }
+/* Out of sight, the buttons take no clicks (a tap on the text under them opens the file);
+   between them, the row does. */
 .recent-actions {
+	position: absolute;
+	top: 14px;
+	right: 12px;
 	display: flex;
-	flex-shrink: 0;
 	gap: 2px;
+	pointer-events: none;
 }
-.recent-list :is(.recent-pin, .recent-remove) {
+.recent-row:is(:hover, :has(:focus-visible)) .recent-actions > button {
+	pointer-events: auto;
+}
+.recent-list :is(.recent-folder, .recent-pin, .recent-remove) {
 	width: 28px;
 	height: 28px;
 	border-radius: 7px;
@@ -4303,8 +4363,8 @@ aside[data-pane].pane-overlay > .pane-resizer {
 	/* Over the inline `auto` of the context menu's trigger (Bits UI). */
 	pointer-events: none !important;
 }
-:root.recent-dragging .recent-dragged :is(.recent-pin, .recent-remove) {
-	pointer-events: none;
+:root.recent-dragging .recent-dragged :is(.recent-folder, .recent-pin, .recent-remove) {
+	pointer-events: none !important;
 }
 
 /* ----- bookmarks tree ----- */
