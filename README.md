@@ -156,9 +156,8 @@ What you write in Lectrix opens as you made it in Acrobat, in Edge, Chrome and F
 | Add and remove passwords | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Fill forms | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Make forms | ✅ | ✅ | ✅ | ✅ | Plus³ | ❌ | ❌ | ✅ |
-| **What Lectrix doesn't do yet** | | | | | | | | |
-| Recognise text in scans (OCR) | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Digital signatures | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Recognise text in scans (OCR) | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Edit the text on a page | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Redaction | Planned | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 
