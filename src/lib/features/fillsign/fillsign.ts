@@ -128,7 +128,7 @@ export function stepSize(kind: FillSignKind, size: number, direction: 1 | -1): n
 }
 
 /** Today's date as Add date writes it: the system's short form with digits, its long form,
- * or a fixed one (Settings > Forms, or the menu of Add date). */
+ * or a fixed one (Settings > Forms and signatures, or the menu of Add date). */
 export function todayText(now: Date = new Date(), format: DateFormat = 'short', locale?: string): string {
 	const dd = String(now.getDate()).padStart(2, '0');
 	const mm = String(now.getMonth() + 1).padStart(2, '0');

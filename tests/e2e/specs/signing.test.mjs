@@ -333,7 +333,7 @@ test('a time server confirms when a document is signed, and one that fails is as
 	try {
 		await waitForDocument(browser);
 		await browser.keys(['Control', ',']);
-		const tab = await browser.$('//*[@role="tab"][contains(., "Signatures")][contains(@class, "settings-tab")]');
+		const tab = await browser.$('//*[@role="tab"][contains(., "Forms and signatures")][contains(@class, "settings-tab")]');
 		await tab.waitForDisplayed();
 		await tab.click();
 		const field = await browser.$('#setting-timeServer');

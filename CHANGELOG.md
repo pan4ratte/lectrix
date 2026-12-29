@@ -8,7 +8,7 @@ the wording, translations): docs/releasing.md, "The changelog".
 
 ## Unreleased
 
-Check who signed a PDF, and sign your own with a certificate.
+Check who signed a PDF, and sign or certify your own with a digital certificate; find any setting in a tidier Settings window, see your place in the bookmarks as you read, and get clearer notifications.
 
 ### Start screen
 
@@ -28,7 +28,7 @@ Check who signed a PDF, and sign your own with a certificate.
 ### Digital signatures
 
 - Open a signed PDF, and Lectrix tells you who signed it and whether it has changed since.
-- Lectrix asks the issuer of a signer's certificate whether it has been withdrawn, and says so if it has. To keep Lectrix from asking, turn off **Settings > Signatures > Look up whether certificates were withdrawn**.
+- Lectrix asks the issuer of a signer's certificate whether it has been withdrawn, and says so if it has. To keep Lectrix from asking, turn off **Settings > Forms and signatures > Ask issuers if a certificate was withdrawn**.
 - The new **Signatures** panel shows each signature's signer, time and reason, and what was changed after it. Click a change to go to its page.
 - **View signed version** opens the document exactly as it was signed.
 - **Document > Sign with certificate** signs a PDF digitally, so anyone can check that it is yours and hasn't changed since. Drag a box where the signature goes, click a signature field, or keep the signature invisible.
@@ -36,10 +36,19 @@ Check who signed a PDF, and sign your own with a certificate.
 - On Windows, sign with the certificates Windows keeps too, including those on a smart card or a USB token. Windows asks for the PIN.
 - **Certify the document** when you sign it, and choose what others may do afterwards: nothing, fill in forms and sign, or comment as well.
 - Choose how your signature looks: your name or your handwritten signature, with or without the date, reason and location.
-- A time server can confirm when you signed, so your signature stays valid once your certificate expires. Lectrix uses the one your certificate names, or the one you enter in **Settings > Signatures**.
+- A time server can confirm when you signed, so your signature stays valid once your certificate expires. Lectrix uses the one your certificate names, or the one you enter in **Settings > Forms and signatures**.
 - The signed PDF is saved beside the original, which stays as it was. Signing a PDF again keeps the earlier signatures valid.
-- Trust a signer's certificate yourself, once you have compared its fingerprint with them. **Settings > Signatures** lists the ones you trust.
+- Trust a signer's certificate yourself, once you have compared its fingerprint with them. **Settings > Forms and signatures** lists the ones you trust.
 - Changed: Lectrix keeps to what the signers of a document allow. It asks before a change that would break a signature, and opens a document certified against all changes for reading only.
+
+### Settings
+
+- The new **Search settings** field finds any setting or keyboard shortcut, and takes you to it.
+- A small sample page in **Settings > Appearance** shows what brightness, contrast, sepia, inverted colours and greyscale do, as you change them.
+- In **Settings > Toolbars**, pick the place of the annotation toolbar from pictures.
+- In **Settings > Shortcuts**, buttons over the list take you to a group of commands, and stay in view as you scroll.
+- Changed: The Settings window is larger and tidier, with settings in clear groups, shorter descriptions, and tick boxes for things you choose several of. **Viewing** is now **Reading** and **Look up**, and forms and signatures share a page.
+- Fixed: Hints inside empty fields were too pale to read easily, here and in the rest of Lectrix.
 
 ### Installation and updates
 

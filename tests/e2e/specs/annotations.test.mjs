@@ -464,14 +464,14 @@ test('quick tools over selected text, the annotation bar, and where the toolbar 
 		);
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Toolbars')).click();
-		assert.equal(await (await browser.$('#setting-toolbarDock')).getAttribute('data-disabled'), null, 'where it is docked is not offered');
-		await (await browser.$('#setting-toolbarStyle')).click();
-		await (await browser.$('[role="option"]*=Floating over the pages')).click();
-		await browser.waitUntil(async () => (await (await browser.$('#setting-toolbarDock')).getAttribute('data-disabled')) !== null, {
-			timeoutMsg: 'where it is docked stays offered while the toolbar floats'
-		});
-		await (await browser.$('#setting-toolbarPosition')).click();
-		await (await browser.$('[role="option"]*=Top')).click();
+		const places = () =>
+			browser.execute(() =>
+				[...document.querySelectorAll('#setting-toolbarPlace [role="radio"]')].map((r) => `${r.textContent.trim()}${r.getAttribute('aria-checked') === 'true' ? '*' : ''}`)
+			);
+		assert.deepEqual(await places(), ['Top*', 'Left', 'Right', 'Floating'], 'a picture for each place, the one in use chosen');
+		await (await browser.$('#setting-toolbarPlace [data-place="floating"]')).click();
+		await browser.waitUntil(async () => (await places()).join() === 'Top,Left,Right,Floating*', { timeoutMsg: 'Floating was not chosen' });
+		await (await (await browser.$('#setting-toolbarPosition')).$('[role="radio"]*=Top')).click();
 		await (await browser.$('label*=Show only when the pointer is near')).click();
 		assert.equal(await (await browser.$('#setting-toolbarVisibility')).getAttribute('aria-checked'), 'true');
 		await closeSettings(browser);
@@ -511,10 +511,9 @@ test('quick tools over selected text, the annotation bar, and where the toolbar 
 		// controls, always shown. The floating options stay: full screen floats it.
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Toolbars')).click();
-		await (await browser.$('#setting-toolbarStyle')).click();
-		await (await browser.$('[role="option"]*=Docked beside the pages')).click();
-		assert.equal(await (await browser.$('#setting-toolbarVisibility')).getAttribute('data-disabled'), null);
-		assert.equal(await (await browser.$('#setting-toolbarPosition')).getAttribute('data-disabled'), null);
+		await (await browser.$('#setting-toolbarPlace [data-place="top"]')).click();
+		assert.equal(await (await browser.$('#setting-toolbarVisibility')).isEnabled(), true);
+		assert.equal(await (await browser.$('#setting-toolbarPosition [role="radio"]')).isEnabled(), true);
 		await closeSettings(browser);
 		await browser.waitUntil(
 			() =>
@@ -551,8 +550,7 @@ test('quick tools over selected text, the annotation bar, and where the toolbar 
 		// over the pages, and the stroke width's button shows the number alone.
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Toolbars')).click();
-		await (await browser.$('#setting-toolbarDock')).click();
-		await (await browser.$('[role="option"]*=Left')).click();
+		await (await browser.$('#setting-toolbarPlace [data-place="left"]')).click();
 		await closeSettings(browser);
 		const stackedBar = () =>
 			browser.execute(() => {
@@ -608,8 +606,7 @@ test('quick tools over selected text, the annotation bar, and where the toolbar 
 		// Back above the pages, where the rest of this test expects it.
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Toolbars')).click();
-		await (await browser.$('#setting-toolbarDock')).click();
-		await (await browser.$('[role="option"]*=Top')).click();
+		await (await browser.$('#setting-toolbarPlace [data-place="top"]')).click();
 		await closeSettings(browser);
 		await (await browser.$('[data-view-bar] [role=toolbar][aria-label="Annotation tools"]')).waitForExist({
 			timeoutMsg: 'the toolbar did not go back above the pages'
@@ -619,7 +616,7 @@ test('quick tools over selected text, the annotation bar, and where the toolbar 
 		// then has the cursor in its comment there, and no comment panel.
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Annotations')).click();
-		await (await browser.$('label*=Add a comment after marking text')).click();
+		await (await browser.$('label*=Open a comment after marking text')).click();
 		await closeSettings(browser);
 		await (await browser.$('[role=document]')).click();
 		await browser.keys('h');
@@ -656,7 +653,7 @@ test('quick tools over selected text, the annotation bar, and where the toolbar 
 		// (yellow, not the pink given to one above).
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Annotations')).click();
-		await (await browser.$('label*=Use the last colour and opacity')).click();
+		await (await browser.$('label*=Remember the last colour and opacity')).click();
 		await closeSettings(browser);
 		await (await browser.$('[role=toolbar][aria-label="Annotation tools"] button[aria-label="Underline"]')).click();
 		const docked = await browser.$('[role=toolbar][aria-label="Annotation tools"]');
@@ -859,7 +856,7 @@ test('the colour panel opens under the pointer, and Settings changes its presets
 		// Settings: without opening on hover, the button opens its colours on a click only.
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Annotations')).click();
-		await (await browser.$('label*=Open the colours when the pointer is on their button')).click();
+		await (await browser.$('label*=Show colours on hover')).click();
 		assert.equal(await (await browser.$('#setting-colorPanelOnHover')).getAttribute('aria-checked'), 'false');
 		await closeSettings(browser);
 		await rest();

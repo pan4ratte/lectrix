@@ -1,9 +1,11 @@
 <script lang="ts">
 	// Settings > Shortcuts (section 6.6): every command that can have a keyboard shortcut,
-	// in groups, with a search field that filters them, then the keys with a fixed use. A
-	// shortcut is a chip whose key is a button: pressing it, then the new keys, changes it;
-	// Backspace takes it away and Esc leaves it. The plus at the end of a row adds one (a
-	// command can have several), and a shortcut that was added has an x that removes it.
+	// in groups, with a search field that filters them and a row of buttons that go to a group,
+	// both kept in view as the list scrolls, then the keys with a fixed use. A shortcut is a
+	// chip whose key is a button: pressing it, then the new keys, changes it; Backspace takes
+	// it away and Esc leaves it. The plus at the end of a row (Add, for a command without any)
+	// adds one (a command can have several), and a shortcut that was added has an x that
+	// removes it.
 	import { Plus, Search, X } from '@lucide/svelte';
 	import { tick } from 'svelte';
 
@@ -57,7 +59,38 @@
 		})).filter((g) => g.commands.length > 0)
 	);
 	const fixed = $derived(FIXED_KEYS.filter((f) => matches(`fixed keys ${f.label} ${f.keys} ${displayShortcut(f.keys)}`)));
+	/** The groups there are to go to, and the one at the top of the list. */
+	const FIXED = 'Fixed keys';
+	const titles = [...SHORTCUT_GROUPS.map((g) => g.title), FIXED];
+	const listed = $derived(new Set([...groups.map((g) => g.title), ...(fixed.length > 0 ? [FIXED] : [])]));
+	let current = $state(titles[0] ?? '');
 	const changed = $derived(Object.keys(draft.shortcuts).length > 0);
+
+	const sections = () => [...(root?.querySelectorAll<HTMLElement>('[data-shortcut-group]') ?? [])];
+	/** How far under the top of the list a group's title is when it is gone to: the height of
+	 * the search field and the buttons, which stay there. */
+	const headHeight = () => root?.querySelector<HTMLElement>('.shortcut-head')?.offsetHeight ?? 0;
+
+	/** Follows the list: the button of the group at its top is the one marked. */
+	$effect(() => {
+		const list = root?.closest<HTMLElement>('.settings-scroll');
+		if (!list) return;
+		const follow = () => {
+			const top = list.getBoundingClientRect().top + headHeight() + 24;
+			const passed = sections().filter((s) => s.getBoundingClientRect().top <= top);
+			const atEnd = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+			current = (atEnd ? sections().at(-1) : (passed.at(-1) ?? sections()[0]))?.dataset.shortcutGroup ?? '';
+		};
+		list.addEventListener('scroll', follow, { passive: true });
+		return () => list.removeEventListener('scroll', follow);
+	});
+
+	function goToGroup(title: string) {
+		const list = root?.closest<HTMLElement>('.settings-scroll');
+		const section = sections().find((s) => s.dataset.shortcutGroup === title);
+		if (!list || !section) return;
+		list.scrollTop += section.getBoundingClientRect().top - list.getBoundingClientRect().top - headHeight() - 8;
+	}
 
 	function set(c: ShortcutCommand, keys: readonly string[]) {
 		draft.shortcuts = withKeys(draft.shortcuts, c.command, keys);
@@ -141,29 +174,42 @@
 	}
 </script>
 
-<div bind:this={root}>
-	<div class="flex items-center gap-2">
-		<div class="field shortcut-search flex h-[32px] min-w-0 flex-1 items-center gap-2 px-2">
-			<Search size={14} class="shrink-0 text-fg-muted" aria-hidden="true" />
-			<input
-				id="setting-shortcuts"
-				type="search"
-				class="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
-				placeholder="Search shortcuts"
-				aria-label="Search shortcuts"
-				bind:value={query}
-			/>
+<div bind:this={root} class="settings-sections">
+	<div class="shortcut-head">
+		<div class="flex items-center gap-2">
+			<div class="field shortcut-search flex h-[32px] min-w-0 flex-1 items-center gap-2 px-2">
+				<Search size={14} class="shrink-0 text-fg-muted" aria-hidden="true" />
+				<input
+					id="setting-shortcuts"
+					type="search"
+					class="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+					placeholder="Search commands or keys"
+					aria-label="Search commands or keys"
+					bind:value={query}
+				/>
+			</div>
+			<button type="button" class="button" disabled={!changed} onclick={() => void resetAll()}>Reset all&hellip;</button>
 		</div>
-		<button type="button" class="button" disabled={!changed} onclick={() => void resetAll()}>Reset all&hellip;</button>
+		<div class="shortcut-jumps" role="group" aria-label="Go to a group">
+			{#each titles as name (name)}
+				<button
+					type="button"
+					class="shortcut-jump"
+					aria-current={current === name && listed.has(name) ? 'true' : undefined}
+					disabled={!listed.has(name)}
+					onclick={() => goToGroup(name)}
+				>
+					{name}
+				</button>
+			{/each}
+		</div>
+		<p class="setting-note">Click a shortcut and press the new keys. Backspace removes it, Esc cancels.</p>
 	</div>
-	<p class="setting-note mt-2 mb-4">
-		Click a shortcut, then press its new keys; the plus adds another. Backspace removes it, Esc keeps it.
-	</p>
 
 	{#each groups as g (g.title)}
-		<section class="settings-section" aria-label={g.title}>
+		<section class="settings-section" aria-label={g.title} data-shortcut-group={g.title}>
 			<h3 class="settings-section-title">{g.title}</h3>
-			<div class="flex flex-col">
+			<div class="setting-card">
 				{#each g.commands as c (c.command)}
 					{@const keys = keysOf(c.command, draft.shortcuts)}
 					{@const active = recording?.command === c.command ? recording.slot : -1}
@@ -209,15 +255,15 @@
 							{/each}
 							<button
 								type="button"
-								class="icon-button size-6"
+								class={keys.length === 0 && active < 0 ? 'shortcut-add' : 'icon-button size-6'}
 								class:invisible={keys.length >= MAX_KEYS}
 								disabled={keys.length >= MAX_KEYS}
 								data-add
 								aria-label="Add a shortcut for {c.label}"
-								data-tip="Add a shortcut"
+								data-tip={keys.length === 0 ? undefined : 'Add a shortcut'}
 								onclick={() => record(c, keys.length)}
 							>
-								<Plus size={14} aria-hidden="true" />
+								{#if keys.length === 0 && active < 0}Add{:else}<Plus size={14} aria-hidden="true" />{/if}
 							</button>
 						</div>
 						{#if active >= 0 && problem}
@@ -230,10 +276,12 @@
 	{/each}
 
 	{#if fixed.length > 0}
-		<section class="settings-section" aria-label="Fixed keys">
-			<h3 class="settings-section-title">Fixed keys</h3>
-			<p class="setting-note">These work where the focus is and can&rsquo;t be changed.</p>
-			<div class="flex flex-col">
+		<section class="settings-section" aria-label={FIXED} data-shortcut-group={FIXED}>
+			<div>
+				<h3 class="settings-section-title">{FIXED}</h3>
+				<p class="setting-note">These work where the focus is and can&rsquo;t be changed.</p>
+			</div>
+			<div class="setting-card">
 				{#each fixed as f (f.keys)}
 					<div class="shortcut-row">
 						<span class="min-w-0 flex-1 text-[13px]">{f.label}</span>
@@ -245,6 +293,6 @@
 	{/if}
 
 	{#if groups.length === 0 && fixed.length === 0}
-		<p class="setting-note mt-6" role="status">No shortcut matches &ldquo;{query}&rdquo;.</p>
+		<p class="setting-note" role="status">No shortcut matches &ldquo;{query}&rdquo;.</p>
 	{/if}
 </div>

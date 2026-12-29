@@ -64,12 +64,13 @@ test('the primary and the destructive button keep their text readable under the 
 		await (await browser.$('button.button-primary*=Add files')).waitForDisplayed();
 		await check(browser, 'section[aria-label="Combine files"] button.button-primary:not(:disabled)', 'the primary button');
 
-		// Settings > General ends with the destructive Restore defaults….
+		// Settings > General ends with Restore defaults…, whose question has the destructive button.
 		await browser.keys(['Control', ',']);
-		const restore = await browser.$('button.button-danger');
+		const restore = await browser.$('button.button-danger-quiet');
 		await restore.waitForExist({ timeoutMsg: 'Settings has no destructive button' });
-		await restore.scrollIntoView();
-		await check(browser, 'button.button-danger', 'the destructive button');
+		await restore.click();
+		await (await browser.$('[role="alertdialog"] button.button-danger')).waitForDisplayed({ timeoutMsg: 'the question has no destructive button' });
+		await check(browser, '[role="alertdialog"] button.button-danger', 'the destructive button');
 	} finally {
 		await stop();
 	}

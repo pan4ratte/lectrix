@@ -54,8 +54,8 @@ test('the user trusts a signer, and Settings takes it back', async () => {
 		assert.match(await (await panel(browser)).getText(), /You trust the signer’s certificate\./);
 
 		await browser.keys(['Control', ',']);
-		const tab = await browser.$('//*[@role="tab"][contains(., "Signatures")][contains(@class, "settings-tab")]');
-		await tab.waitForDisplayed({ timeoutMsg: 'Settings has no Signatures group' });
+		const tab = await browser.$('//*[@role="tab"][contains(., "Forms and signatures")][contains(@class, "settings-tab")]');
+		await tab.waitForDisplayed({ timeoutMsg: 'Settings has no Forms and signatures group' });
 		await tab.click();
 		const row = await browser.$('[data-trusted-certificate="Solo Example"]');
 		await row.waitForDisplayed({ timeoutMsg: 'Settings does not list the certificate' });

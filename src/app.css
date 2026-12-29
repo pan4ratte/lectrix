@@ -51,6 +51,11 @@
 	--lectrix-surface: #f9fafb;
 	--lectrix-surface-raised: #f9fafb;
 	--lectrix-menu: #e4e9f1;
+	/* A card of settings on a dialog, and the lines round it and between its rows. */
+	--lectrix-group: #ffffff;
+	--lectrix-group-line: #e3e8ef;
+	/* The quiet text on a card: a step brighter in the dark theme, whose cards are lighter. */
+	--lectrix-group-fg-muted: var(--lectrix-fg-muted);
 	/* Light menus have the canvas's colour, so their edge is a step darker than other lines. */
 	--lectrix-menu-line: var(--lectrix-line-strong);
 	--lectrix-canvas: #e4e9f1;
@@ -100,6 +105,8 @@
 	--lectrix-danger: #c9303a;
 	--lectrix-danger-fg: #ffffff;
 	--lectrix-danger-bg: #f9edef;
+	/* Red words on a plain button (Restore defaults…): a step further from the button. */
+	--lectrix-danger-text: #b8262f;
 	--lectrix-info-bg: #eef4fd;
 	--lectrix-caution-bg: #fcf3e2;
 	/* A signature that holds, and one with something to know about it. */
@@ -235,6 +242,10 @@
 		--lectrix-danger: #e85a5f;
 		--lectrix-danger-fg: #1b0b0c;
 		--lectrix-danger-bg: #2f1618;
+		--lectrix-danger-text: #f0858a;
+		--lectrix-group: #23262c;
+		--lectrix-group-line: #2e323a;
+		--lectrix-group-fg-muted: #a8b1bf;
 		--lectrix-info-bg: #181f29;
 		--lectrix-caution-bg: #2b2213;
 		--lectrix-success: #5fc48c;
@@ -292,6 +303,10 @@
 	--lectrix-danger: #e85a5f;
 	--lectrix-danger-fg: #1b0b0c;
 	--lectrix-danger-bg: #2f1618;
+	--lectrix-danger-text: #f0858a;
+	--lectrix-group: #23262c;
+	--lectrix-group-line: #2e323a;
+	--lectrix-group-fg-muted: #a8b1bf;
 	--lectrix-info-bg: #181f29;
 	--lectrix-caution-bg: #2b2213;
 	--lectrix-success: #5fc48c;
@@ -373,6 +388,11 @@ body {
 	h2,
 	h3 {
 		color: var(--lectrix-fg-strong);
+	}
+	/* Text to be read, so at the contrast of the other quiet text. */
+	::placeholder {
+		color: var(--lectrix-fg-muted);
+		opacity: 1;
 	}
 }
 
@@ -1222,6 +1242,10 @@ textarea.form-input {
 	border-color: transparent;
 	background: var(--lectrix-danger-hover);
 }
+/* The same, where a question follows that has the red button: a plain button, its words red. */
+.button-danger-quiet {
+	color: var(--lectrix-danger-text);
+}
 
 .field {
 	padding: 0 8px;
@@ -1750,7 +1774,7 @@ textarea.form-input {
 	line-height: 16px;
 }
 /* Settings > Shortcuts (ShortcutsPanel.svelte): a command per row, its shortcuts as chips,
-   then the button that adds one. A chip's key is a button that changes it; one that was
+   then the button that adds one (Add, where there is none). A chip's key is a button that changes it; one that was
    added has a button that removes it. The chip being pressed anew is outlined in the
    accent. */
 .shortcut-search input:focus-visible {
@@ -3386,6 +3410,9 @@ button.shortcut-key:hover,
 :root[data-platform='macos'] .settings-dialog {
 	height: min(540px, calc(100vh - 51px));
 }
+:root[data-platform='macos'] .settings-window {
+	height: min(640px, calc(100vh - 51px));
+}
 :root[data-platform='macos'] .whats-new {
 	max-height: min(620px, calc(100vh - 51px));
 }
@@ -3421,10 +3448,9 @@ button.shortcut-key:hover,
 	padding: 0 8px;
 }
 
-/* Settings: the groups as tabs down the left side, in the panes' colour, and the chosen
-   group's rows at the right, which scroll under the close button. Each row has
-   its name and description at the left and its control at the right; in a narrow window the
-   control moves under the name. */
+/* Settings, and a document's properties, which share the look: the groups as tabs down the
+   left side, in the panes' colour, and the chosen group's page at the right. Settings' own
+   (its cards of rows, its search) is under .settings-window below. */
 .settings-dialog {
 	display: flex;
 	width: 760px;
@@ -3611,8 +3637,488 @@ button.shortcut-key:hover,
 	font-size: 12px;
 	line-height: 1.4;
 }
-/* At the dialog's top right (the dialog is fixed, so it places it), opaque, since the rows
-   scroll under it. */
+/* The Settings window (section 6.6): larger, with a search field over the groups; each
+   section of a group is a card of rows under its title, and the group's name stays put while
+   they scroll. A row has its name and note at the left and its control at the right; where
+   there is no room for both, the control moves under the name. */
+.settings-window {
+	width: 880px;
+	height: min(640px, calc(100vh - 32px));
+}
+.settings-window .settings-nav {
+	width: 208px;
+	gap: 10px;
+	padding: 16px 10px 12px;
+}
+.settings-window .settings-title {
+	padding: 0 8px;
+}
+.settings-search {
+	position: relative;
+	flex-shrink: 0;
+}
+.settings-search input {
+	width: 100%;
+	height: 32px;
+	padding-left: 30px;
+	font-size: 13px;
+}
+.settings-search svg {
+	position: absolute;
+	top: 9px;
+	left: 9px;
+	color: var(--lectrix-fg-muted);
+	pointer-events: none;
+}
+/* While something is searched for, no group is the one shown. */
+.settings-tabs-searching .settings-mark {
+	visibility: hidden;
+}
+.settings-tabs-searching .settings-tab[data-state='active'] {
+	color: inherit;
+}
+.settings-tabs-searching .settings-tab[data-state='active'] svg {
+	color: inherit;
+}
+.settings-window .settings-page {
+	min-width: 0;
+	padding: 0;
+	overflow: hidden;
+}
+.settings-window .settings-page:not([hidden]) {
+	display: flex;
+	flex-direction: column;
+}
+.settings-window .settings-heading {
+	margin: 0;
+	padding: 16px 56px 12px 24px;
+	font-size: 20px;
+	line-height: 28px;
+}
+.settings-scroll {
+	display: flex;
+	min-height: 0;
+	flex: 1;
+	flex-direction: column;
+	gap: 24px;
+	padding: 4px 12px 28px 24px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	container-type: inline-size;
+}
+/* What the keyboard or a script brings into view stops under the fixed head of Shortcuts. */
+.settings-scroll:has(.shortcut-head) {
+	scroll-padding-top: 116px;
+}
+.settings-scroll > * {
+	flex-shrink: 0;
+}
+.settings-sections {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+}
+.settings-window .settings-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0;
+}
+.settings-section-head {
+	display: flex;
+	align-items: flex-end;
+	gap: 16px;
+}
+.settings-window .settings-section-title {
+	margin: 0;
+	line-height: 20px;
+}
+/* What puts a section's settings back, across from its title, while there is something to. */
+.section-action {
+	display: inline-flex;
+	height: 24px;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: -2px;
+	padding: 0 8px;
+	border-radius: var(--radius-control);
+	color: var(--lectrix-accent);
+	font-size: 12px;
+	font-weight: 500;
+}
+.section-action:hover {
+	background: var(--lectrix-hover);
+}
+.section-action:disabled {
+	visibility: hidden;
+}
+.setting-card {
+	--lectrix-fg-muted: var(--lectrix-group-fg-muted);
+	border: 1px solid var(--lectrix-group-line);
+	border-radius: 8px;
+	background: var(--lectrix-group);
+}
+.setting-card > * + * {
+	border-top: 1px solid var(--lectrix-group-line);
+}
+.settings-window .setting-row {
+	min-height: 48px;
+	padding: 8px 16px;
+	border-bottom: 0;
+}
+/* Names stand out from the notes under them, in the dark theme too. */
+.settings-window .setting-label {
+	color: var(--lectrix-fg-strong);
+	font-size: 13px;
+}
+/* The members of a set as tick boxes, in as many columns as there is room for, or in one
+   column for each kind. */
+.setting-ticks,
+.setting-columns {
+	display: grid;
+	gap: 0 16px;
+	padding: 8px;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+.setting-columns {
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.setting-column-title {
+	padding: 4px 8px;
+	color: var(--lectrix-fg-muted);
+	font-size: 12px;
+	font-weight: 500;
+}
+.setting-tick {
+	display: flex;
+	min-height: 32px;
+	align-items: center;
+	gap: 10px;
+	padding: 0 8px;
+	border-radius: var(--radius-control);
+	color: var(--lectrix-fg-strong);
+	font-size: 13px;
+}
+.setting-tick:hover:not([data-disabled]) {
+	background: var(--lectrix-hover);
+}
+.setting-tick[data-disabled] {
+	color: var(--lectrix-fg-muted);
+}
+.setting-tick[data-disabled] .checkbox {
+	opacity: 0.45;
+}
+.setting-tick-icon {
+	display: flex;
+	color: var(--lectrix-fg-muted);
+}
+/* A page beside the rows, shown as they say. */
+.setting-card-preview {
+	display: flex;
+}
+.setting-preview-rows {
+	min-width: 0;
+	flex: 1;
+	border-top: 0;
+}
+/* The sliders fit beside their names, which are short. */
+.setting-preview-rows .setting-row > :first-child {
+	flex-basis: 90px;
+}
+.setting-preview-rows > * + * {
+	border-top: 1px solid var(--lectrix-group-line);
+}
+.page-preview {
+	display: flex;
+	width: 212px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border-right: 1px solid var(--lectrix-group-line);
+	border-radius: 7px 0 0 7px;
+	background: var(--lectrix-canvas);
+}
+@container (width < 480px) {
+	.page-preview {
+		display: none;
+	}
+}
+/* The page is white with black text in both themes, as documents are, and its picture is a
+   band of stars in a night sky: what is on a page, not part of the app's look, so these
+   colours aren't tokens. */
+.preview-page {
+	--preview-paper: #ffffff;
+	--preview-ink: #1b1b1b;
+	--preview-sky: #1c2c54;
+	--preview-glow: #c08a5a;
+	--preview-core: #fbe9cd;
+	position: relative;
+	width: 164px;
+	overflow: hidden;
+	border-radius: 2px;
+	box-shadow: 0 1px 6px var(--lectrix-page-shadow);
+	color: var(--preview-ink);
+	font-size: 10px;
+	line-height: 14px;
+}
+.preview-layer {
+	position: relative;
+}
+.preview-paper {
+	padding: 16px 14px;
+	background: var(--preview-paper);
+}
+.preview-paper strong {
+	display: block;
+	margin-bottom: 6px;
+	font-size: 13px;
+	line-height: 16px;
+}
+.preview-picture {
+	display: block;
+	width: 100%;
+	margin: 8px 0;
+}
+.preview-sky {
+	fill: var(--preview-sky);
+}
+.preview-glow {
+	fill: var(--preview-glow);
+	opacity: 0.75;
+}
+.preview-core {
+	fill: var(--preview-core);
+}
+.preview-highlight {
+	position: absolute;
+	top: 16px;
+	left: 12px;
+	width: 95px;
+	height: 16px;
+}
+/* Where the annotation toolbar is: a picture of the window for each place, the chosen one
+   framed in the accent. */
+.toolbar-places {
+	display: grid;
+	gap: 12px;
+	padding: 16px;
+	grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+}
+.toolbar-place {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	border-radius: 8px;
+	color: var(--lectrix-fg-muted);
+	font-size: 13px;
+}
+.toolbar-place[aria-checked='true'] {
+	color: var(--lectrix-fg-strong);
+	font-weight: 500;
+}
+.toolbar-place:focus-visible {
+	outline-offset: 3px;
+}
+.toolbar-picture {
+	display: block;
+	width: 100%;
+	overflow: hidden;
+	border-radius: 6px;
+	box-shadow: 0 0 0 1px var(--lectrix-line-strong);
+}
+.toolbar-place:hover .toolbar-picture {
+	box-shadow: 0 0 0 1px var(--lectrix-fg-muted);
+}
+.toolbar-place[aria-checked='true'] .toolbar-picture {
+	box-shadow: 0 0 0 2px var(--lectrix-accent);
+}
+.toolbar-drawing {
+	display: block;
+	width: 100%;
+}
+.drawn-canvas {
+	fill: var(--lectrix-canvas);
+}
+/* A page is white in both themes, as is the text cursor's black on it. */
+.drawn-page {
+	fill: var(--lectrix-handle);
+}
+.drawn-text {
+	fill: var(--lectrix-fg-muted);
+	opacity: 0.4;
+}
+.drawn-page-text {
+	fill: var(--lectrix-text-caret);
+	opacity: 0.22;
+}
+.drawn-highlight {
+	mix-blend-mode: multiply;
+}
+.drawn-bar {
+	fill: var(--lectrix-chrome);
+}
+.drawn-line {
+	stroke: var(--lectrix-line-strong);
+	stroke-width: 0.7;
+}
+.drawn-accent {
+	fill: var(--lectrix-accent);
+}
+.drawn-tab {
+	fill: var(--lectrix-tab-active);
+	stroke: var(--lectrix-tab-active-line);
+	stroke-width: 0.6;
+}
+.drawn-field {
+	fill: var(--lectrix-surface);
+	stroke: var(--lectrix-line-strong);
+	stroke-width: 0.6;
+}
+.drawn-stroke {
+	fill: none;
+	stroke: var(--lectrix-fg-muted);
+	stroke-width: 0.7;
+}
+.drawn-floating {
+	fill: var(--lectrix-surface-raised);
+	stroke: var(--lectrix-line-strong);
+	stroke-width: 0.6;
+	filter: drop-shadow(0 1px 2px var(--lectrix-page-shadow));
+}
+.drawn-colour {
+	stroke: var(--lectrix-line-strong);
+	stroke-width: 0.5;
+}
+.drawn-active {
+	fill: var(--lectrix-row-selected);
+	stroke: var(--lectrix-accent);
+	stroke-width: 0.7;
+}
+.drawn-tool {
+	color: var(--lectrix-fg);
+}
+.drawn-tool-active {
+	color: var(--lectrix-accent);
+}
+/* Trusted certificates, when there are none. */
+.setting-empty {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 16px;
+}
+.setting-empty > * {
+	border-top: 0;
+}
+.setting-empty-icon {
+	display: flex;
+	width: 36px;
+	height: 36px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border-radius: 8px;
+	background: var(--lectrix-tint);
+	color: var(--lectrix-accent);
+}
+/* What the search found: a setting, then where it is and its note. */
+.settings-result {
+	display: flex;
+	width: 100%;
+	flex-direction: column;
+	gap: 1px;
+	padding: 8px 16px;
+	text-align: left;
+}
+.settings-window .settings-result .setting-label {
+	display: block;
+}
+.settings-result:hover {
+	background: var(--lectrix-hover);
+}
+.settings-result:first-child {
+	border-radius: 7px 7px 0 0;
+}
+.settings-result:last-child {
+	border-radius: 0 0 7px 7px;
+}
+.settings-result:only-child {
+	border-radius: 7px;
+}
+.settings-result:focus-visible {
+	outline-offset: -2px;
+}
+.settings-hit {
+	border-radius: 2px;
+	background: var(--lectrix-row-selected);
+	color: inherit;
+	font-weight: 600;
+}
+/* The setting a result went to is tinted for a moment. */
+.setting-found {
+	animation: setting-found 1.6s ease-out;
+}
+@keyframes setting-found {
+	from,
+	40% {
+		background-color: var(--lectrix-row-selected);
+	}
+}
+/* Shortcuts: its search field and the buttons that go to a group stay over the list. */
+.shortcut-head {
+	position: sticky;
+	z-index: 1;
+	/* Over the list's own padding, or the rows would show in it as they scroll. */
+	top: -4px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: -4px -4px -8px;
+	padding: 4px 4px 8px;
+	background: var(--lectrix-surface-raised);
+}
+.shortcut-jumps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.shortcut-jump {
+	height: 26px;
+	padding: 0 10px;
+	border: 1px solid var(--lectrix-line);
+	border-radius: 13px;
+	font-size: 12px;
+}
+.shortcut-jump:hover:not(:disabled) {
+	background: var(--lectrix-hover);
+}
+.shortcut-jump:disabled {
+	opacity: 0.45;
+}
+.shortcut-jump[aria-current='true'] {
+	border-color: var(--lectrix-accent);
+	background: var(--lectrix-row-selected);
+	color: var(--lectrix-fg-strong);
+}
+.settings-window .shortcut-row {
+	min-height: 40px;
+	padding: 4px 12px 4px 16px;
+	border-bottom: 0;
+}
+.shortcut-add {
+	height: 24px;
+	padding: 0 8px;
+	border-radius: var(--radius-control);
+	color: var(--lectrix-accent);
+	font-size: 12px;
+	font-weight: 500;
+}
+.shortcut-add:hover {
+	background: var(--lectrix-hover);
+}
 /* A link in running text (About's author): the text's own colour, the accent under the
    pointer. A button, since a real link would navigate the webview. */
 .text-link {

@@ -65,7 +65,7 @@ export function targetNotice(target: BookmarkTarget, what: 'bookmark' | 'link' |
 				return {
 					kind: 'info',
 					message: 'This button runs a script of the form, and scripts in forms are turned off.',
-					suggestion: 'Turn them on in Settings > Viewing > Forms.'
+					suggestion: 'Turn them on in Settings > Forms and signatures.'
 				};
 			}
 			return {

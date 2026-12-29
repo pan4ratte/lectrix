@@ -209,7 +209,7 @@ The rules of jobs 1 to 4 are in AGENTS.md section 5.5 and the interop profile, "
      (`DocumentChange` names every page whose fields changed). `app.alert` as Lectrix's
      dialog (the document's event callback); `app.launchURL` through `open_link` (http
      and https only); mail, print, submit, `app.execMenuItem`, file and network access
-     refused and logged. A setting, **Settings > Viewing > Forms > Run scripts in forms**
+     refused and logged. A setting, **Settings > Forms and signatures > Run scripts in forms**
      (on by default), and a notice the first time a form's script is refused something.
    - *Date picker:* fields whose format is `AFDate_FormatEx` (or Acrobat's date format)
      get a calendar button beside the editor, writing the date in the field's format.

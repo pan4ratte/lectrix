@@ -35,7 +35,7 @@ export async function toggleFieldHighlight() {
 }
 
 /** Whether Lectrix looks for new versions by itself, from the offer of one (ADR 0011): stored
- * as Settings' Updates > Check for updates automatically is. */
+ * as Settings' Updates > Check for updates once a day is. */
 export async function setUpdateChecks(on: boolean) {
 	const s = app.settings;
 	if (!s || s.checkForUpdates === on) return;

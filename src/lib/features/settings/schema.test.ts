@@ -54,7 +54,7 @@ const STORED: Settings = {
 	shortcuts: { save: ['Ctrl+Alt+S'], copy: [] }
 };
 
-const rows = SETTING_GROUPS.flatMap((g) => g.sections.flatMap((s) => s.rows));
+const rows = SETTING_GROUPS.flatMap((g) => g.sections.flatMap((s) => [...s.rows, ...(s.action ? [s.action] : [])]));
 const row = (id: string): SettingRow => {
 	const found = rows.find((r) => r.id === id);
 	if (!found) throw new Error(`no row ${id}`);
@@ -64,7 +64,7 @@ const row = (id: string): SettingRow => {
 describe('settings schema', () => {
 	it('has a row for every setting, and unique ids', () => {
 		// A setting shows as a row, or in a group's own panel (the shortcuts).
-		const shown = new Set<string>([...rows.flatMap((r) => ('key' in r ? [r.key] : [])), ...SETTING_GROUPS.flatMap((g) => (g.panel && 'key' in g.panel ? [g.panel.key] : []))]);
+		const shown = new Set<string>([...rows.flatMap((r) => ('key' in r ? [r.key, ...('with' in r ? [r.with] : [])] : [])), ...SETTING_GROUPS.flatMap((g) => (g.panel && 'key' in g.panel ? [g.panel.key] : []))]);
 		// Kept with the settings, but picked elsewhere: the annotation list's sort, in the list.
 		const pickedElsewhere = new Set(['annotationSort']);
 		for (const key of Object.keys(toInput(toDraft(STORED)))) if (!pickedElsewhere.has(key)) expect(shown, key).toContain(key);
@@ -75,7 +75,7 @@ describe('settings schema', () => {
 	it('has no empty group or section', () => {
 		for (const g of SETTING_GROUPS) {
 			if (!g.panel) expect(g.sections.length, g.id).toBeGreaterThan(0);
-			for (const s of g.sections) expect(s.rows.length, `${g.id} ${s.title ?? ''}`).toBeGreaterThan(0);
+			for (const s of g.sections) expect(s.rows.length, `${g.id} ${s.title}`).toBeGreaterThan(0);
 		}
 	});
 
@@ -129,25 +129,35 @@ describe('settings schema', () => {
 	it('keeps the floating options while the toolbar is docked, in a section that says what they are for', () => {
 		// Full screen floats the toolbar whatever its placement (section 6.1).
 		const draft = toDraft({ ...STORED, toolbarStyle: 'panel' });
-		const floating = SETTING_GROUPS.flatMap((g) => g.sections).find((s) => s.title === 'Floating toolbar');
+		const floating = SETTING_GROUPS.flatMap((g) => g.sections).find((s) => s.title === 'When it floats');
 		expect(floating?.description).toMatch(/full screen/);
 		expect(floating?.rows.map((r) => r.id)).toEqual(['toolbarPosition', 'toolbarVisibility']);
 		for (const id of ['toolbarPosition', 'toolbarVisibility']) expect(row(id).disabled?.(draft) ?? false, id).toBe(false);
 	});
 
-	it('offers where to dock the toolbar only while it is docked', () => {
-		const dock = row('toolbarDock');
-		if (dock.kind !== 'choice') throw new Error('toolbarDock is not a dropdown');
-		expect(dock.options.map((o) => o.value)).toEqual(['top', 'left', 'right']);
-		expect(dock.disabled?.(toDraft(STORED))).toBe(true);
-		const draft = toDraft({ ...STORED, toolbarStyle: 'panel' });
-		expect(dock.disabled?.(draft)).toBe(false);
-		dock.write(draft, 'right');
-		expect(toInput(draft).toolbarDock).toBe('right');
+	it('puts the toolbar at a side or floating in one choice, and floating keeps the side', () => {
+		const place = row('toolbarPlace');
+		if (place.kind !== 'places') throw new Error('toolbarPlace is not a row of pictures');
+		const draft = toDraft({ ...STORED, toolbarStyle: 'panel', toolbarDock: 'left' });
+		expect(place.read(draft)).toBe('left');
+		place.write(draft, 'right');
+		expect(toInput(draft)).toMatchObject({ toolbarStyle: 'panel', toolbarDock: 'right' });
+		place.write(draft, 'floating');
+		expect(place.read(draft)).toBe('floating');
+		expect(toInput(draft)).toMatchObject({ toolbarStyle: 'floating', toolbarDock: 'right' });
 		// It floats at any edge of the pages.
 		const position = row('toolbarPosition');
-		if (position.kind !== 'choice') throw new Error('toolbarPosition is not a dropdown');
+		if (position.kind !== 'segments') throw new Error('toolbarPosition is not a pill of segments');
 		expect(position.options.map((o) => o.value)).toEqual(['bottom', 'top', 'left', 'right']);
+	});
+
+	it('shows the members of a set as tick boxes', () => {
+		for (const id of ['quickTools-copy', 'webLookups-jstor', 'smoothZoom']) {
+			const r = row(id);
+			expect(r.kind === 'switch' && r.tick, id).toBeTruthy();
+		}
+		const bar = row('quickBar');
+		expect(bar.kind === 'switch' && bar.tick).toBeFalsy();
 	});
 
 	it('keeps quick tools in the bar’s order whatever order they are switched on', () => {

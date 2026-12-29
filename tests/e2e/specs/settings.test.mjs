@@ -1,6 +1,6 @@
 // Settings (AGENTS.md section 6.6): the theme as a three-way toggle, sliders with their own
-// look, restoring the defaults after asking, and the keyboard shortcuts: listed, searched,
-// changed, and in effect at once.
+// look, restoring the defaults after asking, the search, the sample page, and the keyboard
+// shortcuts: listed, searched, changed, and in effect at once.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -67,18 +67,19 @@ test('the theme toggle, the sliders, and restoring the defaults', async () => {
 		await browser.waitUntil(() => markOn('.settings-nav .tool-mark', '.settings-nav [role="tab"][aria-selected="true"]'), {
 			timeoutMsg: 'the settings groups have no mark on the one shown'
 		});
-		// Restore defaults is in the colour of things that can't be undone.
+		// Restore defaults is in the colour of things that can't be undone: its words, as the
+		// question it asks has the red button.
 		await (await browser.$('button[role="tab"]*=General')).click();
 		const danger = await browser.execute(() => {
 			const button = [...document.querySelectorAll('[role="tabpanel"]:not([hidden]) button')].find((b) => b.textContent.includes('Restore defaults'));
-			return { on: button.classList.contains('button-danger'), colour: getComputedStyle(button).backgroundColor };
+			return { on: button.classList.contains('button-danger-quiet'), colour: getComputedStyle(button).color, plain: getComputedStyle(document.body).color };
 		});
-		assert.ok(danger.on && danger.colour !== 'rgba(0, 0, 0, 0)', JSON.stringify(danger));
+		assert.ok(danger.on && danger.colour !== danger.plain, JSON.stringify(danger));
 		await (await browser.$('button[role="tab"]*=Appearance')).click();
 
 		// A slider: no native look, filled as far as its handle, the fill and the handle in
 		// colours of their own.
-		await (await browser.$('button[role="tab"]*=Viewing')).click();
+		await (await browser.$('button[role="tab"]*=Reading')).click();
 		const slider = () =>
 			browser.execute(() => {
 				const el = document.querySelector('#setting-tooltipDelayMs');
@@ -147,8 +148,95 @@ test('the theme toggle, the sliders, and restoring the defaults', async () => {
 		await (await browser.$('button[role="tab"]*=Appearance')).click();
 		assert.deepEqual(await themeChoice(browser), ['System*', 'Light', 'Dark']);
 		assert.notEqual(await theme(browser), 'light', 'the theme stayed forced to light');
-		await (await browser.$('button[role="tab"]*=Viewing')).click();
+		await (await browser.$('button[role="tab"]*=Reading')).click();
 		assert.equal((await slider()).text, '0.3 s');
+		await closeSettings(browser);
+	} finally {
+		await stop();
+	}
+});
+
+test('the search finds settings and commands and goes to them, and Esc leaves it first', async () => {
+	const { browser, stop } = await launch([]);
+	try {
+		await openSettings(browser, 'General');
+		const search = await browser.$('#settings-search');
+		const heading = () => browser.execute(() => document.querySelector('[data-settings-results] h2')?.textContent.trim() ?? null);
+		const results = () => browser.execute(() => [...document.querySelectorAll('.settings-result .setting-label')].map((r) => r.textContent.trim()));
+
+		// Results stand in place of the group, which is no longer marked as shown.
+		await search.setValue('tooltip delay');
+		assert.deepEqual(await results(), ['Tooltip delay']);
+		assert.equal(await heading(), '1 setting');
+		assert.equal(await browser.execute(() => getComputedStyle(document.querySelector('.settings-mark')).visibility), 'hidden');
+		assert.deepEqual(await browser.execute(() => [...document.querySelectorAll('.settings-hit')].map((m) => m.textContent)), ['Tooltip', 'delay']);
+		// Enter goes to the first: its group, with the focus on its control.
+		await browser.keys('Enter');
+		await browser.waitUntil(() => browser.execute(() => document.activeElement?.id === 'setting-tooltipDelayMs'), {
+			timeoutMsg: 'Enter did not go to the setting found'
+		});
+		assert.equal(await browser.execute(() => document.querySelector('.settings-nav [aria-selected="true"]').textContent.trim()), 'Reading');
+
+		// A command is found too, and leads to its row, clear of the head over the list.
+		await search.setValue('save as');
+		await (await browser.$('.settings-result*=Save as')).click();
+		await browser.waitUntil(
+			() =>
+				browser.execute(() => {
+					const row = document.querySelector('.shortcut-row[data-command="saveAs"]');
+					const head = document.querySelector('.shortcut-head').getBoundingClientRect();
+					return !!row?.contains(document.activeElement) && row.getBoundingClientRect().top >= head.bottom;
+				}),
+			{ timeoutMsg: 'the command found is not shown with the focus on it' }
+		);
+
+		// Nothing found says so; Esc empties the search, and only then closes Settings.
+		await search.setValue('zebra');
+		assert.equal(await heading(), 'No settings found');
+		await browser.keys('Escape');
+		await browser.waitUntil(async () => (await heading()) === null, { timeoutMsg: 'Esc did not leave the search' });
+		assert.equal(await search.getValue(), '');
+		assert.ok(await (await browser.$('[role="dialog"]')).isExisting(), 'Esc closed Settings while something was searched for');
+		await browser.keys('Escape');
+		await (await browser.$('[role="dialog"]')).waitForExist({ reverse: true, timeoutMsg: 'the second Esc left Settings open' });
+	} finally {
+		await stop();
+	}
+});
+
+test('the sample page shows the adjustments, and the toolbar’s places are chosen with the arrow keys', async () => {
+	const { browser, stop } = await launch([]);
+	try {
+		await openSettings(browser, 'Appearance');
+		const preview = () =>
+			browser.execute(() => {
+				const page = document.querySelector('[data-page-preview]');
+				return { paper: page.querySelector('.preview-paper').style.filter, tone: page.querySelector('.page-tone')?.style.opacity ?? null };
+			});
+		assert.deepEqual(await preview(), { paper: '', tone: null });
+		await (await browser.$('#setting-pageAdjustments-grayscale')).click();
+		await browser.waitUntil(async () => (await preview()).paper.includes('grayscale(1)'), { timeoutMsg: 'the sample page stayed in colour' });
+		// Reset puts them back and goes; the focus moves to the section's first setting.
+		const reset = await browser.$('#setting-resetPageAdjustments');
+		await reset.click();
+		await browser.waitUntil(async () => (await preview()).paper === '', { timeoutMsg: 'Reset left the sample page adjusted' });
+		assert.equal(await reset.isDisplayed(), false, 'Reset is offered with nothing to put back');
+		assert.equal(await browser.execute(() => document.activeElement.id), 'setting-pageAdjustments-brightness');
+		// The dark theme's own adjustments show in the dark theme only.
+		await (await browser.$('#setting-darkThemeInvert')).click();
+		await (await (await browser.$('#setting-appearance')).$('[role="radio"]*=Dark')).click();
+		await browser.waitUntil(async () => (await preview()).paper.includes('invert(1)'), { timeoutMsg: 'the dark theme did not invert the sample page' });
+		await (await (await browser.$('#setting-appearance')).$('[role="radio"]*=Light')).click();
+		await browser.waitUntil(async () => (await preview()).paper === '', { timeoutMsg: 'the light theme inverted the sample page' });
+
+		await (await browser.$('button[role="tab"]*=Toolbars')).click();
+		const place = () => browser.execute(() => document.querySelector('#setting-toolbarPlace [aria-checked="true"]').dataset.place);
+		await (await browser.$('#setting-toolbarPlace [data-place="left"]')).click();
+		await browser.keys('ArrowRight');
+		await browser.waitUntil(async () => (await place()) === 'right', { timeoutMsg: 'Right did not choose the next place' });
+		await browser.keys('ArrowRight');
+		await browser.keys('ArrowRight');
+		await browser.waitUntil(async () => (await place()) === 'top', { timeoutMsg: 'the places do not go round' });
 		await closeSettings(browser);
 	} finally {
 		await stop();
@@ -180,7 +268,7 @@ test('shortcuts are listed, searched and changed, and work at once', async () =>
 		const groups = await browser.execute(() => [...document.querySelectorAll('[role="dialog"] h3')].filter((h) => h.offsetParent !== null).map((h) => h.textContent.trim()));
 		assert.deepEqual(groups, ['File', 'Edit', 'View', 'Go to', 'Document', 'Annotation tools', 'Fixed keys']);
 		assert.deepEqual(await keysOf('redo'), ['Ctrl+Y', 'Ctrl+Shift+Z']);
-		// A command without one shows only the plus that adds one; every row ends with it.
+		// A command without one shows only Add; every row ends with what adds one.
 		assert.deepEqual(await keysOf('fitPage'), []);
 		const lastButtons = await browser.execute(() =>
 			['fitPage', 'redo'].map((c) => [...document.querySelectorAll(`.shortcut-row[data-command="${c}"] button`)].at(-1)?.getAttribute('aria-label'))
@@ -188,6 +276,18 @@ test('shortcuts are listed, searched and changed, and work at once', async () =>
 		assert.deepEqual(lastButtons, ['Add a shortcut for Fit page', 'Add a shortcut for Redo']);
 		// The shortcuts a command came with have no button to remove them.
 		assert.equal((await browser.$$('.shortcut-remove')).length, 0);
+
+		// The buttons over the list go to a group, and the one at the top is marked.
+		await (await browser.$('.shortcut-jump=Document')).click();
+		await browser.waitUntil(() => browser.execute(() => document.querySelector('.shortcut-jump[aria-current]')?.textContent.trim() === 'Document'), {
+			timeoutMsg: 'the group gone to is not the one marked'
+		});
+		// What is over the list reaches its top edge: no rows show above it as they scroll.
+		const gap = await browser.execute(() => {
+			const head = document.querySelector('.shortcut-head');
+			return head.getBoundingClientRect().top - head.closest('.settings-scroll').getBoundingClientRect().top;
+		});
+		assert.ok(gap <= 0.5, `rows show in a gap of ${gap} px over the search field`);
 
 		// The search filters by name, by group and by key.
 		await search.setValue('zoom');

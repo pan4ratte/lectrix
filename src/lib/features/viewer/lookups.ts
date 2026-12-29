@@ -6,22 +6,24 @@ import type { WebLookup } from '#lib/ipc/index.ts';
 
 export interface LookupSite {
 	id: WebLookup;
-	/** The menu item's and the Settings row's label. */
+	/** The menu item's label. */
 	label: string;
+	/** The website's own name, in Settings. */
+	name: string;
 	/** The menu shows the groups with a line between them. */
 	group: 'translate' | 'search' | 'scholar';
 }
 
 /** In the menu's order. */
 export const LOOKUP_SITES: readonly LookupSite[] = [
-	{ id: 'googleTranslate', label: 'Translate with Google', group: 'translate' },
-	{ id: 'deepl', label: 'Translate with DeepL', group: 'translate' },
-	{ id: 'google', label: 'Search Google', group: 'search' },
-	{ id: 'duckDuckGo', label: 'Search DuckDuckGo', group: 'search' },
-	{ id: 'wikipedia', label: 'Search Wikipedia', group: 'search' },
-	{ id: 'googleScholar', label: 'Search Google Scholar', group: 'scholar' },
-	{ id: 'semanticScholar', label: 'Search Semantic Scholar', group: 'scholar' },
-	{ id: 'jstor', label: 'Search JSTOR', group: 'scholar' }
+	{ id: 'googleTranslate', label: 'Translate with Google', name: 'Google Translate', group: 'translate' },
+	{ id: 'deepl', label: 'Translate with DeepL', name: 'DeepL', group: 'translate' },
+	{ id: 'google', label: 'Search Google', name: 'Google', group: 'search' },
+	{ id: 'duckDuckGo', label: 'Search DuckDuckGo', name: 'DuckDuckGo', group: 'search' },
+	{ id: 'wikipedia', label: 'Search Wikipedia', name: 'Wikipedia', group: 'search' },
+	{ id: 'googleScholar', label: 'Search Google Scholar', name: 'Google Scholar', group: 'scholar' },
+	{ id: 'semanticScholar', label: 'Search Semantic Scholar', name: 'Semantic Scholar', group: 'scholar' },
+	{ id: 'jstor', label: 'Search JSTOR', name: 'JSTOR', group: 'scholar' }
 ];
 
 /** The websites the menu offers until Settings are loaded (mirrors WebLookup::DEFAULT in

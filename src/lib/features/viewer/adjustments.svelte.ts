@@ -27,7 +27,13 @@ export function setPageDefaults(adjustments: PageAdjustments, dark: DarkThemeAdj
 /** How a document without adjustments of its own is shown now. */
 export const pageDefaults = {
 	get value(): PageAdjustments {
-		const dark = set.appearance === 'dark' || (set.appearance === 'system' && systemDark.current);
-		return inTheme(set.adjustments, dark ? set.dark : null);
+		return defaultsFor(set.adjustments, set.dark, set.appearance);
 	}
 };
+
+/** The adjustments Settings give a document with these values, in the theme `appearance`
+ * shows now (Settings' page preview, while a slider moves). */
+export function defaultsFor(adjustments: PageAdjustments, dark: DarkThemeAdjustments, appearance: Appearance): PageAdjustments {
+	const isDark = appearance === 'dark' || (appearance === 'system' && systemDark.current);
+	return inTheme(adjustments, isDark ? dark : null);
+}

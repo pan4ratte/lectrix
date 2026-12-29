@@ -117,6 +117,13 @@ describe.each([
 				}
 			}
 		}
+		// A card of settings has a quiet text of its own.
+		const group = solid('--lectrix-group', vars);
+		for (const text of ['--lectrix-fg', '--lectrix-group-fg-muted', '--lectrix-fg-strong']) {
+			for (const bg of [group, ...['--lectrix-hover', '--lectrix-pressed', '--lectrix-row-selected'].map((state) => on(state, vars, group))]) {
+				expect(contrast(solid(text, vars), bg), `${text} on a settings card (${bg})`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
 		for (const fill of fills) {
 			for (const text of ['--lectrix-fg', '--lectrix-fg-muted']) {
 				expect(contrast(solid(text, vars), solid(fill, vars)), `${text} on ${fill}`).toBeGreaterThanOrEqual(4.5);
@@ -130,6 +137,15 @@ describe.each([
 		expect(contrast(fg, solid('--lectrix-danger-bg', vars))).toBeGreaterThanOrEqual(4.5);
 		for (const bg of ['--lectrix-surface', '--lectrix-surface-raised', '--lectrix-danger-bg']) {
 			expect(contrast(solid('--lectrix-danger', vars), solid(bg, vars)), `danger on ${bg}`).toBeGreaterThanOrEqual(4.5);
+		}
+		// Red words on a plain button (Restore defaults…), at rest and under the pointer.
+		for (const bg of ['--lectrix-button', '--lectrix-button-hover']) {
+			expect(contrast(solid('--lectrix-danger-text', vars), solid(bg, vars)), `red words on ${bg}`).toBeGreaterThanOrEqual(4.5);
+		}
+		// Links in words on a dialog and a settings card, also under the pointer.
+		for (const bg of ['--lectrix-surface-raised', '--lectrix-group']) {
+			const accent = solid('--lectrix-accent', vars);
+			expect(contrast(accent, on('--lectrix-hover', vars, solid(bg, vars))), `accent words on ${bg}`).toBeGreaterThanOrEqual(4.5);
 		}
 		// A banner's caution, and the marks and words of notifications.
 		for (const text of ['--lectrix-fg', '--lectrix-fg-strong', '--lectrix-fg-muted', '--lectrix-caution']) {
@@ -152,7 +168,7 @@ describe.each([
 	});
 
 	it('focus rings, accent marks and file marks stand out at 3:1', () => {
-		for (const surface of surfaces) {
+		for (const surface of [...surfaces, '--lectrix-group']) {
 			const bg = solid(surface, vars);
 			expect(contrast(solid('--lectrix-focus', vars), bg), `focus on ${surface}`).toBeGreaterThanOrEqual(3);
 			expect(contrast(solid('--lectrix-accent', vars), bg), `accent on ${surface}`).toBeGreaterThanOrEqual(3);
@@ -176,7 +192,7 @@ describe.each([
 		expect(solid('--lectrix-slider-fill', vars)).toBe(solid('--lectrix-accent', vars));
 		expect(solid('--lectrix-slider-handle', vars)).toBe('#ffffff');
 		expect(solid('--lectrix-handle', vars)).toBe('#ffffff');
-		for (const surface of ['--lectrix-surface-raised', '--lectrix-menu']) {
+		for (const surface of ['--lectrix-surface-raised', '--lectrix-group', '--lectrix-menu']) {
 			const bg = solid(surface, vars);
 			expect(contrast(solid('--lectrix-slider-handle-line', vars), bg), `slider handle's edge on ${surface}`).toBeGreaterThanOrEqual(3);
 		}

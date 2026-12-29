@@ -322,7 +322,7 @@ test('Settings puts handles on the sides of the selection, and can put the quick
 		assert.deepEqual(await handles(), []);
 
 		await browser.keys(['Control', ',']);
-		await (await browser.$('button[role="tab"]*=Viewing')).click();
+		await (await browser.$('button[role="tab"]*=Reading')).click();
 		await (await browser.$('label*=Show handles on selected text')).click();
 		assert.equal(await (await browser.$('#setting-selectionHandles')).getAttribute('aria-checked'), 'true');
 		await (await browser.$('[role="dialog"] button[aria-label="Close"]')).click();

@@ -88,7 +88,7 @@ fn failed(what: &str, e: tauri::Error) -> AppError {
     applog::warn(format!("audience screen: {what}: {e}"));
     AppError::new(
         "The presentation couldn’t be shown on the other screen.",
-        Some("Try again, or turn off the presenter view in Settings > Viewing."),
+        Some("Try again, or turn off the presenter view in Settings > Reading."),
     )
 }
 

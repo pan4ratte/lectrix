@@ -87,7 +87,7 @@ test('selected text is looked up on the websites Settings has on, in the languag
 			browser.execute(() => [...document.querySelectorAll('[role=status], [role=alert]')].some((t) => t.textContent.includes('Only the start of the text')));
 		const settings = async (change) => {
 			await browser.keys(['Control', ',']);
-			await (await browser.$('button[role="tab"]*=Viewing')).click();
+			await (await browser.$('button[role="tab"]*=Look up')).click();
 			await change();
 			await browser.keys('Escape');
 			await browser.waitUntil(() => browser.execute(() => document.querySelector('[role="dialog"]') === null), { timeoutMsg: 'Settings stayed open' });

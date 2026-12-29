@@ -375,7 +375,7 @@ export async function updateMany(tab: DocTab, updates: AnnotationUpdateInput[]) 
 
 /**
  * Gives the annotations selected together another colour or opacity (one undo step): those
- * whose colour can change. With Settings' "Use the last colour and opacity" on, new
+ * whose colour can change. With Settings' "Remember the last colour and opacity" on, new
  * annotations then get the colour, and new ones of their types the opacity.
  */
 export async function restyleMany(tab: DocTab, group: readonly Annotation[], patch: { color?: string; opacity?: number }) {

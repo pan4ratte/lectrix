@@ -1,5 +1,5 @@
 // Scripts in forms (section 6.15, ADR 0039). Rust runs them; this window turns them on for
-// its documents as Settings > Viewing > Forms > Run scripts in forms says, tells Rust which
+// its documents as Settings > Forms and signatures > Run scripts in forms says, tells Rust which
 // page is shown (for pages' open and close actions), and answers what the scripts ask:
 // a message (`app.alert`) in a dialog of its own, a web page only if the user agrees,
 // printing in the Print dialog. What Lectrix refuses (mail, submitting, other menu items)

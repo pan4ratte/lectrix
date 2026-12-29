@@ -6,6 +6,8 @@
 
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
 
+	import { radioStep } from './radio.ts';
+
 	interface Option {
 		value: string;
 		label: string;
@@ -30,17 +32,8 @@
 	let group = $state<HTMLElement | null>(null);
 
 	function onKey(event: KeyboardEvent, index: number) {
-		const last = options.length - 1;
-		const steps: Record<string, number> = {
-			ArrowRight: index === last ? 0 : index + 1,
-			ArrowDown: index === last ? 0 : index + 1,
-			ArrowLeft: index === 0 ? last : index - 1,
-			ArrowUp: index === 0 ? last : index - 1,
-			Home: 0,
-			End: last
-		};
-		const next = steps[event.key];
-		if (next === undefined) return;
+		const next = radioStep(event.key, index, options.length);
+		if (next === null) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const option = options[next];

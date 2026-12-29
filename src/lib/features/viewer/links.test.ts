@@ -64,7 +64,7 @@ describe('following a link or a bookmark', () => {
 		expect(store.notify).not.toHaveBeenCalled();
 		follow(off, { kind: 'action', action: 'JavaScript' }, ON_PAGE, 32);
 		expect(forms.pressButton).toHaveBeenCalledTimes(2);
-		expect(store.notify).toHaveBeenCalledWith(expect.objectContaining({ suggestion: 'Turn them on in Settings > Viewing > Forms.' }));
+		expect(store.notify).toHaveBeenCalledWith(expect.objectContaining({ suggestion: 'Turn them on in Settings > Forms and signatures.' }));
 		// A link (not a button) with a script is not run.
 		follow(on, { kind: 'action', action: 'JavaScript' }, ON_PAGE);
 		expect(forms.pressButton).toHaveBeenCalledTimes(2);

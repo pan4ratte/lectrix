@@ -452,7 +452,7 @@ export class DocModel {
 	hasForm = $state(false);
 	/** Its form has scripts to run as a page is shown (section 6.15). */
 	pageScripts = false;
-	/** Its form's scripts are on in Rust (Settings > Viewing > Forms > Run scripts in forms):
+	/** Its form's scripts are on in Rust (Settings > Forms and signatures > Run scripts in forms):
 	 * turned on by this window, or by the one its tab came from. */
 	scriptsOn = $state(false);
 	/** Something a form's script asked for and Lectrix refused was said (once a document). */

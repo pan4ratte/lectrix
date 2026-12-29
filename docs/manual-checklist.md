@@ -91,7 +91,7 @@ save a copy, and check the copy in Acrobat.
       same for a bookmark that is a web link.
 - [ ] Select a sentence in English, and another in a script with accents (French, Russian),
       and right-click: Translate with DeepL, Search Google and Search Google Scholar show,
-      each with the external link icon. In Settings > Viewing, switch on the other five
+      each with the external link icon. In Settings > Look up, tick the other five
       and pick each of the eight: each opens its website in the default browser with the
       text in it. Google Translate and DeepL detect the text's language and translate it
       into the system's; Wikipedia searches the system language's Wikipedia. A text with a
@@ -99,7 +99,7 @@ save a copy, and check the copy in Acrobat.
       into German, and Wikipedia is the German one.
 - [ ] Select two pages of text and pick Translate with Google: it opens with the start of
       the text, and a notice says only the start was looked up. Don't show again: the
-      next long lookup shows no notice, and the switch in Settings is off.
+      next long lookup shows no notice, and its switch in Settings > Look up is off.
 - [ ] Open a PDF/A file (Word: Save As > PDF > Options > "PDF/A compliant"; LibreOffice:
       Export as PDF > Archive). Lectrix shows the bar "This file claims compliance with the
       PDF/A standard…" with the same level Acrobat names in its Standards panel, and the
@@ -202,7 +202,7 @@ Needs an installed earlier release and a newer one published (ADR 0011,
       in it.
 - [ ] The same from an MSI installed with "Open PDF files with Lectrix" unchecked: after
       the update Lectrix is still not offered for PDFs.
-- [ ] Settings: turn off "Check for updates automatically", and remove
+- [ ] Settings: turn off "Check for updates once a day", and remove
       `last_update_check` as above: no notice at the next start.
 - [ ] With that setting still off, Help > Check for updates…: "Checking for updates…",
       then the dialog for the new version (on the earlier version), its checkbox ticked, or
@@ -553,7 +553,7 @@ matter):
       LibreOffice Writer, Paint (or GIMP), a browser's chat app and a Telegram message.
       The page shows, its annotations on it, sharp at 150 dpi; the notification names the
       page by its label.
-- [ ] Settings > Viewing > Copy page as image at 600 dpi: a Letter page pastes at 5,100 ×
+- [ ] Settings > Reading > Copy page as image at 600 dpi: a Letter page pastes at 5,100 ×
       6,600 pixels; a poster-size page says it was copied at a lower resolution.
 - [ ] Edit > Copy page as image copies the current page; in Organize pages, the one page
       selected (disabled with two selected).
@@ -588,7 +588,7 @@ your way (a government form made in LiveCycle Designer).
       shows on the page; Arabic or Hebrew text says it can't be written.
 - [ ] Undo and Redo each change; **Edit > Clear form** puts the defaults back (Green,
       France), the locked field keeps "Fixed value".
-- [ ] **View > Highlight form fields** and Settings > Viewing > Forms switch the tint
+- [ ] **View > Highlight form fields** and Settings > Forms and signatures switch the tint
       together; the city field is outlined in red; a field's tooltip shows on the pointer.
 - [ ] Save, and open the filled form in Acrobat Reader, Edge, Firefox and Foxit: every value
       shows as Lectrix drew it, prints, and can be changed there. Acrobat closes it without
@@ -618,8 +618,8 @@ Scripts: make the sample with `pdf-cli gen-form --scripts scripts.pdf`.
       asks whether to open example.com, and Open opens it in the browser; print opens the
       Print dialog.
 - [ ] Scroll to page 2: Opened shows "yes".
-- [ ] Turn off **Settings > Viewing > Forms > Run scripts in forms**: A takes letters, the
-      totals stay, press says scripts are off and its tooltip says so; reset still works.
+- [ ] Turn off **Settings > Forms and signatures > Run scripts in forms**: A takes letters,
+      the totals stay, press says scripts are off and its tooltip says so; reset still works.
 - [ ] Save the filled sample and open it in Acrobat Reader, Edge, Firefox and Foxit: A shows
       `1,234.50` and Total `1,244.50` there too, and Acrobat closes it without asking to
       save.
@@ -730,8 +730,8 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       underlined blanks but no fields (and on `flat.pdf`), click just above a line with
       Add text: the text sits on the line, starting where you clicked. In a found field,
       type past its width: the text gets smaller down to 6 pt, then runs on. Pick each
-      date form from the date tool's menu and place it; **Settings > Viewing > Forms > Date
-      in Fill & Sign** shows the last one picked, and a restart keeps it. Turn a text, a
+      date form from the date tool's menu and place it; **Settings > Forms and
+      signatures > Date in Fill & Sign** shows the last one picked, and a restart keeps it. Turn a text, a
       check mark and a signature by the round handle above them (Shift steps by 15°) and
       by **Rotate 90°** in the bar and the context menu; move, resize and retype a turned
       text, and undo each step. Select several items, Ctrl+C and Ctrl+V: the copies land
@@ -784,8 +784,8 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
 - [ ] With the toolbar docked (as it starts; Settings > Toolbars): full screen floats it,
       and leaving docks it again. The same with it docked at the left or the right of the
       pages: the bar there slides away with the others and comes back.
-- [ ] Settings > Toolbars > Floating toolbar > Where it floats: Left, then full screen. The toolbar is at the
-      left of the screen with everything stacked: the page controls (the position in small
+- [ ] Settings > Toolbars > When it floats > Edge of the window: Left, then full screen. The
+      toolbar is at the left of the screen with everything stacked: the page controls (the position in small
       text under the page box), the zoom controls, the tools. The zoom level's menu, the
       page display's and the visual adjustments open to its right, over the pages. The
       same at the right, where they open to its left and the toolbar keeps clear of the
@@ -814,7 +814,7 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       `\transwipe`, `\transdissolve` and `\transduration`): each page comes with its
       transition, smoothly, for about as long as in Acrobat; pressing a key during one goes
       on at once. A page with a set time turns by itself, and not while the screen is
-      blank. Settings > Viewing > Presentation: turning transitions off, then timing off,
+      blank. Settings > Reading > Presentation: turning transitions off, then timing off,
       stops each. With Windows' animations off, pages change at once.
 - [ ] With visual adjustments on (dark, sepia), F5: the pages look as in the viewer.
 - [ ] With a projector or second monitor connected, F5: the pages fill the other screen,
@@ -843,7 +843,7 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       document in its own panel: it keeps that when Settings change again, and Reset in
       its panel puts it back to what Settings say. Reset in Settings: the documents are as
       their files have them, except any still adjusted by itself.
-- [ ] Settings > Appearance > In the dark theme: move Sepia and turn on Invert colours, in
+- [ ] Settings > Appearance > Extra in the dark theme: move Sepia and turn on Invert colours, in
       the light theme: nothing changes. Switch to the dark theme (and, with System, turn on
       Windows' dark mode): every document that follows Settings turns dark and warm at
       once, in every window, its thumbnails too; one adjusted by itself stays as it was.
@@ -852,6 +852,17 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       first opens inverted, the second follows Settings.
 - [ ] Scroll a long document quickly with adjustments on: as smooth as without.
 - [ ] Close Lectrix and open the file again: adjusted as it was; another file is not.
+
+## Settings
+
+- [ ] Go through every group in both themes: names, notes and controls line up, nothing is
+      cut off, and the page's name stays put as the settings scroll. Make the window as
+      small as it gets: controls go under their names, the toolbar's pictures two by two,
+      the sample page goes, and nothing scrolls sideways.
+- [ ] Settings > Toolbars: each of the four pictures looks like the window once it is picked,
+      in both themes.
+- [ ] Search settings: a word from a note ("glare"), one of a website ("JSTOR") and a
+      command ("rotate") each lead to the right place, which is tinted for a moment.
 
 ## Shapes and the pen's smoothing
 
@@ -930,8 +941,8 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
       shows the signature as valid, with changes after it. **View signed version** shows the
       document without the highlight; saved as a copy, Acrobat shows no change in it.
 - [ ] Trust a self-signed signer's certificate: the shield turns green, in a second window
-      too, and still is after a restart. **Settings > Signatures > Stop trusting** turns it
-      back.
+      too, and still is after a restart. **Settings > Forms and signatures > Stop trusting**
+      turns it back.
 - [ ] The banner, the panel and the certificate dialog read well in both appearances, and in
       Narrator.
 - [ ] Sign a contract of your own (**Document > Sign with certificate**, and the start
@@ -960,10 +971,10 @@ Prepare form: open a blank PDF (or `pdf-cli gen-text blank.pdf --page "Form"`).
 - [ ] A document signed with a certificate from an authority, online: the shield is grey for a
       moment, then green, and the panel says the certificate has not been withdrawn. After a
       restart with the network unplugged: yellow, "couldn't be looked up"; plugged in again,
-      **Look it up again** turns it green. With **Look up whether certificates were
+      **Look it up again** turns it green. With **Ask issuers if a certificate was
       withdrawn** off, it is green and the panel says it was not looked up.
-- [ ] Sign with a time server of your choice in **Settings > Signatures** (many authorities
-      publish the address of theirs): the panel says the time is confirmed by a time server,
+- [ ] Sign with a time server of your choice in **Settings > Forms and signatures** (many
+      authorities publish the address of theirs): the panel says the time is confirmed by a time server,
       or by one that isn't trusted if Windows doesn't know it, and Acrobat's Signature panel
       says the signature is time stamped. With the network unplugged: a question offers
       **Try again**, **Sign without a time stamp** and **Cancel**, and no file is written.

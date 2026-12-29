@@ -180,9 +180,9 @@ test('full screen shows the pages alone; the sides of the screen and Alt bring t
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Toolbars')).click();
 		await (await browser.$('label*=Show only when the pointer is near')).click();
-		assert.equal(await (await browser.$('#setting-toolbarPosition')).getAttribute('data-disabled'), null, 'the floating options stay, for full screen');
-		await (await browser.$('#setting-toolbarPosition')).click();
-		await (await browser.$('[role="option"]*=Left')).click();
+		const leftEdge = await (await browser.$('#setting-toolbarPosition')).$('[role="radio"]*=Left');
+		assert.equal(await leftEdge.isEnabled(), true, 'the floating options stay, for full screen');
+		await leftEdge.click();
 		await closeSettings(browser);
 		await (await browser.$(`[data-view-bar] ${TOOLS}`)).waitForExist({ timeoutMsg: 'the toolbar is not docked in the view bar' });
 		await browser.keys(['F11']);
@@ -224,8 +224,7 @@ test('full screen shows the pages alone; the sides of the screen and Alt bring t
 		// goes in full screen and comes back after it.
 		await browser.keys(['Control', ',']);
 		await (await browser.$('button[role="tab"]*=Toolbars')).click();
-		await (await browser.$('#setting-toolbarDock')).click();
-		await (await browser.$('[role="option"]*=Right')).click();
+		await (await browser.$('#setting-toolbarPlace [data-place="right"]')).click();
 		await closeSettings(browser);
 		const dockedRight = () =>
 			browser.execute((sel) => {

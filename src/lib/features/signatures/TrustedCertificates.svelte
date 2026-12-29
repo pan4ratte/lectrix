@@ -1,7 +1,9 @@
 <script lang="ts">
-	// Settings > Signatures (section 6.17): the certificates the user trusts besides those
+	// Settings > Forms and signatures (section 6.17): the certificates the user trusts besides those
 	// the system does, each with a button to stop trusting it. They are added from a signed
 	// document, where they are seen in use.
+	import { FileBadge } from '@lucide/svelte';
+
 	import { listTrustedCertificates, toAppError, type CertificateInfo } from '#lib/ipc/index.ts';
 	import { app } from '#lib/stores/app.svelte.ts';
 
@@ -23,19 +25,26 @@
 	}
 </script>
 
-<section class="settings-section" aria-label="Trusted certificates">
-	<h3 class="settings-section-title">Trusted certificates</h3>
-	<p class="setting-note">
-		Signatures made with these show as confirmed, as do those of the authorities this computer trusts. To add one, open a
-		document signed with it, and choose Certificate… in its Signatures panel.
-	</p>
+<section class="settings-section" id="setting-trustedCertificates" aria-label="Trusted certificates">
+	<div class="settings-section-head">
+		<div class="min-w-0 flex-1">
+			<h3 class="settings-section-title">Trusted certificates</h3>
+			<p class="setting-note">Signatures made with these show as confirmed, as do those this computer trusts.</p>
+		</div>
+	</div>
 	{#if list?.length === 0}
-		<p class="mt-3 text-[13px] text-fg-muted" data-no-trusted-certificates>You haven’t added any.</p>
+		<div class="setting-card setting-empty" data-no-trusted-certificates>
+			<span class="setting-empty-icon"><FileBadge size={18} aria-hidden="true" /></span>
+			<div class="flex min-w-0 flex-col gap-px">
+				<span class="setting-label">None added yet</span>
+				<span class="setting-note">Open a document signed with the certificate, then choose Certificate… in its Signatures panel.</span>
+			</div>
+		</div>
 	{:else if list}
-		<ul class="flex flex-col" aria-label="Trusted certificates">
+		<ul class="setting-card" aria-label="Trusted certificates">
 			{#each list as c (c.fingerprint)}
 				<li class="setting-row" data-trusted-certificate={c.name}>
-					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<div class="flex min-w-0 flex-1 flex-col gap-px">
 						<span class="setting-label break-words">{c.name}</span>
 						<span class="setting-note">
 							{c.selfSigned ? 'Made by its owner' : `Issued by ${c.issuer}`}, valid until {longDate(c.validTo)}

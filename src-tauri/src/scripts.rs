@@ -288,7 +288,7 @@ fn site_of(url: &str) -> String {
     host.trim_start_matches("www.").to_ascii_lowercase()
 }
 
-/// Turns document `id`'s form scripts on (`on`) or off, as Settings > Viewing > Forms >
+/// Turns document `id`'s form scripts on (`on`) or off, as Settings > Forms and signatures >
 /// Run scripts in forms says. Turning them on runs the document-level scripts; what they
 /// changed comes back.
 #[tauri::command(async)]

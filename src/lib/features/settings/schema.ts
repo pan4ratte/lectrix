@@ -1,13 +1,30 @@
 // What the Settings dialog shows (section 6.6): groups, listed as tabs down its left side,
-// each holding sections of rows, one setting per row. The dialog renders this list and
-// nothing else, so a new setting is a field in Rust's `Settings` plus one row here.
+// each holding sections of rows, one setting per row, a section to a card. The dialog renders
+// this list and nothing else, and its search looks through it (search.ts), so a new setting
+// is a field in Rust's `Settings` plus one row here.
+//
+// Notes (`description`) say what the label can't, on one line if they can, and are left out
+// when it says it all. `keywords` are words someone may search by that neither has.
 //
 // A row reads and writes its value on the dialog's draft (`read` and `write`), so one setting
 // can show as several rows (each quick tool is a switch) and a two-value setting can show as
 // a switch (the floating toolbar's visibility). Booleans, and choices between "the usual" and
-// one alternative, are switches; choices between peers are dropdowns. The colour panel's
-// presets are a row of their own kind.
-import { BookOpen, FileBadge, Highlighter, Keyboard, Monitor, Moon, Palette, PanelBottom, SlidersHorizontal, Sun } from '@lucide/svelte';
+// one alternative, are switches; switches that are members of one set (the quick tools, the
+// websites) are tick boxes in a grid (`tick`); choices between peers are dropdowns, or a pill
+// of segments. The toolbar's place and the colour panel's presets are rows of their own kinds.
+import {
+	BookOpen,
+	FileBadge,
+	Highlighter,
+	Keyboard,
+	Monitor,
+	Moon,
+	Palette,
+	PanelBottom,
+	SlidersHorizontal,
+	Sun,
+	TextSearch
+} from '@lucide/svelte';
 import type { Component } from 'svelte';
 
 import { APP_NAME } from '#lib/config.ts';
@@ -26,8 +43,7 @@ import type {
 	Settings,
 	SettingsInput,
 	ToolbarDock,
-	ToolbarPosition,
-	ToolbarStyle
+	ToolbarPosition
 } from '#lib/ipc/index.ts';
 import { PLATFORM, type Platform } from '#lib/platform.ts';
 
@@ -45,6 +61,8 @@ interface RowText {
 	/** Shown before the label: what the setting puts on screen (a quick tool's button). */
 	icon?: Icon;
 	description?: string | ((draft: Draft) => string);
+	/** Words to find it by that its label and description don't have. */
+	keywords?: string;
 	/** Shown, but not changeable, while another setting makes it moot. */
 	disabled?: (draft: Draft) => boolean;
 }
@@ -54,8 +72,35 @@ interface RowBase extends RowText {
 	key: keyof SettingsInput;
 }
 
+/** Something to do, not a value: a button, which the dialog acts on by the row's id. */
+export interface ActionRow extends RowText {
+	kind: 'action';
+	button: string;
+	/** It can't be undone: the button's text is in the destructive colour. */
+	danger?: boolean;
+	/** The version running stands after its label. */
+	showsVersion?: boolean;
+}
+
+/** Where the annotation toolbar is: docked at a side of the pages, or floating over them. */
+export type ToolbarPlace = ToolbarDock | 'floating';
+
+export const TOOLBAR_PLACES: readonly { value: ToolbarPlace; label: string }[] = [
+	{ value: 'top', label: 'Top' },
+	{ value: 'left', label: 'Left' },
+	{ value: 'right', label: 'Right' },
+	{ value: 'floating', label: 'Floating' }
+];
+
 export type SettingRow =
-	| (RowBase & { kind: 'switch'; read: (d: Draft) => boolean; write: (d: Draft, on: boolean) => void })
+	| (RowBase & {
+			kind: 'switch';
+			/** One of a set: a tick box in a grid with the others, in place of a row, under
+			 * `column`'s name where the set has kinds. */
+			tick?: { column?: string };
+			read: (d: Draft) => boolean;
+			write: (d: Draft, on: boolean) => void;
+	  })
 	| (RowBase & {
 			kind: 'choice';
 			options: readonly { value: string; label: string }[];
@@ -69,12 +114,14 @@ export type SettingRow =
 			read: (d: Draft) => string;
 			write: (d: Draft, value: string) => void;
 	  })
-	| (RowText & {
-			/** Something to do, not a value: a button, which the dialog acts on by the row's id. */
-			kind: 'action';
-			button: string;
-			/** It can't be undone: the button is in the destructive colour. */
-			danger?: boolean;
+	| ActionRow
+	| (RowBase & {
+			/** Where the annotation toolbar is, docked or floating: a picture of each. It is
+			 * two settings, the second in `with`. */
+			kind: 'places';
+			with: keyof SettingsInput;
+			read: (d: Draft) => ToolbarPlace;
+			write: (d: Draft, value: ToolbarPlace) => void;
 	  })
 	| (RowBase & {
 			kind: 'text';
@@ -103,9 +150,14 @@ export type SettingRow =
 	  });
 
 export interface SettingSection {
-	/** Untitled sections run on from the group's title. */
-	title?: string;
+	title: string;
 	description?: string;
+	/** Words to find all its rows by. */
+	keywords?: string;
+	/** Puts its settings back, from the section's title; offered while something is changed. */
+	action?: ActionRow;
+	/** A small page beside the rows shows what they do. */
+	preview?: boolean;
 	rows: SettingRow[];
 }
 
@@ -119,7 +171,12 @@ export interface SettingGroup {
 	panel?: { kind: 'shortcuts'; key: keyof SettingsInput } | { kind: 'certificates' };
 }
 
-type Extra = Pick<RowBase, 'description' | 'disabled'>;
+type Extra = Pick<RowBase, 'description' | 'disabled' | 'keywords'>;
+
+/** A tick box for a boolean setting that is one of a set. */
+function tick(key: KeyOf<boolean>, label: string): SettingRow {
+	return { kind: 'switch', id: key, key, label, tick: {}, read: (d) => d[key], write: (d, on) => (d[key] = on) };
+}
 
 /** A switch for a boolean setting. */
 function toggle(key: KeyOf<boolean>, label: string, extra: Extra = {}): SettingRow {
@@ -189,7 +246,7 @@ function segments<K extends KeyOf<string>>(
 	};
 }
 
-/** A switch per quick tool, writing the chosen ones in the bar's order. */
+/** A tick box per quick tool, writing the chosen ones in the bar's order. */
 function quickTool(tool: QuickTool, label: string, icon: Icon): SettingRow {
 	return {
 		kind: 'switch',
@@ -197,6 +254,7 @@ function quickTool(tool: QuickTool, label: string, icon: Icon): SettingRow {
 		key: 'quickTools',
 		label,
 		icon,
+		tick: {},
 		disabled: (d) => !d.quickBar,
 		read: (d) => d.quickTools.includes(tool),
 		write: (d, on) => {
@@ -208,13 +266,17 @@ function quickTool(tool: QuickTool, label: string, icon: Icon): SettingRow {
 	};
 }
 
-/** A switch per website the right-click menu of selected text looks the text up on. */
+/** What each kind of website is for, over its tick boxes. */
+const LOOKUP_COLUMNS: Record<LookupSite['group'], string> = { translate: 'Translate', search: 'Search', scholar: 'Research' };
+
+/** A tick box per website the right-click menu of selected text looks the text up on. */
 function lookupSite(site: LookupSite): SettingRow {
 	return {
 		kind: 'switch',
 		id: `webLookups-${site.id}`,
 		key: 'webLookups',
-		label: site.label,
+		label: site.name,
+		tick: { column: LOOKUP_COLUMNS[site.group] },
 		read: (d) => d.webLookups.includes(site.id),
 		write: (d, on) => {
 			const chosen = new Set(d.webLookups);
@@ -224,8 +286,6 @@ function lookupSite(site: LookupSite): SettingRow {
 		}
 	};
 }
-
-const docked = (d: Draft) => d.toolbarStyle === 'panel';
 
 /** What the rows that follow the system say of it, on each. */
 const SYSTEM_WORDS: Record<Platform, { theme: string; motion: string; userName: string }> = {
@@ -295,23 +355,39 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 			{
 				title: 'Opening files',
 				rows: [
-					toggle('pdfaReadOnly', 'Open PDF/A files for reading only', {
-						description:
-							'Files made for long-term archiving open protected from changes, until you choose Enable editing.'
+					choice(
+						'scrollMode',
+						'Page display',
+						[
+							{ value: 'document', label: 'As the document asks' },
+							{ value: 'singlePage', label: 'Single page' },
+							{ value: 'singlePageContinuous', label: 'Single page, continuous' },
+							{ value: 'twoPage', label: 'Two pages' },
+							{ value: 'twoPageContinuous', label: 'Two pages, continuous' }
+						] satisfies { value: ScrollMode; label: string }[],
+						{ description: 'View > Page display changes the open document.', keywords: 'layout scroll mode' }
+					),
+					toggle('pdfaReadOnly', 'Open PDF/A files as read-only', {
+						description: 'These archive files stay protected until you choose Enable editing.',
+						keywords: 'pdfa protected'
 					})
 				]
 			},
 			{
 				title: 'Updates',
 				rows: [
-					toggle('checkForUpdates', 'Check for updates automatically', {
-						description: 'Once a day, from GitHub, to tell you about new versions. Nothing about you or your files is sent.'
+					toggle('checkForUpdates', 'Check for updates once a day', {
+						description: 'From GitHub. Nothing about you or your files is sent.',
+						keywords: 'automatically new version'
 					}),
 					{
 						kind: 'action',
 						id: CHECK_UPDATES_ROW,
-						label: 'Check for updates now',
-						description: 'Settings closes, so that an update found can be installed.',
+						label: APP_NAME,
+						showsVersion: true,
+						// The update dialog waits for Settings to close.
+						description: 'Checking closes Settings.',
+						keywords: 'check for updates now version',
 						button: 'Check now'
 					}
 				]
@@ -323,183 +399,11 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 						kind: 'action',
 						id: RESET_ROW,
 						label: 'Restore default settings',
-						description: 'Shortcuts and author name included. Recent files and panes stay as they are.',
+						description: 'Shortcuts and your author name too. Recent files and panes stay.',
+						keywords: 'reset',
 						button: 'Restore defaults…',
 						danger: true
 					}
-				]
-			}
-		]
-	},
-	{
-		id: 'viewing',
-		label: 'Viewing',
-		icon: BookOpen,
-		sections: [
-			{
-				title: 'Pages',
-				rows: [
-					choice(
-						'scrollMode',
-						'Page display',
-						[
-							{ value: 'document', label: 'As the document asks' },
-							{ value: 'singlePage', label: 'Single page' },
-							{ value: 'singlePageContinuous', label: 'Single page, continuous' },
-							{ value: 'twoPage', label: 'Two pages' },
-							{ value: 'twoPageContinuous', label: 'Two pages, continuous' }
-						] satisfies { value: ScrollMode; label: string }[],
-						{
-							description:
-								'How pages are laid out when a document opens. View > Page display changes it for the open document.'
-						}
-					)
-				]
-			},
-			{
-				title: 'Selected text',
-				rows: [
-					toggle('selectionHandles', 'Show handles on selected text', {
-						description:
-							'Handles to drag at the start and end of a selection. Without them, the ends can still be dragged.'
-					})
-				]
-			},
-			{
-				title: 'Look up selected text',
-				description:
-					'Websites in the right-click menu of selected text. Each opens in your browser, which sends it the text to translate or search for.',
-				rows: [
-					{
-						kind: 'choice',
-						id: 'lookupLanguage',
-						key: 'lookupLanguage',
-						label: 'Translate into',
-						description: () =>
-							`The language Google Translate and DeepL translate into, and the Wikipedia searched. System language is ${systemLanguageName()}.`,
-						options: [{ value: SYSTEM_LANGUAGE, label: 'System language' }, ...LOOKUP_LANGUAGES],
-						read: (d) => d.lookupLanguage,
-						write: (d, value) => {
-							if (value === SYSTEM_LANGUAGE || LOOKUP_LANGUAGES.some((l) => l.value === value)) d.lookupLanguage = value;
-						}
-					},
-					...LOOKUP_SITES.map(lookupSite),
-					toggle('lookupShortenedNotice', 'Say when text is too long to look up whole', {
-						description: 'A website takes only so much text: a notice says when only its start was sent.'
-					})
-				]
-			},
-			{
-				title: 'Search',
-				rows: [
-					toggle('searchMarkers', 'Mark matches beside the scrollbar', {
-						description: 'While you search a document, a mark beside its scrollbar shows where each match is.'
-					}),
-					toggle('searchFollowsView', 'Counter follows the view', {
-						description: 'As you scroll, the match counter moves to the matches on screen, and next and previous go on from there.'
-					})
-				]
-			},
-			{
-				title: 'Links',
-				rows: [
-					toggle('highlightLinks', 'Highlight the link under the pointer', {
-						description: 'A link in the text is tinted while the pointer is on it. Links work either way.'
-					}),
-					toggle('linkPreviews', 'Show where a link leads', {
-						description: 'A tooltip on the link under the pointer names the page it goes to, or its web address.'
-					})
-				]
-			},
-			{
-				title: 'Forms',
-				rows: [
-					toggle('highlightFields', 'Highlight form fields', {
-						description: 'Fields you can fill in are tinted, and required ones outlined. View > Highlight form fields switches it too.'
-					}),
-					toggle('runFormScripts', 'Run scripts in forms', {
-						description:
-							'A form’s scripts check and format what you type, calculate totals and show or hide fields. They can’t send the form or open files; a web page opens only if you agree.'
-					}),
-					choice(
-						'fillSignDateFormat',
-						'Date in Fill & Sign',
-						DATE_FORMATS.map((f) => ({ value: f, label: dateFormatLabel(f) })),
-						{ description: 'How Add date writes today’s date. The menu beside Add date in the Fill & Sign bar changes it too.' }
-					)
-				]
-			},
-			{
-				title: 'Presentation',
-				rows: [
-					toggle('presenterView', 'Presenter view on a second screen', {
-						description:
-							'With a second screen, View > Presentation shows the pages there, and the page, the next page, its notes and a timer on this one.'
-					}),
-					toggle('presentationTransitions', 'Play page transitions', {
-						description: 'Pages come on screen with the transitions the document gives them, such as a wipe or a fade.'
-					}),
-					toggle('presentationTiming', 'Turn pages after the time the document sets', {
-						description: 'When the document shows a page for a set time, the next page comes by itself once it is up.'
-					})
-				]
-			},
-			{
-				title: 'Copy page as image',
-				rows: [
-					{
-						kind: 'choice',
-						id: 'copyImageDpi',
-						key: 'copyImageDpi',
-						label: 'Resolution',
-						description:
-							'Copy page as image, in Edit and in a page’s right-click menu, draws the page at this resolution. 150 dpi suits documents and slides; 300 dpi, printing.',
-						options: DPI_PRESETS.map((dpi) => ({ value: String(dpi), label: `${dpi} dpi` })),
-						read: (d) => String(d.copyImageDpi),
-						write: (d, value) => {
-							const dpi = DPI_PRESETS.find((p) => String(p) === value);
-							if (dpi) d.copyImageDpi = dpi;
-						}
-					}
-				]
-			},
-			{
-				title: 'Tooltips',
-				rows: [
-					{
-						kind: 'range',
-						id: 'tooltipDelayMs',
-						key: 'tooltipDelayMs',
-						label: 'Tooltip delay',
-						description: 'How long the pointer rests on a comment or a link before its tooltip shows.',
-						min: 0,
-						max: MAX_TIP_DELAY_MS,
-						step: 100,
-						format: (ms) => `${(ms / 1000).toFixed(1)} s`,
-						read: (d) => d.tooltipDelayMs,
-						write: (d, ms) => (d.tooltipDelayMs = ms)
-					}
-				]
-			},
-			{
-				title: 'Motion',
-				description: SYSTEM.motion,
-				rows: [
-					toggle('smoothZoom', 'Smooth zooming', {
-						description: 'Zoom glides to the new size. A touchpad pinch always follows your fingers.'
-					}),
-					toggle('smoothPageTurn', 'Smooth scrolling to the next and previous page', {
-						description: 'The view glides there when you press the Previous page or Next page button.'
-					}),
-					toggle('smoothBookmarkScroll', 'Smooth scrolling to bookmarks and links', {
-						description: 'The view glides to the place a bookmark or a link in the text leads to.'
-					}),
-					toggle('smoothSearchScroll', 'Smooth scrolling to search results', {
-						description: 'The view glides to the next or previous match of a search.'
-					}),
-					toggle('smoothAnnotationScroll', 'Smooth scrolling to annotations', {
-						description: 'The page glides to an annotation picked in the list.'
-					})
 				]
 			}
 		]
@@ -510,6 +414,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 		icon: Palette,
 		sections: [
 			{
+				title: 'Window',
 				rows: [
 					segments(
 						'appearance',
@@ -519,49 +424,43 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 							{ value: 'light', label: 'Light', icon: Sun },
 							{ value: 'dark', label: 'Dark', icon: Moon }
 						] satisfies { value: Appearance; label: string; icon: Icon }[],
-						{ description: SYSTEM.theme }
-					)
-				]
-			},
-			{
-				title: 'Start screen',
-				rows: [
-					toggleBetween('startLayout', 'adaptive', 'oneColumn', 'Recent files always under the tools', {
-						description: 'Otherwise, in a wide window, they are beside the tools.'
+						{ description: SYSTEM.theme, keywords: 'dark light mode colours' }
+					),
+					toggleBetween('startLayout', 'adaptive', 'oneColumn', 'Keep recent files below the tools', {
+						description: 'On the start screen. When off, a wide window shows them beside the tools.'
 					})
 				]
 			},
 			{
 				title: 'Visual adjustments',
-				description:
-					'How the pages of every document look. A document you adjust by itself, with the Visual adjustments button above its pages, keeps its own. Files are never changed.',
+				description: 'For every document without adjustments of its own. Files are never changed.',
+				keywords: 'visual adjustments pages',
+				preview: true,
+				action: {
+					kind: 'action',
+					id: RESET_ADJUSTMENTS_ROW,
+					label: 'Reset visual adjustments',
+					button: 'Reset',
+					disabled: (d) => !isAdjusted(d.pageAdjustments)
+				},
 				rows: [
 					adjustment('brightness', 'Brightness', ADJUST_MIN, ADJUST_MAX),
 					adjustment('contrast', 'Contrast', ADJUST_MIN, ADJUST_MAX),
-					adjustment('sepia', 'Sepia', 0, SEPIA_MAX, { description: 'The tone of old paper, as in an e-book.' }),
-					adjustmentSwitch('invert', 'Invert colours', { description: 'Dark pages with light text. Colours keep their hue.' }),
-					adjustmentSwitch('grayscale', 'Greyscale'),
-					{
-						kind: 'action',
-						id: RESET_ADJUSTMENTS_ROW,
-						label: 'Reset visual adjustments',
-						description: 'Documents are shown as they are again, except the ones adjusted by themselves.',
-						button: 'Reset',
-						disabled: (d) => !isAdjusted(d.pageAdjustments)
-					}
+					adjustment('sepia', 'Sepia', 0, SEPIA_MAX, { keywords: 'old paper tone e-book' }),
+					adjustmentSwitch('invert', 'Invert colours', { keywords: 'dark pages night' }),
+					adjustmentSwitch('grayscale', 'Greyscale', { keywords: 'black and white' })
 				]
 			},
 			{
-				title: 'In the dark theme',
-				description:
-					'Added to the visual adjustments above while the dark theme is on, so pages do not glare. Documents adjusted by themselves keep their own.',
+				title: 'Extra in the dark theme',
+				description: 'Added to the adjustments above, so that white pages don’t glare.',
+				keywords: 'dark theme visual adjustments pages',
 				rows: [
 					{
 						kind: 'range',
 						id: 'darkThemeSepia',
 						key: 'darkThemeSepia',
 						label: 'Sepia',
-						description: 'The tone of old paper, as in an e-book.',
 						min: 0,
 						max: SEPIA_MAX,
 						step: ADJUST_STEP,
@@ -575,18 +474,135 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 		]
 	},
 	{
+		id: 'reading',
+		label: 'Reading',
+		icon: BookOpen,
+		sections: [
+			{
+				title: 'Text and links',
+				rows: [
+					toggle('selectionHandles', 'Show handles on selected text', { description: 'Without them, you can still drag the ends.' }),
+					toggle('highlightLinks', 'Highlight the link under the pointer'),
+					toggle('linkPreviews', 'Show where a link leads', { description: 'A tooltip names the page or the web address.' }),
+					{
+						kind: 'range',
+						id: 'tooltipDelayMs',
+						key: 'tooltipDelayMs',
+						label: 'Tooltip delay',
+						description: 'For links and comments.',
+						min: 0,
+						max: MAX_TIP_DELAY_MS,
+						step: 100,
+						format: (ms) => `${(ms / 1000).toFixed(1)} s`,
+						read: (d) => d.tooltipDelayMs,
+						write: (d, ms) => (d.tooltipDelayMs = ms)
+					}
+				]
+			},
+			{
+				title: 'Search',
+				keywords: 'search find',
+				rows: [
+					toggle('searchMarkers', 'Mark matches beside the scrollbar'),
+					toggle('searchFollowsView', 'Match counter follows the page', {
+						description: 'Next and Previous continue from the matches on screen.'
+					})
+				]
+			},
+			{
+				title: 'Glide smoothly to',
+				description: SYSTEM.motion,
+				keywords: 'smooth scrolling zooming motion animation',
+				rows: [
+					tick('smoothZoom', 'New zoom levels'),
+					tick('smoothPageTurn', 'Next and previous page'),
+					tick('smoothSearchScroll', 'Search results'),
+					tick('smoothBookmarkScroll', 'Bookmarks and links'),
+					tick('smoothAnnotationScroll', 'Annotations in the list')
+				]
+			},
+			{
+				title: 'Presentation',
+				keywords: 'presentation slides',
+				rows: [
+					toggle('presenterView', 'Presenter view on a second screen', {
+						description: 'Pages show there. This screen has your notes, the next page and a timer.'
+					}),
+					toggle('presentationTransitions', 'Play page transitions', { description: 'When the document has them.' }),
+					toggle('presentationTiming', 'Turn pages automatically', { description: 'When the document sets a time for each page.' })
+				]
+			},
+			{
+				title: 'Copy page as image',
+				keywords: 'copy page as image snapshot dpi',
+				rows: [
+					{
+						kind: 'choice',
+						id: 'copyImageDpi',
+						key: 'copyImageDpi',
+						label: 'Resolution',
+						description: '150 dpi suits documents and slides, 300 dpi printing.',
+						options: DPI_PRESETS.map((dpi) => ({ value: String(dpi), label: `${dpi} dpi` })),
+						read: (d) => String(d.copyImageDpi),
+						write: (d, value) => {
+							const dpi = DPI_PRESETS.find((p) => String(p) === value);
+							if (dpi) d.copyImageDpi = dpi;
+						}
+					}
+				]
+			}
+		]
+	},
+	{
+		id: 'lookup',
+		label: 'Look up',
+		icon: TextSearch,
+		sections: [
+			{
+				title: 'Websites',
+				description: 'Offered when you right-click selected text. Your browser opens the website and sends it the text.',
+				keywords: 'look up websites web translate search',
+				rows: LOOKUP_SITES.map(lookupSite)
+			},
+			{
+				title: 'Language and length',
+				keywords: 'look up websites web',
+				rows: [
+					{
+						kind: 'choice',
+						id: 'lookupLanguage',
+						key: 'lookupLanguage',
+						label: 'Translate into',
+						description: 'Also sets which Wikipedia is searched.',
+						keywords: 'language',
+						options: [{ value: SYSTEM_LANGUAGE, label: `System language (${systemLanguageName()})` }, ...LOOKUP_LANGUAGES],
+						read: (d) => d.lookupLanguage,
+						write: (d, value) => {
+							if (value === SYSTEM_LANGUAGE || LOOKUP_LANGUAGES.some((l) => l.value === value)) d.lookupLanguage = value;
+						}
+					},
+					toggle('lookupShortenedNotice', 'Tell me when text was too long', {
+						description: 'Websites take only so much. A notice says when only the start was sent.'
+					})
+				]
+			}
+		]
+	},
+	{
 		id: 'annotations',
 		label: 'Annotations',
 		icon: Highlighter,
 		sections: [
 			{
+				title: 'Author',
 				rows: [
 					{
 						kind: 'text',
 						id: 'author',
 						key: 'author',
-						label: 'Author name',
-						description: (d) => `Shown on annotations you add. Leave empty to use ${SYSTEM.userName} (${d.defaultAuthor}).`,
+						label: 'Your name',
+						description: `Shown on annotations you add. Leave empty to use ${SYSTEM.userName}.`,
+						keywords: 'author',
 						placeholder: (d) => d.defaultAuthor,
 						maxLength: 200,
 						read: (d) => d.author,
@@ -597,44 +613,44 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 			{
 				title: 'New annotations',
 				rows: [
-					toggle('openCommentAfterMarkup', 'Add a comment after marking text', {
-						description: 'A new highlight, underline, strikeout or squiggly opens its comment, ready to type.'
+					toggle('openCommentAfterMarkup', 'Open a comment after marking text', {
+						description: 'After a highlight, underline, strikeout or squiggly underline.',
+						keywords: 'note'
 					}),
-					toggle('rememberAnnotationStyle', 'Use the last colour and opacity for new annotations', {
-						description: `One colour for every tool, and an opacity for each. When off, the defaults return each time ${APP_NAME} starts.`
+					toggle('rememberAnnotationStyle', 'Remember the last colour and opacity', {
+						description: `When off, the defaults return each time ${APP_NAME} starts.`
 					})
 				]
 			},
 			{
 				title: 'Colours',
+				action: {
+					kind: 'action',
+					id: RESET_COLORS_ROW,
+					label: 'Restore colours',
+					keywords: 'preset defaults reset',
+					button: 'Restore colours',
+					disabled: (d) => Object.keys(d.presetColors).length === 0
+				},
 				rows: [
 					{
 						kind: 'presets',
 						id: 'presetColors',
 						key: 'presetColors',
 						label: 'Preset colours',
-						description: 'The colours every tool offers. Click one to give it another colour.',
+						description: 'Offered by every tool. Click one to change it.',
 						read: (d) => d.presetColors,
 						write: (d, value) => (d.presetColors = value)
 					},
-					{
-						kind: 'action',
-						id: RESET_COLORS_ROW,
-						label: 'Default preset colours',
-						description: 'Puts back the colours Lectrix comes with.',
-						button: 'Restore colours',
-						disabled: (d) => Object.keys(d.presetColors).length === 0
-					},
-					toggle('colorPanelOnHover', 'Open the colours when the pointer is on their button', {
-						description: 'When off, a colour button shows its colours when you click it.'
-					})
+					toggle('colorPanelOnHover', 'Show colours on hover', { description: 'When off, click the colour button to see them.' })
 				]
 			},
 			{
 				title: 'Annotation list',
 				rows: [
-					toggle('rememberAnnotationSort', 'Keep the list’s sort for every document', {
-						description: `The order last picked in the annotation list, in every file and after ${APP_NAME} restarts. When off, each document starts sorted by page.`
+					toggle('rememberAnnotationSort', 'Use the same sort for every document', {
+						description: 'When off, each document starts sorted by page.',
+						keywords: 'annotation list order'
 					})
 				]
 			}
@@ -648,82 +664,90 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
 			{
 				title: 'Annotation toolbar',
 				rows: [
-					choice(
-						'toolbarStyle',
-						'Placement',
-						[
-							{ value: 'panel', label: 'Docked beside the pages' },
-							{ value: 'floating', label: 'Floating over the pages' }
-						] satisfies { value: ToolbarStyle; label: string }[],
-						{ description: 'In full screen it always floats, with the page and zoom controls.' }
-					),
-					choice(
-						'toolbarDock',
-						'Where it is docked',
-						[
-							{ value: 'top', label: 'Top' },
-							{ value: 'left', label: 'Left' },
-							{ value: 'right', label: 'Right' }
-						] satisfies { value: ToolbarDock; label: string }[],
-						{
-							description:
-								'At the top, in the bar above the pages. At a side, in a bar of its own, with the tools stacked.',
-							disabled: (d) => !docked(d)
+					{
+						kind: 'places',
+						id: 'toolbarPlace',
+						key: 'toolbarStyle',
+						with: 'toolbarDock',
+						label: 'Annotation toolbar',
+						keywords: 'position placement docked floating top left right',
+						read: (d) => (d.toolbarStyle === 'panel' ? d.toolbarDock : 'floating'),
+						write: (d, place) => {
+							d.toolbarStyle = place === 'floating' ? 'floating' : 'panel';
+							// Floating keeps where it was docked.
+							if (place !== 'floating') d.toolbarDock = place;
 						}
-					)
+					}
 				]
 			},
 			{
 				// Changeable while the toolbar is docked too, since full screen floats it.
-				title: 'Floating toolbar',
-				description: 'Also used in full screen, where the toolbar always floats.',
+				title: 'When it floats',
+				description: 'In full screen it always floats.',
+				keywords: 'annotation toolbar floating full screen',
 				rows: [
-					choice(
-						'toolbarPosition',
-						'Where it floats',
-						[
-							{ value: 'bottom', label: 'Bottom' },
-							{ value: 'top', label: 'Top' },
-							{ value: 'left', label: 'Left' },
-							{ value: 'right', label: 'Right' }
-						] satisfies { value: ToolbarPosition; label: string }[],
-						{ description: 'At a side, the tools are stacked.' }
-					),
+					segments('toolbarPosition', 'Edge of the window', [
+						{ value: 'bottom', label: 'Bottom' },
+						{ value: 'top', label: 'Top' },
+						{ value: 'left', label: 'Left' },
+						{ value: 'right', label: 'Right' }
+					] satisfies { value: ToolbarPosition; label: string }[]),
 					toggleBetween('toolbarVisibility', 'always', 'onHover', 'Show only when the pointer is near', {
-						description: 'The toolbar also shows while it has keyboard focus, and briefly after you pick a tool.'
+						description: 'It also shows for keyboard focus, and briefly after you pick a tool.',
+						keywords: 'hide'
 					})
 				]
 			},
 			{
 				title: 'Quick tools',
-				rows: [
-					toggle('quickBar', 'Show quick tools over selected text', {
-						description: 'Buttons over text you select with the Select tool. The ones switched on below stay so while this is off.'
-					}),
-					...QUICK_TOOLS.map((t) => quickTool(t.id, t.label, t.icon))
-				]
+				keywords: 'quick tools selected text',
+				rows: [toggle('quickBar', 'Show quick tools over selected text'), ...QUICK_TOOLS.map((t) => quickTool(t.id, t.label, t.icon))]
 			}
 		]
 	},
 	{
-		id: 'signatures',
-		label: 'Signatures',
+		id: 'forms',
+		label: 'Forms and signatures',
 		icon: FileBadge,
 		sections: [
 			{
-				title: 'Going online',
+				title: 'Filling in forms',
 				rows: [
-					toggle('checkCertificatesOnline', 'Look up whether certificates were withdrawn', {
+					toggle('highlightFields', 'Highlight form fields', { description: 'Required fields get an outline.' }),
+					toggle('runFormScripts', 'Run scripts in forms', {
 						description:
-							'When you open a signed document, the issuer of the signer’s certificate is asked. It can see your internet address, and which certificate you ask about, but nothing of the document. Only issuers this computer or you trust are asked.'
+							'They check entries, add up totals and show or hide fields. They can’t send the form or open files, and a web page opens only if you agree.',
+						keywords: 'javascript'
 					}),
+					choice(
+						'fillSignDateFormat',
+						'Date in Fill & Sign',
+						DATE_FORMATS.map((f) => ({ value: f, label: dateFormatLabel(f) })),
+						{ description: 'How Add date writes today’s date.', keywords: 'format' }
+					)
+				]
+			},
+			{
+				title: 'Checking signatures',
+				rows: [
+					toggle('checkCertificatesOnline', 'Ask issuers if a certificate was withdrawn', {
+						description:
+							'The issuer sees your internet address and which certificate it is, never the document. Only trusted issuers are asked.',
+						keywords: 'revoked online signature'
+					})
+				]
+			},
+			{
+				title: 'Signing',
+				rows: [
 					{
 						kind: 'text',
 						id: 'timeServer',
 						key: 'timeServer',
 						label: 'Time server',
 						description:
-							'Confirms when you signed a document, so that the signature stays valid once your certificate expires. It is used when the certificate names no server of its own, and is sent only a hash of the signature.',
+							'Proves when you signed, so that the signature outlasts your certificate. Used when the certificate names no server; it gets only a hash.',
+						keywords: 'timestamp signature',
 						placeholder: () => 'None',
 						problem: (d) => timeServerProblem(d.timeServer),
 						maxLength: 500,
