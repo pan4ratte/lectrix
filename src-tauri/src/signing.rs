@@ -678,7 +678,7 @@ mod tests {
     #[test]
     fn earlier_lists_are_read() {
         let kept: Vec<Kept> =
-            serde_json::from_str(r#"[{"path":"C:\\a\\ada.pfx","certificate":null}]"#).unwrap();
+            serde_json::from_str(r#"[{"path":"/a/ada.pfx","certificate":null}]"#).unwrap();
         assert_eq!(kept[0].entry().file_name.as_deref(), Some("ada.pfx"));
     }
 

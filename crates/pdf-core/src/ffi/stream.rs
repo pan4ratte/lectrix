@@ -69,19 +69,26 @@ fn into_raw(file: File) -> isize {
 
 /// Opens a PDF through a share-delete file handle.
 pub fn open_pdf_shared(path: &Path) -> Result<PdfDocument> {
-    open_limited(path, -1)
+    open_limited(path, None)
 }
 
 /// Opens the PDF as it was when the file ended at `end`: an incrementally saved file up to
-/// an earlier save, such as the one a signature is over.
+/// an earlier save, such as the one a signature is over. An `end` past the file's reads all
+/// of it.
 pub fn open_pdf_revision(path: &Path, end: u64) -> Result<PdfDocument> {
     let end = i64::try_from(end)
         .map_err(|_| crate::Error::InvalidArgument("a revision's end past any file's".into()))?;
-    open_limited(path, end)
+    open_limited(path, Some(end))
 }
 
-fn open_limited(path: &Path, limit: i64) -> Result<PdfDocument> {
+fn open_limited(path: &Path, end: Option<i64>) -> Result<PdfDocument> {
     let file = open_shared(path)?;
+    // MuPDF seeks to the end it is given, and Linux refuses a seek beyond what its file
+    // system can hold, so the end is never past the file's own.
+    let limit = match end {
+        Some(end) => i64::try_from(file.metadata()?.len()).map_or(end, |len| end.min(len)),
+        None => -1,
+    };
     let handle = into_raw(file);
     let ctx = Context::get().as_raw_ptr();
     let mut raw: *mut pdf_document = std::ptr::null_mut();
