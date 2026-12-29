@@ -158,7 +158,7 @@ test('menus, tabs and lists move with arrow keys; dialogs keep focus inside', as
 		});
 		await browser.keys(['Escape']);
 		await browser.keys(['Control', 'b']);
-		await browser.waitUntil(async () => (await focused(browser))?.tag === 'input', { timeoutMsg: 'no rename field after Ctrl+B' });
+		await browser.waitUntil(async () => (await focused(browser))?.tag === 'textarea', { timeoutMsg: 'no rename field after Ctrl+B' });
 		await browser.keys(['Enter']);
 		await browser.waitUntil(async () => (await focused(browser))?.computedRole === 'tree');
 		// (WebDriver has no code for the Menu key; contextmenu.test.ts covers it.)
@@ -256,7 +256,7 @@ test('a keyboard-only session: go to a page, bookmark it, edit a note, save', as
 		// Ctrl+B adds a bookmark here and opens it for renaming.
 		await browser.keys(['Escape']);
 		await browser.keys(['Control', 'b']);
-		await browser.waitUntil(async () => (await focused(browser))?.tag === 'input', { timeoutMsg: 'no rename field after Ctrl+B' });
+		await browser.waitUntil(async () => (await focused(browser))?.tag === 'textarea', { timeoutMsg: 'no rename field after Ctrl+B' });
 		await browser.keys(['Control', 'a']);
 		await browser.keys([...'Chapter three', 'Enter']);
 
