@@ -4361,13 +4361,20 @@ aside[data-pane].pane-overlay > .pane-resizer {
 .tree-toggle:hover {
 	background: var(--lectrix-pressed);
 }
+/* A title being edited: its text exactly where the title's is, wrapped at the same width,
+   with the field's padding outside it. Its edge is a shadow: a 1 px border is not 1 px wide
+   at every display scale. */
 .tree-rename {
 	min-width: 0;
-	height: 24px;
 	flex: 1;
-	margin: -2px 0;
-	padding: 0 4px;
-	border: 1px solid var(--lectrix-accent);
+	margin: -2px -5px -3px;
+	padding: 3px 5px;
+	line-height: 18px;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	resize: none;
+	border: 0;
+	box-shadow: inset 0 0 0 1px var(--lectrix-accent);
 	border-radius: 4px;
 	background: var(--lectrix-surface);
 	outline: none;

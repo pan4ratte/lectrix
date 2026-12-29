@@ -257,15 +257,15 @@ test('a document is certified, and a change it doesn’t allow is asked about fi
 		assert.match(text, /allows only filling in forms and signing/i);
 		await (await (await question(browser)).$('button=Cancel')).click();
 		await (await question(browser)).waitForExist({ reverse: true });
-		assert.equal(await (await browser.$('input.tree-rename')).isExisting(), false);
+		assert.equal(await (await browser.$('textarea.tree-rename')).isExisting(), false);
 		await browser.keys(['Control', 'b']);
 		await (await (await question(browser)).$('button=Edit anyway')).click();
-		await (await browser.$('input.tree-rename')).waitForDisplayed({ timeoutMsg: 'no bookmark was added' });
+		await (await browser.$('textarea.tree-rename')).waitForDisplayed({ timeoutMsg: 'no bookmark was added' });
 		await browser.keys(['Enter']);
 
 		// Asked once.
 		await browser.keys(['Control', 'b']);
-		await (await browser.$('input.tree-rename')).waitForDisplayed({ timeoutMsg: 'no second bookmark was added' });
+		await (await browser.$('textarea.tree-rename')).waitForDisplayed({ timeoutMsg: 'no second bookmark was added' });
 		await browser.keys(['Enter']);
 	} finally {
 		await stop();

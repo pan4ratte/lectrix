@@ -83,6 +83,9 @@ save a copy, and check the copy in Acrobat.
 - [ ] Open a book with a linked table of contents: the hand shows over its lines, the
       line is tinted and a tooltip names the page, a click goes to the chapter, and Alt+Left
       comes back. Its bookmarks read as in Acrobat.
+- [ ] In the same book, with the Bookmarks panel open, scroll through a few chapters, down
+      and up: the selected bookmark changes as each chapter reaches the top of the view.
+      Double-click a title of several lines: its text stays where it is while edited.
 - [ ] Rest the pointer on a web link in a document: the tooltip shows its address. Click
       it: it opens in the default browser, and Lectrix names the address it opened. The
       same for a bookmark that is a web link.

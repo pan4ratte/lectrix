@@ -15,6 +15,11 @@ Check who signed a PDF, and sign your own with a certificate.
 - A **Sign with certificate** card signs a PDF with your digital certificate, straight from the start screen.
 - Changed: After an update, the note beside Lectrix's name sums up what the new version brings. Click anywhere on it to see all the changes.
 
+### Bookmarks
+
+- The **Bookmarks** panel keeps up with you: as you scroll into the next chapter or section, its bookmark is selected.
+- Changed: A long bookmark title stays on its lines while you rename it, instead of becoming one line.
+
 ### Digital signatures
 
 - Open a signed PDF, and Lectrix tells you who signed it and whether it has changed since.

@@ -106,6 +106,7 @@
 	import PageView from './PageView.svelte';
 	import { AHEAD_PRIORITY, scheduler, type Ticket } from './scheduler.ts';
 	import SearchBar from './SearchBar.svelte';
+	import { selectionAfterScroll } from '#lib/features/bookmarks/tree.ts';
 	import { followedHit } from './searchfollow.ts';
 	import { CURRENT_MARK_PX, MARK_PX, scrollbarTrack, searchMarks } from './searchmarks.ts';
 	import {
@@ -269,6 +270,7 @@
 		scrollTop = scroller.scrollTop;
 		scrollLeft = scroller.scrollLeft;
 		closeMenuOffscreen();
+		followBookmarks();
 		// Panes locked together (split view) follow this one, unless it is following them:
 		// then this is its own move (`followPlace`), or the browser's event for it.
 		if (following > 0) return;
@@ -278,6 +280,31 @@
 		}
 		followedTop = null;
 		scrolled(tab);
+	}
+
+	/** Where the view was when the bookmarks were last asked about it. */
+	let bookmarksSeenAt: { page: number; y: number; laidOut: string } | null = null;
+	/** The view is on its way to a bookmark that was followed, which stays selected there. */
+	let toBookmark = false;
+
+	/** The bookmark selected in the panel follows the view (section 6.2): scrolled into
+	 * another bookmark's part of the document, that one is selected. A glide counts once it
+	 * is there, and zooming or another layout is no scrolling. The selection stays while a title is being edited or the bookmark's
+	 * properties are open, so that these don't move to another bookmark. */
+	function followBookmarks() {
+		if (scrollFrame !== 0) return;
+		untrack(() => {
+			const laidOut = [tab.zoom, tab.mode, tab.cover, tab.rotation].join();
+			const at = { ...topLeft(), laidOut };
+			const from = bookmarksSeenAt?.laidOut === laidOut ? bookmarksSeenAt : null;
+			bookmarksSeenAt = at;
+			const followed = toBookmark;
+			toBookmark = false;
+			if (followed || tab !== app.active || tab.doc.bookmarkPlaces.length === 0) return;
+			if (tab.renamingBookmark !== null || app.inspectorOpen) return;
+			const next = selectionAfterScroll(tab.outline.items, tab.doc.bookmarkPlaces, from, at, tab.selectedBookmark);
+			if (next !== tab.selectedBookmark) tab.selectedBookmark = next;
+		});
 	}
 
 	/** `followPlace` or `followZoom` is moving the view (how many of them): the scroll leads
@@ -541,7 +568,7 @@
 		onScroll();
 	}
 
-	async function goToPoint(index: number, x: number | null, y: number | null, options: { smooth?: boolean } = {}) {
+	async function goToPoint(index: number, x: number | null, y: number | null, options: { smooth?: boolean; bookmark?: boolean } = {}) {
 		if (!scroller) return;
 		const page = Math.min(Math.max(0, index), layout.pages.length - 1);
 		if (!layout.pages[page]) return;
@@ -577,6 +604,7 @@
 		if (showing) {
 			// Another row, with one shown at a time: there is no way to glide; it comes in.
 			stopScrollGlide();
+			toBookmark = options.bookmark === true;
 			scroller.scrollTop = top;
 			if (left !== null) scroller.scrollLeft = left;
 			onScroll();
@@ -585,7 +613,7 @@
 		}
 		// A long way starts one screen from the place, where its page is in view from the
 		// first frame: from further off, pages passed on the way would be rendered first.
-		glideScroll(top, left, duration, viewportH);
+		glideScroll(top, left, duration, viewportH, options.bookmark);
 	}
 
 	async function reveal(index: number, rect: [number, number, number, number], options: { smooth?: boolean } = {}) {
@@ -621,11 +649,12 @@
 	/**
 	 * Scrolls to `top` and `left` (null leaves that axis), over `duration` ms. A long way
 	 * starts `near` from the target (two screens, unless given), so the pages in between
-	 * are not all rendered.
+	 * are not all rendered. `bookmark`: it goes to a bookmark that was followed.
 	 */
-	function glideScroll(top: number | null, left: number | null, duration: number, near = 2 * viewportH) {
+	function glideScroll(top: number | null, left: number | null, duration: number, near = 2 * viewportH, bookmark = false) {
 		if (!scroller) return;
 		stopScrollGlide();
+		toBookmark = bookmark;
 		const maxTop = scroller.scrollHeight - scroller.clientHeight;
 		const maxLeft = scroller.scrollWidth - scroller.clientWidth;
 		const toTop = top === null ? null : Math.min(maxTop, Math.max(0, top));
@@ -648,7 +677,10 @@
 			if (toLeft !== null) scroller.scrollLeft = fromLeft + (toLeft - fromLeft) * e;
 			onScroll();
 			scrollFrame = e < 1 ? requestAnimationFrame(frame) : 0;
-			if (e >= 1) turningTo = null;
+			if (e >= 1) {
+				turningTo = null;
+				followBookmarks();
+			}
 		};
 		scrollFrame = requestAnimationFrame(frame);
 	}
@@ -657,6 +689,7 @@
 		cancelAnimationFrame(scrollFrame);
 		scrollFrame = 0;
 		turningTo = null;
+		toBookmark = false;
 	}
 
 	// ----- zoom -----

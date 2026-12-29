@@ -78,6 +78,67 @@ function compare(a: DocPoint, b: DocPoint): number {
 	return a.page - b.page || a.y - b.y;
 }
 
+/** A bookmark that leads to a place in the document. */
+export interface PlacedBookmark extends DocPoint {
+	id: number;
+}
+
+/** The bookmarks that lead to a place in the document, in the order of their places (of
+ * those that lead to the same one, in the outline's order). */
+export function placedBookmarks(items: readonly Bookmark[]): PlacedBookmark[] {
+	const placed: PlacedBookmark[] = [];
+	const walk = (list: readonly Bookmark[]) => {
+		for (const b of list) {
+			const p = pointOf(b.target);
+			if (p) placed.push({ id: b.id, ...p });
+			walk(b.children);
+		}
+	};
+	walk(items);
+	return placed.sort(compare);
+}
+
+/** How far below the top of the view, in points, a bookmark's place counts as reached: the
+ * places of bookmarks are rounded to points, and the scroll position to pixels. */
+const REACHED = 4;
+
+/** The bookmark whose part of the document `at` is in: the last one reached, and of several
+ * that lead to its place the first. Null before the first bookmark. */
+export function bookmarkAt(placed: readonly PlacedBookmark[], at: DocPoint): number | null {
+	const line = { page: at.page, y: at.y + REACHED };
+	const firstPast = (past: (p: PlacedBookmark) => boolean) => {
+		let lo = 0;
+		let hi = placed.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (past(placed[mid]!)) hi = mid;
+			else lo = mid + 1;
+		}
+		return lo;
+	};
+	const last = placed[firstPast((p) => compare(p, line) > 0) - 1];
+	return last ? placed[firstPast((p) => compare(p, last) >= 0)]!.id : null;
+}
+
+/**
+ * The bookmark to select once the view has scrolled from `from` to `at` (null: none): the
+ * one whose part it came into, or the collapsed bookmark that one is inside. While the view
+ * stays in one bookmark's part the selection (`selected`) stays as it is, so that a bookmark
+ * picked by hand keeps it. `from` is null when it is not known where the view was.
+ */
+export function selectionAfterScroll(
+	items: readonly Bookmark[],
+	placed: readonly PlacedBookmark[],
+	from: DocPoint | null,
+	at: DocPoint,
+	selected: number | null
+): number | null {
+	const now = bookmarkAt(placed, at);
+	if (selected !== null && (from === null || bookmarkAt(placed, from) === now)) return selected;
+	if (now === null) return null;
+	return locate(items, now)?.ancestors.find((a) => !a.open)?.id ?? now;
+}
+
 /**
  * Where Ctrl+B puts a new bookmark: right after the selected bookmark,
  * as its sibling; with nothing selected, at the top level after the last bookmark that

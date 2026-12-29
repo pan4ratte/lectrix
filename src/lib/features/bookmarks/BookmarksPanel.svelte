@@ -13,6 +13,7 @@
 
 	import { chain } from '#lib/components/chain.ts';
 	import { ClickCounter } from '#lib/components/clicks.ts';
+	import { fitField } from '#lib/components/fit.ts';
 	import PanelEmpty from '#lib/components/PanelEmpty.svelte';
 	import { stopUnlessShortcut } from '#lib/shortcuts.ts';
 	import { unlockDocument } from '#lib/features/unprotect/actions.ts';
@@ -133,7 +134,7 @@
 	// ----- keyboard -----
 
 	function onKeyDown(event: KeyboardEvent) {
-		if (event.target instanceof HTMLInputElement) return;
+		if (event.target instanceof HTMLTextAreaElement) return;
 		if (drag && event.key === 'Escape') {
 			cancelDrag();
 			event.preventDefault();
@@ -225,7 +226,7 @@
 	function onPointerDown(event: PointerEvent) {
 		if (event.button !== 0 || !list) return;
 		const target = event.target as HTMLElement;
-		if (target.closest('input')) return;
+		if (target.closest('textarea')) return;
 		const rowEl = target.closest<HTMLElement>('[data-row]');
 		if (!rowEl) return;
 		const id = Number(rowEl.dataset.row);
@@ -325,7 +326,7 @@
 
 	// ----- rename -----
 
-	function focusSelect(node: HTMLInputElement) {
+	function focusSelect(node: HTMLTextAreaElement) {
 		node.focus();
 		node.select();
 	}
@@ -334,7 +335,7 @@
 		stopUnlessShortcut(event);
 		if (event.key === 'Enter') {
 			event.preventDefault();
-			void renameBookmark(tab, id, (event.currentTarget as HTMLInputElement).value);
+			void renameBookmark(tab, id, (event.currentTarget as HTMLTextAreaElement).value);
 			focusList();
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
@@ -344,7 +345,7 @@
 	}
 
 	function onRenameBlur(event: FocusEvent, id: number) {
-		if (tab.renamingBookmark === id) void renameBookmark(tab, id, (event.currentTarget as HTMLInputElement).value);
+		if (tab.renamingBookmark === id) void renameBookmark(tab, id, (event.currentTarget as HTMLTextAreaElement).value);
 	}
 
 	// ----- context menu -----
@@ -359,7 +360,7 @@
 	function keepRenameFocus(event: Event) {
 		if (tab.renamingBookmark === null) return;
 		event.preventDefault();
-		const field = list?.querySelector<HTMLInputElement>('.tree-rename');
+		const field = list?.querySelector<HTMLTextAreaElement>('.tree-rename');
 		if (field && document.activeElement !== field) focusSelect(field);
 	}
 
@@ -473,14 +474,20 @@
 										<span class="w-5 shrink-0" aria-hidden="true"></span>
 									{/if}
 									{#if tab.renamingBookmark === b.id}
-										<input
+										<!-- Wrapped as the title is, so its lines stay where they are; Enter
+										     ends the edit, and a line break pasted in becomes a space. -->
+										<textarea
 											class="tree-rename"
+											class:font-semibold={b.bold}
+											class:italic={b.italic}
+											rows="1"
 											value={b.title}
 											aria-label="Bookmark title"
 											use:focusSelect
 											onkeydown={(e) => onRenameKey(e, b.id)}
 											onblur={(e) => onRenameBlur(e, b.id)}
-										/>
+											{@attach fitField()}
+										></textarea>
 									{:else}
 										<span
 											class="tree-title"

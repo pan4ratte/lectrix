@@ -8,6 +8,7 @@
 	import { Dialog, Tabs } from 'bits-ui';
 	import { untrack } from 'svelte';
 
+	import { fitField } from '#lib/components/fit.ts';
 	import { toolMark } from '#lib/features/annotations/toolMark.ts';
 	import { pendingKind, protectionKind } from '#lib/features/protect/protect.ts';
 	import { protectDocument } from '#lib/features/protect/actions.ts';
@@ -145,29 +146,6 @@
 		el.value = el.value.replace(/\r\n|\r|\n/g, (m) => ' '.repeat(m.length));
 		el.setSelectionRange(caret, caret);
 		draft[key] = el.value;
-	}
-
-	/** A field as tall as its wrapped text (up to its max-height, then it scrolls): again
-	 * when the text changes and when its width does, as when its tab is first shown. Not
-	 * `field-sizing: content`, which not every webview has. */
-	function fitField(value: () => string) {
-		return (el: HTMLTextAreaElement) => {
-			const fit = () => {
-				if (el.clientWidth === 0) return;
-				el.style.height = 'auto';
-				el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-			};
-			value();
-			fit();
-			let width = el.clientWidth;
-			const observer = new ResizeObserver(() => {
-				if (el.clientWidth === width) return;
-				width = el.clientWidth;
-				fit();
-			});
-			observer.observe(el);
-			return () => observer.disconnect();
-		};
 	}
 
 	const page = $derived(tab ?tab.pages[Math.min(tab.currentPage, tab.pageCount - 1)] : undefined);

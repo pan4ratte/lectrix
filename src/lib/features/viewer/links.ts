@@ -101,7 +101,7 @@ export function follow(tab: DocTab, target: BookmarkTarget, from: LinkPlace, but
 	}
 	if (target.kind === 'page') {
 		const smooth = app.settings?.smoothBookmarkScroll !== false;
-		tab.viewer?.goToPoint(target.page, target.x, target.y, { smooth });
+		tab.viewer?.goToPoint(target.page, target.x, target.y, from.kind === 'bookmark' ? { smooth, bookmark: true } : { smooth });
 		return;
 	}
 	if (target.kind === 'uri' && isWebAddress(target.uri)) {

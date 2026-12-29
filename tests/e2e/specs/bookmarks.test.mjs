@@ -29,7 +29,7 @@ async function row(browser, title) {
 
 /** Types a new title into the inline rename field and confirms it. */
 async function typeTitle(browser, title) {
-	const input = await browser.$('input.tree-rename');
+	const input = await browser.$('textarea.tree-rename');
 	await input.waitForDisplayed({ timeout: 5000 });
 	// The field opens with its text selected, so typing replaces it.
 	await browser.keys([...title]);
@@ -56,7 +56,7 @@ test('add, rename, nest, undo, save and reopen bookmarks', async () => {
 		// Ctrl+B with no text selected: titled after the page, open for renaming. (No click
 		// on the page first: WebDriver would scroll it, and the bookmark records the view.)
 		await browser.keys(['Control', 'b']);
-		assert.equal(await (await browser.$('input.tree-rename')).getValue(), 'Page 1');
+		assert.equal(await (await browser.$('textarea.tree-rename')).getValue(), 'Page 1');
 		await typeTitle(browser, 'Chapter One');
 		await waitForRows(browser, [['Chapter One', 1, null]], 'first bookmark');
 		assert.match(await statusText(browser), /Unsaved changes/);
@@ -215,6 +215,85 @@ test('a long title wraps onto more lines, and the rows below make room for it', 
 		assert.equal(boxes.cut, false, 'the long title is cut off');
 		assert.equal(boxes.secondHeight, 28, 'a one-line title is not one line high');
 		assert.ok(boxes.second.top >= boxes.first.bottom - 0.5, `rows overlap: ${boxes.first.bottom} and ${boxes.second.top}`);
+	} finally {
+		await stop();
+	}
+});
+
+test('the selected bookmark follows the pages, and a title keeps its lines while it is renamed', async () => {
+	const path = sample('bookmark-follow.pdf', 8);
+
+	const { browser, stop } = await launch([path]);
+	try {
+		await waitForDocument(browser);
+		await (await browser.$('button[aria-label="Bookmarks"]')).click();
+		await (await browser.$('p=No bookmarks')).waitForDisplayed();
+		const long = 'A second chapter whose title is far too long to fit on one line of the pane, so it wraps';
+		for (const [page, title] of [[2, 'First'], [4, long], [6, 'Third']]) {
+			await goToPage(browser, page);
+			await browser.keys(['Control', 'b']);
+			await typeTitle(browser, title);
+		}
+		await waitForRows(browser, [['First', 1, null], [long, 1, null], ['Third', 1, null]], 'three bookmarks');
+
+		const selected = () =>
+			browser.execute(() => document.querySelector('.tree-row[aria-selected="true"]')?.textContent.trim() ?? null);
+		const waitForSelected = (title, message) =>
+			browser.waitUntil(async () => (await selected()) === title, { timeoutMsg: `${message}: another bookmark is selected` });
+		const scrollBy = (pages) =>
+			browser.execute((n) => {
+				const [a, b] = [...document.querySelectorAll('[data-page]')].map((p) => p.getBoundingClientRect().top).sort((x, y) => x - y);
+				document.querySelector('.viewer-scroll').scrollTop += n * (b - a);
+			}, pages);
+
+		// Up into the chapter before, further up in it, and down again.
+		await scrollBy(-1);
+		await waitForSelected(long, 'page 5');
+		await scrollBy(-1.5);
+		await waitForSelected('First', 'page 3');
+		await scrollBy(3);
+		await waitForSelected('Third', 'page 6');
+		await goToPage(browser, 1);
+		await waitForSelected(null, 'before the first bookmark');
+
+		// A bookmark clicked is selected once the view is there, and one picked with the
+		// arrow keys stays selected while the view doesn't leave its chapter.
+		await (await row(browser, 'Third')).click();
+		await browser.waitUntil(async () => (await statusText(browser)).includes('6 of'));
+		await browser.pause(300);
+		assert.equal(await selected(), 'Third');
+		await browser.keys('ArrowUp');
+		await scrollBy(0.3);
+		await browser.pause(300);
+		assert.equal(await selected(), long, 'scrolling inside a chapter took the selection back');
+
+		// The field's lines are where the title's were.
+		const lines = (selector) =>
+			browser.execute((s) => {
+				const el = document.querySelector(`.tree-row[aria-selected="true"] ${s}`);
+				const css = getComputedStyle(el);
+				const box = el.getBoundingClientRect();
+				const px = (v) => parseFloat(v);
+				return {
+					left: Math.round(box.left + px(css.borderLeftWidth) + px(css.paddingLeft)),
+					top: Math.round(box.top + px(css.borderTopWidth) + px(css.paddingTop)),
+					lines: Math.round((el.clientHeight - px(css.paddingTop) - px(css.paddingBottom)) / 18) || Math.round((box.height - px(css.paddingTop)) / 18),
+					row: el.closest('.tree-row').offsetHeight
+				};
+			}, selector);
+		const title = await lines('.tree-title');
+		await (await row(browser, long)).doubleClick();
+		await (await browser.$('textarea.tree-rename')).waitForDisplayed();
+		await browser.pause(300);
+		const field = await lines('.tree-rename');
+		assert.ok(title.lines > 1, `the title is on ${title.lines} line`);
+		assert.deepEqual(field, title);
+		// It grows as it is typed in, and Enter ends the edit.
+		await browser.keys('End');
+		await browser.keys([...' and onto more lines still, as its author had much to say']);
+		assert.ok((await lines('.tree-rename')).lines > title.lines, 'the field did not grow');
+		await browser.keys('Enter');
+		await waitForSelected(`${long} and onto more lines still, as its author had much to say`, 'renamed');
 	} finally {
 		await stop();
 	}

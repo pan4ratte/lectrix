@@ -72,15 +72,15 @@ describe('following a link or a bookmark', () => {
 
 	it('glides to the place of a bookmark or a link, unless Settings turn that off', () => {
 		follow(tab, page(30), BOOKMARK);
-		expect(goToPoint).toHaveBeenLastCalledWith(30, null, null, { smooth: true });
+		expect(goToPoint).toHaveBeenLastCalledWith(30, null, null, { smooth: true, bookmark: true });
 		store.settings = { smoothBookmarkScroll: false };
 		follow(tab, page(30), BOOKMARK);
-		expect(goToPoint).toHaveBeenLastCalledWith(30, null, null, { smooth: false });
+		expect(goToPoint).toHaveBeenLastCalledWith(30, null, null, { smooth: false, bookmark: true });
 		follow(tab, page(31), ON_PAGE);
 		expect(goToPoint).toHaveBeenLastCalledWith(31, null, null, { smooth: false });
 		store.settings = { smoothBookmarkScroll: true };
 		follow(tab, page(30), BOOKMARK);
-		expect(goToPoint).toHaveBeenLastCalledWith(30, null, null, { smooth: true });
+		expect(goToPoint).toHaveBeenLastCalledWith(30, null, null, { smooth: true, bookmark: true });
 		follow(tab, page(31), ON_PAGE);
 		expect(goToPoint).toHaveBeenLastCalledWith(31, null, null, { smooth: true });
 		store.settings = null;

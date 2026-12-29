@@ -126,7 +126,7 @@ test('a change saved after a signature is asked about, then told of', async () =
 		await (await browser.$('[role="alertdialog"]').$('button=Edit anyway')).click();
 		await banner.waitForExist({ reverse: true });
 		await browser.keys(['Control', 'b']);
-		const rename = await browser.$('input.tree-rename');
+		const rename = await browser.$('textarea.tree-rename');
 		await rename.waitForDisplayed({ timeoutMsg: 'no bookmark was added' });
 		await browser.keys([...'Mine', 'Enter']);
 		await browser.waitUntil(async () => /Unsaved changes/.test(await statusText(browser)));

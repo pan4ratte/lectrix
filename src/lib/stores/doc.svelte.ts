@@ -26,6 +26,7 @@ import {
 } from '#lib/ipc/index.ts';
 import type { Box } from '#lib/features/annotations/geometry.ts';
 import { lineBreaks } from '#lib/features/annotations/tools.ts';
+import { placedBookmarks, type PlacedBookmark } from '#lib/features/bookmarks/tree.ts';
 import { pageDefaults } from '#lib/features/viewer/adjustments.svelte.ts';
 import {
 	annotationLayer as annotationLayerOf,
@@ -72,9 +73,9 @@ export interface ViewerApi {
 	 * Scrolls so that a point of a page (page points; null keeps the current position on
 	 * that axis, or the page's top edge) is at the top-left of the view. Recorded in
 	 * back/forward history. With `smooth`, the view glides there (unless the system asks
-	 * for reduced motion).
+	 * for reduced motion). `bookmark`: a bookmark was followed, which stays selected.
 	 */
-	goToPoint(page: number, x: number | null, y: number | null, options?: { smooth?: boolean }): void;
+	goToPoint(page: number, x: number | null, y: number | null, options?: { smooth?: boolean; bookmark?: boolean }): void;
 	/** The part of a page that is in view (page points, view space); null when none of it is. */
 	visibleArea(page: number): [number, number, number, number] | null;
 	/** Scrolls so that a point of a page (page points, view space) is at the middle of the
@@ -469,6 +470,9 @@ export class DocModel {
 		this.state.protection ? this.state.protection.kind === 'set' : this.fileFlags.encrypted
 	);
 	outline = $state<Outline>({ items: [], damaged: false });
+	/** The bookmarks by where they lead, for the selection to follow the view (section 6.2);
+	 * none for a damaged outline, whose bookmarks can't be told apart. */
+	bookmarkPlaces: readonly PlacedBookmark[] = [];
 	/** The bookmark selected in the panel. */
 	selectedBookmark = $state<number | null>(null);
 	/** The bookmark whose title is being edited in the panel. */
@@ -643,6 +647,7 @@ export class DocModel {
 
 	private setOutline(outline: Outline) {
 		this.outline = outline;
+		this.bookmarkPlaces = outline.damaged ? [] : placedBookmarks(outline.items);
 		const ids = new Set<number>();
 		const walk = (items: Outline['items']) => {
 			for (const b of items) {

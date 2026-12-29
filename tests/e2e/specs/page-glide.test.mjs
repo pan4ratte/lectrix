@@ -72,7 +72,7 @@ async function goToPage(browser, page) {
 /** Adds a bookmark for the current view, named after its page. */
 async function addBookmark(browser) {
 	await browser.keys(['Control', 'b']);
-	const input = await browser.$('input.tree-rename');
+	const input = await browser.$('textarea.tree-rename');
 	await input.waitForDisplayed({ timeout: 5000 });
 	await browser.keys('Enter');
 	await input.waitForExist({ reverse: true });

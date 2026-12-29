@@ -52,7 +52,7 @@ test('a PDF/A file opens for reading only until editing is enabled', async () =>
 		await browser.keys(['Control', 'b']);
 		const told = await browser.$('//*[@role="status"][contains(@class, "notice")][contains(., "is open for reading only.")]');
 		await told.waitForDisplayed({ timeoutMsg: 'Ctrl+B did not say why it did nothing' });
-		assert.equal(await (await browser.$('input.tree-rename')).isExisting(), false, 'no bookmark was added');
+		assert.equal(await (await browser.$('textarea.tree-rename')).isExisting(), false, 'no bookmark was added');
 		assert.match(await statusText(browser), /All changes saved/);
 
 		await (await (await banner(browser)).$('button=Enable editing')).click();
@@ -61,7 +61,7 @@ test('a PDF/A file opens for reading only until editing is enabled', async () =>
 
 		// Now it is a document like any other, and saving keeps its claim.
 		await browser.keys(['Control', 'b']);
-		const rename = await browser.$('input.tree-rename');
+		const rename = await browser.$('textarea.tree-rename');
 		await rename.waitForDisplayed({ timeoutMsg: 'Ctrl+B added no bookmark after Enable editing' });
 		await browser.keys([...'Archived', 'Enter']);
 		await browser.waitUntil(async () => /Unsaved changes/.test(await statusText(browser)), {

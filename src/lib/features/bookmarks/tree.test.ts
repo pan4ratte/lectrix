@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bookmark, BookmarkTarget } from '#lib/ipc/index.ts';
 
 import {
+	bookmarkAt,
 	describeTarget,
 	dropPosition,
 	dropZone,
@@ -10,9 +11,11 @@ import {
 	keyboardMove,
 	locate,
 	moveTo,
+	placedBookmarks,
 	rowIndexAt,
 	rowTops,
 	selectionAfterDelete,
+	selectionAfterScroll,
 	titleFromText,
 	visibleRows
 } from './tree.ts';
@@ -146,5 +149,49 @@ describe('rows of different heights', () => {
 		expect(rowIndexAt(tops, -5)).toBe(0);
 		expect(rowIndexAt(tops, 500)).toBe(2);
 		expect(rowIndexAt(rowTops([]), 10)).toBe(-1);
+	});
+});
+
+describe('the bookmark the view is in', () => {
+	const at = (page: number, y = 0) => ({ page, y });
+
+	it('is the last one reached, wherever it is in the tree', () => {
+		const placed = placedBookmarks([bm(7, 30), bm(8, null), ...sample()]);
+		expect(placed.map((p) => p.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+		expect(bookmarkAt(placed, at(0))).toBe(1);
+		expect(bookmarkAt(placed, at(9, 700))).toBe(4);
+		expect(bookmarkAt(placed, at(10))).toBe(5);
+		expect(bookmarkAt(placed, at(99))).toBe(7);
+		expect(bookmarkAt([], at(3))).toBeNull();
+	});
+
+	it('starts at its place on the page, give or take the rounding', () => {
+		const placed = [{ id: 1, page: 2, y: 100 }];
+		expect(bookmarkAt(placed, at(2, 90))).toBeNull();
+		expect(bookmarkAt(placed, at(2, 99))).toBe(1);
+	});
+
+	it('is the first of several that lead to one place', () => {
+		const placed = placedBookmarks([bm(1, 0), bm(2, 5, [bm(3, 5)]), bm(4, 5)]);
+		expect(bookmarkAt(placed, at(6))).toBe(2);
+	});
+
+	it('is selected once the view comes into its part, and only then', () => {
+		const items = sample();
+		const after = (from: number | null, to: number, selected: number | null) =>
+			selectionAfterScroll(items, placedBookmarks(items), from === null ? null : at(from), at(to), selected);
+		expect(after(0, 1, 1)).toBe(2);
+		expect(after(10, 0, 5)).toBe(1);
+		// Picked by hand, and the view still where it was.
+		expect(after(11, 12, 2)).toBe(2);
+		expect(after(null, 12, 2)).toBe(2);
+		expect(after(11, 12, null)).toBe(5);
+		// 4 is inside 3, which is collapsed.
+		expect(after(2, 3, 1)).toBe(3);
+	});
+
+	it('is none before the first', () => {
+		const items = [bm(1, 4)];
+		expect(selectionAfterScroll(items, placedBookmarks(items), at(4), at(3), 1)).toBeNull();
 	});
 });
