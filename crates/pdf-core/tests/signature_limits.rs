@@ -421,7 +421,8 @@ fn every_operation_is_refused_exactly_where_it_breaks_the_certification() {
         let mut seen = BTreeSet::new();
         let count = operations(&Session::open(&certified, None).unwrap().0, &other).len();
         for i in 0..count {
-            let edited = dir.join("edited.pdf");
+            // A file for each: Windows may hold the last one for a moment after it is closed.
+            let edited = dir.join(format!("edited-{permission}-{i}.pdf"));
             std::fs::copy(&certified, &edited).unwrap();
             let (session, info) = Session::open(&edited, None).unwrap();
             assert_eq!(info.read_only, permission == 1);
