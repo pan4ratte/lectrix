@@ -77,6 +77,14 @@ describe('the menus', () => {
 		expect(items.find((e) => e.kind === 'item' && e.id === 'recent:0')).toMatchObject({ label: 'report.pdf' });
 	});
 
+	it('have the pages for bugs and suggestions in Help everywhere', () => {
+		for (const platform of ['windows', 'linux', 'macos'] as const) {
+			const help = nativeMenus(appMenus(platform), false).at(-1)!;
+			const ids = help.kind === 'submenu' ? help.items.flatMap((e) => (e.kind === 'item' ? [e.id] : [])) : [];
+			expect(ids).toEqual(platform === 'macos' ? ['whatsNew', 'reportBug', 'discuss'] : ['whatsNew', 'checkForUpdates', 'reportBug', 'discuss', 'about']);
+		}
+	});
+
 	it('offer nothing that acts on the window while a dialog is open', () => {
 		const items = flat(nativeMenus(appMenus('macos'), true));
 		expect(items.filter((e) => e.kind === 'item' && e.enabled)).toEqual([]);

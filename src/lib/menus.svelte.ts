@@ -353,13 +353,17 @@ export function appMenus(platform: Platform = PLATFORM): AppMenu[] {
 	};
 
 	const checking = update.stage.kind === 'checking';
+	// Both open a page on GitHub, in the browser.
+	const feedback = [command('reportBug', 'Report a bug'), command('discuss', 'Suggestions and discussions')];
 	const help: AppMenu = {
 		label: 'Help',
 		items: mac
-			? [command('whatsNew', 'What’s new')]
+			? [command('whatsNew', 'What’s new'), separator, ...feedback]
 			: [
 					command('whatsNew', 'What’s new'),
 					command('checkForUpdates', 'Check for updates…', !checking),
+					separator,
+					...feedback,
 					separator,
 					command('about', `About ${APP_NAME}`)
 				]

@@ -47,6 +47,7 @@ Check who signed a PDF, and sign your own with a certificate.
 
 ### General
 
+- **Help > Report a bug** and **Help > Suggestions and discussions** open Lectrix's pages on GitHub, where you can report a problem, suggest a feature or start a discussion.
 - Changed: Notifications are shorter and easier to read, and each shows at a glance whether something is done, isn't allowed or went wrong. They keep to the corner of the page, clear of the side panes and the toolbar.
 - Changed: A notification stays while the pointer is on it, longer texts stay longer, and an error that offers a way out stays until you close it.
 - Changed: **Undo** is a button in the notification after deleting pages, repairing annotations, finding form fields or importing form data.

@@ -3977,12 +3977,13 @@ pub fn look_up(service: WebLookup, text: String, language: String) -> Result<Loo
     })
 }
 
-/// About: opens the source code's page or the author's profile in the default browser.
+/// Opens one of Lectrix's own pages in the default browser: the source code's or the
+/// author's profile (About), the issues or the discussions (Help).
 /// The addresses are fixed in Rust, so the webview can't have any other page opened.
 #[tauri::command]
 pub fn open_web_page(page: WebPage) -> Result<(), AppError> {
     let url = page.url();
-    crate::platform::current().open_web_page(url).map_err(|e| {
+    open_in_browser(url).map_err(|e| {
         crate::applog::warn(format!("could not open {url}: {e}"));
         let shown = url.trim_start_matches("https://");
         AppError::new(

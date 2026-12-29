@@ -34,8 +34,18 @@ import { normalizeRotation, type ViewMode } from '#lib/features/viewer/layout.ts
 import { find, findStep } from '#lib/features/viewer/search.ts';
 import { MAX_PANES } from '#lib/features/split/split.ts';
 import { toggleLock, toggleZoomLock } from '#lib/features/split/sync.ts';
+import { openWebPage, toAppError, type WebPage } from '#lib/ipc/index.ts';
 import { app } from '#lib/stores/app.svelte.ts';
 import type { DocTab } from '#lib/stores/doc.svelte.ts';
+
+/** One of Lectrix's own web pages, opened by Rust in the default browser. */
+async function openPage(page: WebPage) {
+	try {
+		await openWebPage(page);
+	} catch (e) {
+		app.showError(toAppError(e));
+	}
+}
 
 function withTab(run: (tab: DocTab) => void | Promise<unknown>) {
 	return () => {
@@ -220,6 +230,9 @@ export const commands = {
 		else openWhatsNew();
 	},
 	checkForUpdates: () => void update.checkNow(),
+	/** Lectrix's issues and discussions on GitHub, in the browser. */
+	reportBug: () => void openPage('issues'),
+	discuss: () => void openPage('discussions'),
 
 	undo: () => {
 		if (app.combineActive) app.combine?.undo();

@@ -1081,7 +1081,7 @@ impl From<BookmarkMode> for pdf_core::merge::BookmarkMode {
     }
 }
 
-/// A web page the About dialog opens in the default browser. The addresses are Rust's
+/// A web page the About dialog or the Help menu opens in the default browser. The addresses are Rust's
 /// own (`WebPage::url`), so the webview can't have any other page opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1091,6 +1091,11 @@ pub enum WebPage {
     Source,
     /// The author's GitHub profile.
     Author,
+    /// Where bugs are reported (Help > Report a bug).
+    Issues,
+    /// Where features are suggested and anything else is discussed (Help > Suggestions
+    /// and discussions).
+    Discussions,
 }
 
 impl WebPage {
@@ -1098,6 +1103,8 @@ impl WebPage {
         match self {
             WebPage::Source => "https://github.com/pan4ratte/lectrix",
             WebPage::Author => "https://github.com/pan4ratte",
+            WebPage::Issues => "https://github.com/pan4ratte/lectrix/issues",
+            WebPage::Discussions => "https://github.com/pan4ratte/lectrix/discussions",
         }
     }
 }

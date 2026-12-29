@@ -141,6 +141,8 @@ does afterwards.
 - [ ] Help > About shows the installed version and "by Mark Ingrem"; the name turns blue
       under the pointer and opens github.com/pan4ratte, and "Source code on GitHub" opens
       github.com/pan4ratte/lectrix, both in the default browser.
+- [ ] Help > Report a bug opens Lectrix's issues on GitHub in the default browser, and
+      Help > Suggestions and discussions its discussions.
 - [ ] Uninstall (Settings > Apps): Lectrix disappears from Open with and Default apps.
 - [ ] Install again for anyone using this computer, with the box unchecked: Lectrix is in
       `C:\Program Files\Lectrix` and not offered for PDFs. Uninstall.
